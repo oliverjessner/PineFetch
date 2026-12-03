@@ -41,6 +41,7 @@ export const createSettingsView = ({
     let configSaveRevision = 0;
     let configLocalRevision = 0;
     let outputDirSaveRevision = 0;
+    let outputDirOpenRevision = 0;
     let ytDlpVersionsChecked = false;
     let ytDlpVersionsPromise = null;
     let ytDlpVersionRequestId = 0;
@@ -327,10 +328,14 @@ export const createSettingsView = ({
     const openFolder = async () => {
         const path = els.outputDir.value.trim();
         if (!path) return;
+        const revision = ++outputDirOpenRevision;
+        setOutputDirStatus('');
         try {
             await api.openFolder({ path });
         } catch (err) {
             appendLog(`[open] ${err}`, true);
+            if (revision === outputDirOpenRevision && els.outputDir.value.trim() === path)
+                setOutputDirStatus(`Could not open download folder: ${err}`, true);
         }
     };
 

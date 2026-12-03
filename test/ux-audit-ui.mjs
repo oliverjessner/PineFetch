@@ -126,6 +126,77 @@ const cases = {
                     );
                 }
     },
+    'download-action-errors': async page => {
+        const input = page.locator('#urlInput');
+        const actionStatus = page.locator('#downloadActionStatus');
+        await page.evaluate(() => {
+            globalThis.__ux.responses.load_info = {
+                title: 'Download action fixture',
+                uploader: 'Fixture',
+                duration: 10,
+                thumbnail: null,
+            };
+            globalThis.__ux.failures.enqueue_download = 'Synthetic queue rejection';
+            globalThis.__ux.responses.open_folder = null;
+        });
+        const url = 'https://example.com/ux-download-first';
+        await input.fill(url);
+        await page.locator('#loadInfoBtn').click();
+        await page.waitForFunction(() => globalThis.document.getElementById('infoBadge').textContent === 'Ready');
+        await page.locator('#startDownloadBtn').click();
+        await actionStatus.waitFor({ state: 'visible' });
+        assert.match(await actionStatus.textContent(), /Synthetic queue rejection/);
+        assert.equal(await input.inputValue(), url);
+        assert.equal(await page.locator('.pinefetch-queue-item').count(), 0);
+        assert.equal(await page.locator('#infoBadge').textContent(), 'Ready');
+
+        await page.evaluate(() => delete globalThis.__ux.failures.enqueue_download);
+        await page.locator('#startDownloadBtn').click();
+        await page.locator('.pinefetch-queue-item').waitFor();
+        await actionStatus.waitFor({ state: 'hidden' });
+        assert.equal(await input.inputValue(), '');
+
+        await page.evaluate(() => {
+            globalThis.__ux.failures.enqueue_download = 'Synthetic second rejection';
+        });
+        await input.fill('https://example.com/ux-download-second');
+        await page.locator('#startDownloadBtn').click();
+        await actionStatus.waitFor({ state: 'visible' });
+        await input.fill('https://example.com/ux-download-edited');
+        await actionStatus.waitFor({ state: 'hidden' });
+
+        const staleUrl = 'https://example.com/ux-download-stale';
+        await input.fill(staleUrl);
+        await page.evaluate(() => globalThis.__ux.hold('enqueue_download'));
+        await page.locator('#startDownloadBtn').click();
+        await page.waitForFunction(
+            url =>
+                globalThis.__ux.calls.some(
+                    call => call.command === 'enqueue_download' && call.args.request.url === url
+                ),
+            staleUrl
+        );
+        const replacement = 'https://example.com/ux-download-replacement';
+        await input.fill(replacement);
+        await page.evaluate(() => globalThis.__ux.release('enqueue_download'));
+        await settle(page);
+        assert(
+            await actionStatus.isHidden(),
+            'A stale failed request must not report an error for the replacement URL'
+        );
+        assert.equal(await input.inputValue(), replacement);
+
+        const folderStatus = page.locator('#outputDirStatus');
+        await page.evaluate(() => {
+            globalThis.__ux.failures.open_folder = 'Synthetic folder rejection';
+        });
+        await page.locator('#openFolderBtn').click();
+        await folderStatus.waitFor({ state: 'visible' });
+        assert.match(await folderStatus.textContent(), /Synthetic folder rejection/);
+        await page.evaluate(() => delete globalThis.__ux.failures.open_folder);
+        await page.locator('#openFolderBtn').click();
+        await folderStatus.waitFor({ state: 'hidden' });
+    },
 };
 
 // Run all cases, or select names: node test/ux-audit-ui.mjs source-headers

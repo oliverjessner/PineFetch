@@ -44,6 +44,7 @@ const els = Object.seal({
     startDownloadBtn: document.getElementById('startDownloadBtn'),
     importTxtBtn: document.getElementById('importTxtBtn'),
     txtImportStatus: document.getElementById('txtImportStatus'),
+    downloadActionStatus: document.getElementById('downloadActionStatus'),
     playlistImportStatus: document.getElementById('playlistImportStatus'),
     pickDirBtn: document.getElementById('pickDirBtn'),
     settingsSaveStatus: document.getElementById('settingsSaveStatus'),
@@ -496,6 +497,17 @@ const getQueuedTxtImportKeys = () => {
         if (normalized) keys.add(normalized.key);
     });
     return keys;
+};
+
+let downloadActionRevision = 0;
+const setDownloadActionStatus = (message = '') => {
+    els.downloadActionStatus.textContent = message;
+    els.downloadActionStatus.hidden = !message;
+    els.downloadActionStatus.classList.toggle('oj-status-error', Boolean(message));
+};
+const clearDownloadActionStatus = () => {
+    downloadActionRevision += 1;
+    setDownloadActionStatus();
 };
 
 const setInfoBadge = text => {
@@ -1288,6 +1300,14 @@ const enqueueDownloadForUrl = async (url, presetKey, options = {}) => {
     }
     if (normalizeYouTubePlaylistUrl(url)) return enqueuePlaylistForUrl(url, presetKey, options);
 
+    const composerRequest = !options.preserveComposerState && normalizeDownloadInput(els.urlInput.value) === url;
+    const actionRevision = composerRequest ? ++downloadActionRevision : null;
+    const isCurrentComposerRequest = () =>
+        composerRequest &&
+        actionRevision === downloadActionRevision &&
+        normalizeDownloadInput(els.urlInput.value) === url;
+    if (composerRequest) setDownloadActionStatus();
+
     const preset = presets[presetKey] || presets.best;
     if (!preset) {
         setInfoBadge('Formats unavailable');
@@ -1359,7 +1379,8 @@ const enqueueDownloadForUrl = async (url, presetKey, options = {}) => {
         void settings.cacheLastDownloadedUrl(url);
         maybeHydrateQueueThumbnail(id);
 
-        if (!options.preserveComposerState) {
+        if (isCurrentComposerRequest()) {
+            setDownloadActionStatus();
             els.urlInput.value = '';
             updateDownloadOptionHints();
             state.info = null;
@@ -1370,6 +1391,7 @@ const enqueueDownloadForUrl = async (url, presetKey, options = {}) => {
         }
         return id;
     } catch (err) {
+        if (isCurrentComposerRequest()) setDownloadActionStatus(`Could not add download to the queue: ${err}`);
         if (`${err || ''}`.includes('URL must start with')) {
             shakeUrlInput();
         }
@@ -1704,6 +1726,7 @@ const bindEvents = () => {
 
     let urlInputDebounceTimer = null;
     els.urlInput.addEventListener('input', () => {
+        clearDownloadActionStatus();
         if (urlInputDebounceTimer !== null) {
             clearTimeout(urlInputDebounceTimer);
             urlInputDebounceTimer = null;
@@ -1748,6 +1771,7 @@ const bindEvents = () => {
         }
         if (key === 'escape') {
             event.preventDefault();
+            clearDownloadActionStatus();
             loadInfoRequestId += 1;
             pendingInfoUrl = null;
             els.urlInput.value = '';

@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
 
 // Production UI with isolated native responses; no real settings or files change.
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+const artifacts = process.env.PINEFETCH_UX_ARTIFACTS;
+if (artifacts) await mkdir(artifacts, { recursive: true });
 const metadata = JSON.parse(await readFile(new URL('./fixtures/screenshots/videos.json', import.meta.url), 'utf8'));
 const videos = await Promise.all(
     metadata.slice(0, 2).map(async video => ({
@@ -1208,6 +1211,50 @@ const cases = {
             1
         );
     },
+    'social-section-heading': async page => {
+        await openDetails(page);
+        await page.locator('#historySocialTab').click();
+        const panel = page.locator('#historySocialPanel');
+        const button = page.locator('#historySocialLoadBtn');
+        assert.equal(await page.locator('#historySocialTab').getAttribute('aria-selected'), 'true');
+        assert.equal(await panel.getAttribute('aria-labelledby'), 'historySocialTab');
+        assert.equal(await panel.getAttribute('role'), 'tabpanel');
+        assert.equal(await panel.getByRole('heading', { name: 'Social Insights', exact: true }).count(), 0);
+        assert.equal(
+            (await panel.locator(':scope > p.oj-helper').innerText()).replace(/\s+/g, ' ').trim(),
+            'Public metrics from the original video URL. Updated only when you load or refresh them.'
+        );
+        for (const width of [1000, 1400]) {
+            await page.setViewportSize({ width, height: 960 });
+            await settle(page);
+            assert(await button.isVisible());
+            const alignment = await panel.evaluate(panel => {
+                const action = panel.querySelector('#historySocialLoadBtn').getBoundingClientRect();
+                const bounds = panel.getBoundingClientRect();
+                return {
+                    panelRight: bounds.right,
+                    buttonRight: action.right,
+                    buttonLeft: action.left,
+                    panelLeft: bounds.left,
+                };
+            });
+            assert(
+                Math.abs(alignment.panelRight - alignment.buttonRight) < 0.5,
+                `${width}px action must remain right aligned`
+            );
+            assert(alignment.buttonLeft >= alignment.panelLeft, `${width}px action must fit the panel`);
+        }
+        await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+        const account = page.locator('#historyAccountView');
+        await account.waitFor({ state: 'visible' });
+        const accountHeading = account.getByRole('heading', { name: 'Social Insights', exact: true });
+        assert.equal(await accountHeading.count(), 1);
+        assert(await accountHeading.isVisible());
+        await openDetails(page);
+        await page.locator('#historySocialTab').click();
+        await button.waitFor({ state: 'visible' });
+        assert.equal(await page.locator('#historySocialTab').getAttribute('aria-selected'), 'true');
+    },
 };
 
 // Run all cases, or select names: node test/ux-audit-ui.mjs source-headers
@@ -1240,6 +1287,7 @@ try {
                     await page.evaluate(() => globalThis.document.fonts.ready);
                     await cases[name](page);
                     assert.deepEqual(errors, []);
+                    if (artifacts) await page.screenshot({ path: join(artifacts, `${engine.name()}-${name}.png`) });
                     console.log(`[test:ux] ${engine.name()}: ${name} passed`);
                 } catch (error) {
                     process.exitCode = 1;

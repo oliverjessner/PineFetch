@@ -1297,6 +1297,10 @@ body {
     }
 }
 
+#historySocialPanel > .oj-toolbar {
+    justify-content: flex-end;
+}
+
 #historySocialLoadBtn:not([aria-busy='true'])::before,
 #historyAccountSocialLoadBtn:not([aria-busy='true'])::before,
 #historyAccountVideosBtn:not([aria-busy='true'])::before,

@@ -984,6 +984,74 @@ const cases = {
         assert.equal(await page.evaluate(() => globalThis.__ux.config.youtube_cookie_browser), null);
         await assertWarning();
     },
+    'subtitle-empty-copy': async page => {
+        await openDetails(page);
+        await page.locator('#historySubtitlesTab').click();
+        const panel = page.locator('#historySubtitlesPanel');
+        const status = page.locator('#historySubtitleStatus');
+        const notice = page.locator('#historySubtitleNotice');
+        const track = page.locator('#historySubtitleTrackSelect');
+        assert.equal(await status.textContent(), 'No creator subtitles were saved for this video.');
+        assert.equal(
+            ((await panel.innerText()).match(/Automatically generated captions are excluded\./g) || []).length,
+            1
+        );
+        assert(await page.locator('#historySubtitleTrackField').isHidden());
+        assert(await page.locator('#historySubtitleCopyBtn').isDisabled());
+        assert.equal(
+            await page.evaluate(
+                () => globalThis.__ux.calls.filter(call => call.command === 'get_history_subtitle').length
+            ),
+            0
+        );
+
+        await page.evaluate(async () => {
+            const details = await globalThis.__TAURI__.core.invoke('get_history_details', { id: 'history-2' });
+            const tracks = [
+                { path: '/fixture/creator.en.vtt', language: 'en', format: 'vtt' },
+                { path: '/fixture/creator.de.srt', language: 'de', format: 'srt' },
+            ];
+            globalThis.__ux.responses.get_history_details = { ...details, subtitles: tracks };
+            globalThis.__ux.responses.get_history_subtitle = ({ path }) =>
+                path === tracks[0].path
+                    ? {
+                          ...tracks[0],
+                          file_available: false,
+                          source_start_seconds: 61,
+                          text: 'WEBVTT\n\n00:01:02.000 --> 00:01:04.000\nRetained creator speech.',
+                      }
+                    : {
+                          ...tracks[1],
+                          file_available: true,
+                          source_start_seconds: 0,
+                          text: '1\n00:00:02,000 --> 00:00:04,000\nGespeicherter Untertitel.',
+                      };
+        });
+        await openDetails(page, 'history-2');
+        await page.locator('#historySubtitlesTab').click();
+        await page.locator('#historySubtitleText .pinefetch-text-entry').waitFor();
+        assert.equal(await status.textContent(), '');
+        assert(await page.locator('#historySubtitleTrackField').isVisible());
+        assert.deepEqual(await track.locator('option').allTextContents(), ['en · VTT', 'de · SRT']);
+        assert.equal(await page.locator('#historySubtitleText .oj-text').textContent(), 'Retained creator speech.');
+        assert.equal(await page.locator('#historySubtitleText .pinefetch-text-time').textContent(), '00:01:02.000');
+        assert.match(await notice.textContent(), /The subtitle file is missing\. Saved text is shown below\./);
+        assert.match(await notice.textContent(), /Original timing is preserved\. The downloaded media starts at 61s/);
+        assert(await notice.isVisible());
+        assert(await page.locator('#historySubtitleCopyBtn').isEnabled());
+        await track.selectOption('/fixture/creator.de.srt');
+        await page.waitForFunction(() =>
+            globalThis.document.querySelector('#historySubtitleText').textContent.includes('Gespeicherter Untertitel.')
+        );
+        assert.equal(await status.textContent(), '');
+        assert(await notice.isHidden());
+        assert.equal(await page.locator('#historySubtitleText .oj-text').textContent(), 'Gespeicherter Untertitel.');
+        assert.equal(await page.locator('#historySubtitleText .pinefetch-text-time').textContent(), '00:00:02.000');
+        assert.equal(
+            ((await panel.innerText()).match(/Automatically generated captions are excluded\./g) || []).length,
+            1
+        );
+    },
 };
 
 // Run all cases, or select names: node test/ux-audit-ui.mjs source-headers

@@ -55,8 +55,7 @@ export const createHistorySubtitlesView = ({ els, api, appendLog, media }) => {
         els.historySubtitleRetryBtn.hidden = true;
         els.historySubtitleStatus.classList.remove('oj-status-error');
         if (!entryId || !tracks.length) {
-            els.historySubtitleStatus.textContent =
-                'No creator subtitles were saved for this video. Automatically generated captions are excluded from Save creator subtitles.';
+            els.historySubtitleStatus.textContent = 'No creator subtitles were saved for this video.';
             return;
         }
         els.historySubtitleStatus.textContent = 'Loading subtitles…';

@@ -51,7 +51,7 @@ export const copyAllText = async ({
         if (!isCurrent() || !text) return false;
         await navigator.clipboard.writeText(text);
         if (!isCurrent()) return false;
-        status.textContent = successMessage;
+        status.textContent = '';
         toast(successMessage, { type: 'success' });
         return true;
     } catch (error) {

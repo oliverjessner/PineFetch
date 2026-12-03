@@ -105,17 +105,21 @@ export const createHistorySocialInsightsView = ({ els, api, appendLog, profileMe
             const value = document.createElement('p');
             value.className = 'oj-heading-2 oj-mono';
             value.textContent = available ? count.toLocaleString() : '—';
-            const detail = document.createElement('p');
-            detail.className = 'oj-helper';
-            detail.textContent =
+            const detailText =
                 count === null || count === undefined
                     ? missingReason(name)
                     : content.data.sources[name]?.approximate
                       ? 'Approximate public count'
                       : name === 'score'
                         ? 'Public score'
-                        : 'Public count';
-            card.append(heading, value, detail);
+                        : '';
+            card.append(heading, value);
+            if (detailText) {
+                const detail = document.createElement('p');
+                detail.className = 'oj-helper';
+                detail.textContent = detailText;
+                card.appendChild(detail);
+            }
             els.historySocialMetrics.append(card);
         }
         if (profileMetrics) {

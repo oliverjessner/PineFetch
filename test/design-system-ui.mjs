@@ -3581,7 +3581,8 @@ try {
             assert.equal(await page.evaluate(() => globalThis.__pinefetchUi.socialFetches), 1);
             const insightCards = page.locator('#historySocialMetrics .pinefetch-social-metric');
             assert.match(await insightCards.nth(0).textContent(), /12[,.]345.*Approximate/s);
-            assert.match(await insightCards.nth(1).textContent(), /Likes0Public count/);
+            assert.equal(await insightCards.nth(1).textContent(), 'Likes0');
+            assert.equal(await insightCards.nth(1).locator('.oj-helper').count(), 0);
             assert.match(await insightCards.nth(3).textContent(), /Shares—Not supported/);
             assert.match(await page.locator('#historySocialMeta').textContent(), /Fetched.*YouTube/);
             const storedMeta = await page.locator('#historySocialMeta').textContent();

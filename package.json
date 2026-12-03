@@ -82,8 +82,8 @@
     "homepage": "https://oliverjessner.at/pinefetch",
     "dependencies": {
         "@puppeteer/browsers": "3.3.0",
-        "fetchary": "2.2.0",
+        "fetchary": "2.2.2",
         "oj-designsystem": "0.3.0",
-        "puppeteer-core": "25.18.1"
+        "puppeteer-core": "25.19.0"
     }
 }

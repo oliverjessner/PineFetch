@@ -312,6 +312,107 @@ const cases = {
         assert(failed.height > queued.height + 40, 'Long errors must be able to grow the card');
         assert(failed.nextY > queued.nextY + 40, 'The next card must follow naturally expanded error text');
     },
+    'queue-thumbnail-layout': async page => {
+        await page.setViewportSize({ width: 1000, height: 960 });
+        await settle(page);
+        const urls = {
+            image: 'https://www.tiktok.com/@fixture/video/7421234567890123456',
+            empty: 'https://www.tiktok.com/@fixture/video/7421234567890123457',
+            failure: 'https://www.tiktok.com/@fixture/video/7421234567890123458',
+        };
+        await page.evaluate(
+            ({ urls, image, fallbackUrl }) => {
+                globalThis.__ux.responses.load_info = ({ url }) => {
+                    if (url === urls.failure) throw new Error('Synthetic thumbnail lookup failure');
+                    return { title: 'Same short title', thumbnail: url === urls.image ? image : null };
+                };
+                globalThis.__ux.hold('load_info');
+                globalThis.__ux.emit('queue:update', [
+                    {
+                        id: 'ux-thumbnail-image',
+                        url: urls.image,
+                        title: 'First',
+                        format: 'bestvideo+bestaudio/best',
+                        filename_suffix: '_best',
+                    },
+                    {
+                        id: 'ux-thumbnail-second',
+                        url: fallbackUrl,
+                        title: 'Second',
+                        format: 'bestvideo+bestaudio/best',
+                        filename_suffix: '_best',
+                    },
+                ]);
+            },
+            { urls, image: videos[0].thumbnail, fallbackUrl: videos[0].url }
+        );
+        const first = page.locator('[data-job-id="ux-thumbnail-image"]');
+        const calls = url =>
+            page.evaluate(
+                url =>
+                    globalThis.__ux.calls.filter(call => call.command === 'load_info' && call.args.url === url).length,
+                url
+            );
+        await first.locator('.pinefetch-queue-thumb').waitFor();
+        await settle(page);
+        assert.equal(await calls(urls.image), 1);
+        assert.equal(await calls(videos[0].url), 0, 'A YouTube fallback thumbnail must not trigger hydration');
+        const measure = () =>
+            page.evaluate(() => ({
+                width: globalThis.document
+                    .querySelector('[data-job-id="ux-thumbnail-image"] .pinefetch-queue-content')
+                    .getBoundingClientRect().width,
+                height: globalThis.document.querySelector('[data-job-id="ux-thumbnail-image"]').getBoundingClientRect()
+                    .height,
+                nextY: globalThis.document.querySelector('[data-job-id="ux-thumbnail-second"]').getBoundingClientRect()
+                    .y,
+            }));
+        const pending = await measure();
+        await page.evaluate(() => globalThis.__ux.release('load_info'));
+        await page.waitForFunction(
+            () =>
+                globalThis.document.querySelector('[data-job-id="ux-thumbnail-image"] .pinefetch-queue-thumb')?.style
+                    .backgroundImage
+        );
+        await settle(page);
+        const loaded = await measure();
+        for (const key of Object.keys(pending))
+            assert(Math.abs(pending[key] - loaded[key]) < 0.5, `Thumbnail arrival changed ${key}`);
+        assert.equal(await calls(urls.image), 1);
+
+        for (const kind of ['empty', 'failure']) {
+            const id = `ux-thumbnail-${kind}`;
+            await page.evaluate(
+                ({ id, url }) => {
+                    globalThis.__ux.hold('load_info');
+                    globalThis.__ux.emit('queue:update', [
+                        { id, url, title: 'Short', format: 'bestvideo+bestaudio/best', filename_suffix: '_best' },
+                    ]);
+                },
+                { id, url: urls[kind] }
+            );
+            const card = page.locator(`[data-job-id="${id}"]`);
+            await card.locator('.pinefetch-queue-thumb').waitFor();
+            assert.equal(await calls(urls[kind]), 1);
+            await page.evaluate(() => globalThis.__ux.release('load_info'));
+            await card.locator('.pinefetch-queue-thumb').waitFor({ state: 'detached' });
+            assert.equal(await card.locator('.pinefetch-no-media').count(), 1);
+            await page.evaluate(
+                ({ id, url }) =>
+                    globalThis.__ux.emit('queue:update', [
+                        { id, url, title: 'Short', format: 'bestvideo+bestaudio/best', filename_suffix: '_best' },
+                    ]),
+                { id, url: urls[kind] }
+            );
+            await settle(page);
+            assert.equal(await card.locator('.pinefetch-queue-thumb').count(), 0);
+            assert.equal(
+                await calls(urls[kind]),
+                1,
+                'A completed empty or failed lookup must not be retried on rerender'
+            );
+        }
+    },
     'tags-loading-layout': async page => {
         await page.setViewportSize({ width: 1000, height: 960 });
         await page.evaluate(async () => {

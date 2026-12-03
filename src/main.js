@@ -911,10 +911,10 @@ const renderQueue = () => {
         main.appendChild(content);
 
         const thumbUrl = job.thumbnail || resolveYouTubeThumbnail(job.url);
-        if (thumbUrl) {
+        if (thumbUrl || job.previewLoading) {
             const thumb = document.createElement('div');
             thumb.className = 'pinefetch-media-thumbnail pinefetch-queue-thumb';
-            thumb.style.backgroundImage = `url('${thumbUrl}')`;
+            if (thumbUrl) thumb.style.backgroundImage = `url('${thumbUrl}')`;
             main.appendChild(thumb);
         } else {
             main.classList.add('pinefetch-no-media');

@@ -13,7 +13,6 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
         <div class="oj-cluster pinefetch-tags-actions"><button type="button" class="oj-button oj-button-primary" data-tags-create>Create Tag</button><button type="button" class="oj-button oj-button-secondary" data-tags-edit hidden>Edit Tag</button><button type="button" class="oj-button oj-button-danger" data-tags-delete hidden>Delete Tag</button></div>
     </header>
     <div data-tags-search-home><label class="oj-field" data-tags-search for="tagsQuery"><span class="oj-sr-only" data-tags-search-label>Search tags</span><span class="oj-input-group pinefetch-tags-search-input"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="tagsQuery" class="oj-input" type="search" autocomplete="off" placeholder="Search tags..."></span></label></div>
-    <div class="oj-cluster" data-tags-feedback hidden><p data-tags-status class="oj-status" role="status"></p><button type="button" class="oj-button oj-button-secondary oj-button-compact" data-tags-retry hidden>Retry</button></div>
     <div class="oj-tabs pinefetch-tags-workspace" data-oj-tabs data-tags-tabs>
         <div class="pinefetch-tags-toolbar" data-tags-toolbar hidden>
             <div class="oj-tab-list" role="tablist" aria-label="Tagged archive">
@@ -22,6 +21,7 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
             </div>
         </div>
         <div class="pinefetch-tags-scroll" data-tags-scroll>
+            <div class="oj-cluster" data-tags-feedback hidden><p data-tags-status class="oj-status" role="status"></p><button type="button" class="oj-button oj-button-secondary oj-button-compact" data-tags-retry hidden>Retry</button></div>
             <div class="oj-stack" data-tags-definitions></div>
             <div data-tags-panels hidden>
                 <section id="tagContentPanel" role="tabpanel" aria-labelledby="tagContentTab" class="oj-tab-panel"><div class="oj-stack" data-tags-content></div></section>

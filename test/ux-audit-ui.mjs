@@ -247,6 +247,129 @@ const cases = {
         await input.press('Escape');
         assert(await info.isEnabled(), 'Clearing the playlist must restore metadata availability');
     },
+    'tags-loading-layout': async page => {
+        await page.setViewportSize({ width: 1000, height: 960 });
+        await page.evaluate(async () => {
+            const history = await globalThis.__TAURI__.core.invoke('get_history', { offset: 0, limit: 20 });
+            const entries = history.entries.map((entry, index) => ({ ...entry, title: `Audit clip ${index + 1}` }));
+            const tag = {
+                id: '11111111-1111-4111-8111-111111111111',
+                name: 'Research',
+                description: 'Saved research',
+                color: '#35C9A5',
+                created_at: 1,
+                updated_at: 1,
+                content_count: entries.length,
+                account_count: 1,
+            };
+            const accounts = [
+                {
+                    history_entry_id: entries[0].id,
+                    uploader: 'UX Fixture Creator',
+                    source: 'youtube',
+                    content_count: entries.length,
+                    identity_verified: true,
+                    latest_at: entries[0].created_at,
+                },
+            ];
+            const result = rows => ({ entries: rows, total_count: rows.length, has_more: false, next_cursor: null });
+            globalThis.__ux.responses.list_tags = [tag];
+            globalThis.__ux.responses.get_tag = tag;
+            globalThis.__ux.responses.get_tag_content = args =>
+                result(entries.filter(entry => entry.title.toLowerCase().includes((args.query || '').toLowerCase())));
+            globalThis.__ux.responses.get_tag_accounts = args =>
+                result(
+                    accounts.filter(account =>
+                        account.uploader.toLowerCase().includes((args.query || '').toLowerCase())
+                    )
+                );
+        });
+        await page.locator('#viewTagsBtn').click();
+        await page.getByRole('button', { name: 'Open tag Research', exact: true }).click();
+        const content = page.locator('[data-tags-content] .pinefetch-history-item');
+        const accounts = page.locator('[data-tags-accounts] .pinefetch-tag-account');
+        const feedback = page.locator('[data-tags-feedback]');
+        const status = page.locator('[data-tags-status]');
+        const retry = page.locator('[data-tags-retry]');
+        await content.first().waitFor();
+        await feedback.waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('[data-tags-scroll] > [data-tags-feedback]').count(), 1);
+        assert.equal(await status.getAttribute('role'), 'status');
+        const positions = () =>
+            page.evaluate(() => {
+                const bounds = selector => globalThis.document.querySelector(selector).getBoundingClientRect();
+                return {
+                    tabs: bounds('[data-tags-toolbar] [role=tablist]').y,
+                    search: bounds('#tagsQuery').y,
+                    toolbarBottom: bounds('[data-tags-toolbar]').bottom,
+                    feedback: bounds('[data-tags-feedback]').y,
+                };
+            });
+        const stable = async (before, state) => {
+            await settle(page);
+            const current = await positions();
+            for (const control of ['tabs', 'search'])
+                assert(Math.abs(current[control] - before[control]) < 0.5, `${control} moved during ${state}`);
+            if (await feedback.isVisible())
+                assert(current.feedback >= current.toolbarBottom, 'Tag feedback must remain below tabs and search');
+        };
+        await settle(page);
+        const initial = await positions();
+        await page.evaluate(() => globalThis.__ux.hold('get_tag_content'));
+        await page.locator('#tagsQuery').fill('Audit');
+        await page.waitForFunction(() =>
+            globalThis.__ux.calls.some(call => call.command === 'get_tag_content' && call.args.query === 'Audit')
+        );
+        await feedback.waitFor({ state: 'visible' });
+        assert.equal(await status.textContent(), 'Loading tags…');
+        await stable(initial, 'held content search');
+        await page.evaluate(() => globalThis.__ux.release('get_tag_content'));
+        await feedback.waitFor({ state: 'hidden' });
+        assert.equal(await content.count(), 2);
+        await stable(initial, 'completed content search');
+
+        await page.evaluate(() => globalThis.__ux.hold('get_tag_accounts'));
+        await page.locator('#tagAccountsTab').click();
+        await page.waitForFunction(() => globalThis.__ux.calls.some(call => call.command === 'get_tag_accounts'));
+        await feedback.waitFor({ state: 'visible' });
+        assert.equal(await status.textContent(), 'Loading tags…');
+        await stable(initial, 'held Accounts tab');
+        await page.evaluate(() => globalThis.__ux.release('get_tag_accounts'));
+        await feedback.waitFor({ state: 'hidden' });
+        await accounts.waitFor();
+        await stable(initial, 'completed Accounts tab');
+
+        await page.evaluate(() => {
+            globalThis.__ux.failures.get_tag_accounts = 'Synthetic account search failure';
+        });
+        await page.locator('#tagsQuery').fill('UX');
+        await page.waitForFunction(() =>
+            globalThis.document
+                .querySelector('[data-tags-status]')
+                .textContent.includes('Synthetic account search failure')
+        );
+        assert(await feedback.isVisible());
+        assert(await retry.isVisible());
+        assert(await retry.isEnabled());
+        await stable(initial, 'failed account search');
+        const callsBeforeRetry = await page.evaluate(() => globalThis.__ux.calls.length);
+        await page.evaluate(() => {
+            delete globalThis.__ux.failures.get_tag_accounts;
+            globalThis.__ux.hold('get_tag_accounts');
+        });
+        await retry.click();
+        await page.waitForFunction(
+            start => globalThis.__ux.calls.slice(start).some(call => call.command === 'get_tag_accounts'),
+            callsBeforeRetry
+        );
+        assert(await feedback.isVisible());
+        assert.equal(await status.textContent(), 'Loading tags…');
+        await stable(initial, 'held retry');
+        await page.evaluate(() => globalThis.__ux.release('get_tag_accounts'));
+        await feedback.waitFor({ state: 'hidden' });
+        assert.equal(await accounts.count(), 1);
+        await stable(initial, 'successful retry');
+    },
 };
 
 // Run all cases, or select names: node test/ux-audit-ui.mjs source-headers

@@ -197,6 +197,56 @@ const cases = {
         await page.locator('#openFolderBtn').click();
         await folderStatus.waitFor({ state: 'hidden' });
     },
+    'playlist-info-action': async page => {
+        const input = page.locator('#urlInput');
+        const info = page.locator('#loadInfoBtn');
+        const count = () =>
+            page.evaluate(() => globalThis.__ux.calls.filter(call => call.command === 'enqueue_playlist').length);
+        // Control the 600 ms input debounce so shortcut checks cannot race it.
+        await page.clock.install({ time: new Date('2026-12-03T10:00:00Z') });
+        await page.clock.pauseAt(new Date('2026-12-03T10:00:01Z'));
+        await page.evaluate(() => {
+            globalThis.__ux.responses.enqueue_playlist = { jobs: [], skipped_count: 0 };
+            globalThis.__ux.hold('enqueue_playlist');
+        });
+        const playlist = 'https://youtube.com/playlist?list=PL_ux_info';
+        await input.fill(playlist);
+        assert(await info.isDisabled(), 'Playlist metadata action must be disabled before the debounce');
+        await input.press('Meta+i');
+        assert.equal(await count(), 0, 'Metadata shortcut must not enqueue the playlist');
+        await page.clock.runFor(650);
+        assert.equal(await count(), 1, 'Pasting a playlist must still enqueue it automatically once');
+        assert(await info.isDisabled());
+        assert(await page.locator('#startDownloadBtn').isDisabled());
+        await page.evaluate(() => globalThis.__ux.release('enqueue_playlist'));
+        await page.clock.runFor(50);
+        assert.equal(await input.inputValue(), playlist, 'An empty playlist response must leave the URL available');
+        assert(await info.isDisabled(), 'A completed import must not enable metadata for a retained playlist');
+        await input.press('Meta+i');
+        await page.clock.runFor(650);
+        assert.equal(await count(), 1, 'Metadata shortcut must not repeat a completed playlist import');
+
+        await input.fill('https://example.com/ux-single-video');
+        assert(await info.isEnabled(), 'Normal URLs must retain the existing metadata action');
+        await page.evaluate(() => {
+            globalThis.__ux.failures.enqueue_playlist = 'Synthetic playlist rejection';
+        });
+        const watchPlaylist = `${videos[0].url}&list=PL_ux_retry&t=90`;
+        await input.fill(watchPlaylist);
+        assert(await info.isDisabled(), 'Watch URLs containing a playlist must use the same guard');
+        await page.clock.runFor(650);
+        assert.equal(await count(), 2);
+        assert.equal(await input.inputValue(), watchPlaylist);
+        assert.match(await page.locator('#playlistImportStatus').textContent(), /Could not load the playlist/);
+        assert(await page.locator('#startDownloadBtn').isEnabled(), 'Queue must remain available for playlist retries');
+        await page.evaluate(() => delete globalThis.__ux.failures.enqueue_playlist);
+        await page.locator('#startDownloadBtn').click();
+        await page.clock.runFor(50);
+        assert.equal(await count(), 3, 'Queue must still retry a failed playlist');
+        assert(await info.isDisabled());
+        await input.press('Escape');
+        assert(await info.isEnabled(), 'Clearing the playlist must restore metadata availability');
+    },
 };
 
 // Run all cases, or select names: node test/ux-audit-ui.mjs source-headers

@@ -699,6 +699,7 @@ const renderInfo = () => {
 };
 
 const updateDownloadOptionHints = () => {
+    updateLoadInfoAvailability();
     els.videoInputHelp.hidden = !els.idImportEnabled.checked;
     els.urlInput.placeholder = els.idImportEnabled.checked ? 'https://... or video ID' : 'https://...';
     showVideoInputError(els.urlInput.value);
@@ -1105,6 +1106,12 @@ const syncBrowserImportIfNeeded = () => {
 };
 
 let loadInfoInFlight = false;
+const updateLoadInfoAvailability = () => {
+    els.loadInfoBtn.disabled =
+        loadInfoInFlight ||
+        playlistImports.size > 0 ||
+        Boolean(normalizeYouTubePlaylistUrl(normalizeDownloadInput(els.urlInput.value)));
+};
 let pendingInfoUrl = null;
 let loadInfoRequestId = 0;
 
@@ -1124,7 +1131,6 @@ const loadInfo = async (expectedUrl = normalizeDownloadInput(els.urlInput.value)
         return;
     }
     if (normalizeYouTubePlaylistUrl(url)) {
-        await enqueueDownload();
         return;
     }
     if (loadInfoInFlight) {
@@ -1137,7 +1143,7 @@ const loadInfo = async (expectedUrl = normalizeDownloadInput(els.urlInput.value)
     loadInfoInFlight = true;
     els.loadInfoBtn.classList.add('oj-button-loading');
     els.loadInfoBtn.setAttribute('aria-busy', 'true');
-    els.loadInfoBtn.disabled = true;
+    updateLoadInfoAvailability();
     setInfoBadge('Loading...');
     try {
         const info = await api.loadInfo({ url: requestUrl });
@@ -1162,7 +1168,7 @@ const loadInfo = async (expectedUrl = normalizeDownloadInput(els.urlInput.value)
         loadInfoInFlight = false;
         els.loadInfoBtn.classList.remove('oj-button-loading');
         els.loadInfoBtn.removeAttribute('aria-busy');
-        els.loadInfoBtn.disabled = playlistImports.size > 0;
+        updateLoadInfoAvailability();
 
         const nextUrl = normalizeDownloadInput(els.urlInput.value);
         const inputChanged = nextUrl !== requestUrl;
@@ -1207,7 +1213,7 @@ const renderPlaylistBusy = () => {
     els.startDownloadBtn.disabled = busy || !presets.best;
     els.startDownloadBtn.classList.toggle('oj-button-loading', busy);
     els.startDownloadBtn.setAttribute('aria-busy', String(busy));
-    els.loadInfoBtn.disabled = busy || loadInfoInFlight;
+    updateLoadInfoAvailability();
 };
 
 const enqueuePlaylistForUrl = (url, presetKey, options = {}) => {
@@ -1782,7 +1788,7 @@ const bindEvents = () => {
             setInfoBadge('Idle');
             els.loadInfoBtn.classList.remove('oj-button-loading');
             els.loadInfoBtn.removeAttribute('aria-busy');
-            els.loadInfoBtn.disabled = false;
+            updateLoadInfoAvailability();
             els.urlInput.focus();
             return;
         }

@@ -519,6 +519,7 @@ const setActiveView = (view, route = {}) => {
     const isSettings = view === 'settings';
     state.activeView = view;
     const split = els.settingsView.closest('.pinefetch-split');
+    split.classList.toggle('pinefetch-download-active', isDownload);
     split.classList.toggle('pinefetch-settings-active', isSettings);
     split.classList.toggle('pinefetch-history-active', isHistory);
     settingsLogRenderReady = false;

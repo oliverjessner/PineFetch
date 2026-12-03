@@ -182,6 +182,10 @@ body {
     margin-block-end: 0;
 }
 
+.pinefetch-download-active .pinefetch-panel > .oj-section-header {
+    min-block-size: var(--oj-control-height-compact);
+}
+
 .pinefetch-history-active .pinefetch-panel-left > .oj-section-header {
     /* Reserve the badge height and keep it beside the title at compact widths. */
     min-block-size: var(--oj-control-height-compact);

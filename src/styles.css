@@ -1298,7 +1298,9 @@ body {
 }
 
 #historySocialLoadBtn:not([aria-busy='true'])::before,
-#historyAccountSocialLoadBtn:not([aria-busy='true'])::before {
+#historyAccountSocialLoadBtn:not([aria-busy='true'])::before,
+#historyAccountVideosBtn:not([aria-busy='true'])::before,
+#historyAccountMoreVideosBtn:not([aria-busy='true'])::before {
     content: '';
     inline-size: 0.8em;
     block-size: 0.8em;

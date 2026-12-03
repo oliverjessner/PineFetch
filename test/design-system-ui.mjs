@@ -3429,6 +3429,8 @@ try {
             assert(await page.locator('#historyAccountVideosBtn').isDisabled());
             assert.equal(await page.locator('#historyAccountRemoteList').getAttribute('aria-busy'), 'true');
             assert(await page.locator('#historyAccountVideosLoading').isVisible());
+            assert.equal(await page.locator('#historyAccountVideosStatus').textContent(), 'Loading profile videos…');
+            assert(await page.locator('#historyAccountVideosStateTitle').isHidden());
             await page.evaluate(() => globalThis.__pinefetchUi.releaseProfileVideos());
             await page.waitForFunction(
                 () =>

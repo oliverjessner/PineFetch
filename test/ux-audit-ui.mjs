@@ -1052,6 +1052,162 @@ const cases = {
             1
         );
     },
+    'account-loading-copy': async page => {
+        await page.setViewportSize({ width: 1000, height: 960 });
+        const command = 'load_history_account_videos';
+        await page.evaluate(command => {
+            globalThis.__ux.responses[command] = {
+                profile_url: 'https://www.youtube.com/@fixture',
+                entries: [],
+                has_more: false,
+                next_offset: 0,
+            };
+        }, command);
+        const account = page.locator('#historyAccountView');
+        const button = page.locator('#historyAccountVideosBtn');
+        const more = page.locator('#historyAccountMoreVideosBtn');
+        const status = page.locator('#historyAccountVideosStatus');
+        const title = page.locator('#historyAccountVideosStateTitle');
+        const skeletons = page.locator('#historyAccountVideosLoading');
+        const saved = page.locator('#historyAccountSavedList button');
+        const remote = page.locator('#historyAccountRemoteList button');
+        const openAccount = async () => {
+            await openDetails(page);
+            await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+            await account.waitFor({ state: 'visible' });
+            await saved.first().waitFor();
+            await settle(page);
+        };
+        const geometry = target =>
+            target.evaluate(element => {
+                const { x, y, width, height } = element.getBoundingClientRect();
+                return { x, y, width, height };
+            });
+        const stable = async (target, before) => {
+            await settle(page);
+            const current = await geometry(target);
+            for (const dimension of ['x', 'y', 'width', 'height'])
+                assert(Math.abs(current[dimension] - before[dimension]) < 0.5, `${dimension} changed while loading`);
+        };
+        const fetches = () =>
+            page.evaluate(command => globalThis.__ux.calls.filter(call => call.command === command).length, command);
+        const loading = async ({ label, populated = false }) => {
+            assert.equal(await status.textContent(), 'Loading profile videos…');
+            assert(await status.isVisible());
+            assert.equal(((await account.innerText()).match(/Loading profile videos…/g) || []).length, 1);
+            assert(await title.isHidden());
+            assert.equal(await skeletons.isVisible(), !populated);
+            if (!populated)
+                assert.match(
+                    await page.locator('#historyAccountVideosStateDescription').innerText(),
+                    /keep reviewing saved downloads/
+                );
+            assert.equal((await button.textContent()).trim(), label);
+            assert.equal(await button.getAttribute('aria-busy'), 'true');
+            assert(await button.isDisabled());
+            assert(await saved.first().isEnabled());
+        };
+        const release = async () => {
+            await page.evaluate(command => globalThis.__ux.release(command), command);
+            await page.waitForFunction(
+                () =>
+                    globalThis.document.querySelector('#historyAccountVideosBtn').getAttribute('aria-busy') === 'false'
+            );
+        };
+
+        await openAccount();
+        assert.equal((await button.textContent()).trim(), 'Browse videos');
+        const beforeLoad = await geometry(button);
+        await page.evaluate(command => globalThis.__ux.hold(command), command);
+        await button.click();
+        await loading({ label: 'Browse videos' });
+        await stable(button, beforeLoad);
+        assert.equal(await fetches(), 1);
+        await openAccount();
+        await loading({ label: 'Browse videos' });
+        assert.equal(await fetches(), 1, 'Reopening an account must not start another pending video request');
+        await release();
+        assert(await status.isHidden(), 'A discarded response must clear its loading status');
+        assert(await button.isEnabled());
+        assert.equal((await button.textContent()).trim(), 'Browse videos');
+        assert(await title.isVisible());
+
+        await button.click();
+        await page.waitForFunction(
+            () =>
+                globalThis.document.querySelector('#historyAccountVideosStateTitle').textContent ===
+                'No public videos found'
+        );
+        assert(await title.isVisible());
+        assert(await skeletons.isHidden());
+        assert.equal(await remote.count(), 0);
+        assert.equal(await fetches(), 2);
+
+        await page.evaluate(command => {
+            globalThis.__ux.failures[command] = 'Synthetic profile failure';
+        }, command);
+        await button.click();
+        await page.waitForFunction(() =>
+            globalThis.document.querySelector('#historyAccountVideosStatus').classList.contains('oj-status-error')
+        );
+        assert.equal(await title.textContent(), 'Profile videos are unavailable');
+        assert(await title.isVisible());
+        assert.equal((await button.textContent()).trim(), 'Try again');
+        assert(await button.isEnabled());
+        assert(await skeletons.isHidden());
+        assert.equal(await fetches(), 3);
+
+        await page.evaluate(command => {
+            delete globalThis.__ux.failures[command];
+            globalThis.__ux.responses[command] = {
+                profile_url: 'https://www.youtube.com/@fixture',
+                entries: [{ title: 'Public fixture one', url: 'https://example.com/public-one' }],
+                has_more: true,
+                next_offset: 1,
+            };
+            globalThis.__ux.hold(command);
+        }, command);
+        const beforeRetry = await geometry(button);
+        await button.click();
+        await loading({ label: 'Try again' });
+        await stable(button, beforeRetry);
+        await release();
+        assert.equal(await remote.count(), 1);
+        assert(await more.isVisible());
+        assert.equal((await button.textContent()).trim(), 'Refresh videos');
+        assert(await skeletons.isHidden());
+        assert.equal(await fetches(), 4);
+
+        await page.evaluate(command => {
+            globalThis.__ux.responses[command] = {
+                profile_url: 'https://www.youtube.com/@fixture',
+                entries: [{ title: 'Public fixture two', url: 'https://example.com/public-two' }],
+                has_more: false,
+                next_offset: 2,
+            };
+            globalThis.__ux.hold(command);
+        }, command);
+        const beforeMore = await geometry(more);
+        await more.click();
+        await loading({ label: 'Refresh videos', populated: true });
+        assert.equal((await more.textContent()).trim(), 'Load more videos');
+        assert.equal(await more.getAttribute('aria-busy'), 'true');
+        assert(await more.isDisabled());
+        assert.equal(await remote.count(), 1);
+        await stable(more, beforeMore);
+        await release();
+        assert.equal(await remote.count(), 2);
+        assert(await more.isHidden());
+        assert(await button.isEnabled());
+        assert.equal(await fetches(), 5);
+        assert.equal(
+            await page.evaluate(
+                command => globalThis.__ux.calls.filter(call => call.command === command).at(-1).args.offset,
+                command
+            ),
+            1
+        );
+    },
 };
 
 // Run all cases, or select names: node test/ux-audit-ui.mjs source-headers

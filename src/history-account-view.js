@@ -181,20 +181,16 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
     };
     const renderDiscovery = () => {
         const busy = state.remoteBusy || pendingVideos.has(state.id);
+        if (busy) status(els.historyAccountVideosStatus, 'Loading profile videos…');
         const populated = els.historyAccountRemoteList.childElementCount > 0;
         for (const button of [els.historyAccountVideosBtn, els.historyAccountMoreVideosBtn]) {
             button.disabled = busy || !state.id || !api.available;
             button.setAttribute('aria-busy', String(busy));
         }
         els.historyAccountVideosBtn.classList.toggle('oj-button-loading', busy);
-        els.historyAccountVideosBtn.textContent = busy
-            ? 'Loading videos…'
-            : state.discovery === 'error'
-              ? 'Try again'
-              : state.discovery === 'idle'
-                ? 'Browse videos'
-                : 'Refresh videos';
-        els.historyAccountMoreVideosBtn.textContent = busy ? 'Loading videos…' : 'Load more videos';
+        els.historyAccountVideosBtn.textContent =
+            state.discovery === 'error' ? 'Try again' : state.discovery === 'idle' ? 'Browse videos' : 'Refresh videos';
+        els.historyAccountMoreVideosBtn.textContent = 'Load more videos';
         els.historyAccountMoreVideosBtn.hidden = !state.remoteMore;
         els.historyAccountRemoteList.setAttribute('aria-busy', String(busy));
         els.historyAccountVideosPlaceholder.hidden = populated;
@@ -206,7 +202,7 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
               ? 'fa-solid fa-circle-exclamation'
               : 'fa-solid fa-cloud-arrow-down';
         const messages = busy
-            ? ['Loading profile videos…', 'You can keep reviewing saved downloads while the public profile loads.']
+            ? ['', 'You can keep reviewing saved downloads while the public profile loads.']
             : state.discovery === 'error'
               ? [
                     'Profile videos are unavailable',
@@ -222,6 +218,7 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
                       'Browse public videos, then choose one to prepare a download. Your History stays unchanged.',
                   ];
         els.historyAccountVideosStateTitle.textContent = messages[0];
+        els.historyAccountVideosStateTitle.hidden = busy;
         els.historyAccountVideosStateDescription.textContent = messages[1];
     };
     const loadVideos = async (append = false) => {
@@ -231,7 +228,6 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
         pendingVideos.add(id);
         state.remoteBusy = true;
         renderDiscovery();
-        status(els.historyAccountVideosStatus, 'Loading profile videos…');
         try {
             const page = await api.loadHistoryAccountVideos({ id, offset: append ? state.remoteOffset : 0 });
             if (id !== state.id || request !== state.request) return;

@@ -17,6 +17,7 @@ import { api } from './tauri-client.js';
 import { createBrowserImportView } from './browser-import-view.js';
 import { createSettingsView } from './settings-view.js';
 import { createHistoryView } from './history-view.js';
+import { createLocalMediaImportView } from './local-media-import-view.js';
 import {
     detectPlatform,
     extractUrlStartTimestamp,
@@ -237,6 +238,10 @@ const els = Object.seal({
     historyDetailsThumbnail: document.getElementById('historyDetailsThumbnail'),
     historyDetailsOpenFileBtn: document.getElementById('historyDetailsOpenFileBtn'),
     historyDetailsOpenBrowserBtn: document.getElementById('historyDetailsOpenBrowserBtn'),
+    historyDetailsRevealBtn: document.getElementById('historyDetailsRevealBtn'),
+    historyDetailsLocateBtn: document.getElementById('historyDetailsLocateBtn'),
+    historyLocalMediaPreview: document.getElementById('historyLocalMediaPreview'),
+    historyImportFilesBtn: document.getElementById('historyImportFilesBtn'),
     historyDetailsTitle: document.getElementById('historyDetailsTitle'),
     historyDetailsSubtitle: document.getElementById('historyDetailsSubtitle'),
     historyDetailsHistoryBtn: document.getElementById('historyDetailsHistoryBtn'),
@@ -448,13 +453,19 @@ const readClipboardText = async () => {
 const tryMagicImport = async () => {
     if (magicImportInFlight) return;
     if (!settings.isMagicImportEnabled()) return;
-    if (state.activeView !== 'download') return;
+    if (state.activeView !== 'download' || !localImport.isOnline()) return;
     if (els.urlInput.value) return;
 
     magicImportInFlight = true;
     try {
         const clipboardText = (await readClipboardText()).trim();
-        if (!settings.isMagicImportEnabled() || state.activeView !== 'download' || els.urlInput.value) return;
+        if (
+            !settings.isMagicImportEnabled() ||
+            state.activeView !== 'download' ||
+            !localImport.isOnline() ||
+            els.urlInput.value
+        )
+            return;
         const normalized = normalizeDownloadInput(clipboardText);
         if (!isValidHttpUrl(normalized)) return;
         const platform = detectPlatform(normalized);
@@ -543,6 +554,7 @@ const setActiveView = (view, route = {}) => {
         els.rightPanelTitle.textContent = 'Queue / Progress';
         els.queueBadge.style.display = 'inline-flex';
         els.infoBadge.style.display = 'inline-flex';
+        localImport.activate();
         runAfterViewPaint(flushQueueRender);
     } else if (isHistory) {
         els.leftPanelTitle.textContent = 'History';
@@ -1086,8 +1098,10 @@ let loadInfoRequestId = 0;
 const canAutoLoadInfoForUrl = url => isValidHttpUrl(url) && Boolean(detectPlatform(url));
 
 const loadInfo = async (expectedUrl = normalizeDownloadInput(els.urlInput.value)) => {
+    if (!localImport.isOnline()) return;
     await initialization;
     await settings.waitForPendingSave();
+    if (!localImport.isOnline()) return;
     const url = normalizeDownloadInput(els.urlInput.value);
     if (url !== expectedUrl) return;
     if (!url) return;
@@ -1392,6 +1406,7 @@ const removeJobFromQueue = async job => {
 };
 
 const enqueueDownload = async () => {
+    if (!localImport.isOnline()) return;
     await initialization;
     await settings.waitForPendingSave();
     const url = normalizeDownloadInput(els.urlInput.value);
@@ -1637,14 +1652,29 @@ const historyView = createHistoryView({
     isActive: () => state.activeView === 'history',
     activeSection: () => state.activeView,
     navigate: setActiveView,
+    prepareLocalImport: () => {
+        localImport.setSource('local');
+        setActiveView('download');
+        localImport.setSource('local', { focus: true });
+    },
     prepareDownload: url => {
         setActiveView('download');
+        localImport.setSource('online');
         els.urlInput.value = url;
         void loadInfo();
     },
 });
 
+const localImport = createLocalMediaImportView({
+    root: document,
+    api,
+    isActive: () => state.activeView === 'download',
+    openHistory: id => historyView.openEntry(id),
+    appendLog,
+});
+
 const bindEvents = () => {
+    localImport.bindEvents();
     historyView.bindEvents();
     settings.bindEvents();
     browserImport.bindEvents();
@@ -1691,7 +1721,7 @@ const bindEvents = () => {
         setInfoBadge('Idle');
         urlInputDebounceTimer = setTimeout(() => {
             urlInputDebounceTimer = null;
-            if (!canAutoLoadInfoForUrl(normalizeDownloadInput(els.urlInput.value))) return;
+            if (!localImport.isOnline() || !canAutoLoadInfoForUrl(normalizeDownloadInput(els.urlInput.value))) return;
             if (normalizeYouTubePlaylistUrl(normalizeDownloadInput(els.urlInput.value))) {
                 void enqueueDownload();
                 return;
@@ -1982,6 +2012,7 @@ const init = async () => {
     }
     await settings.sync();
     await bindBackendEvents();
+    await localImport.initialize();
     try {
         applyQueueSnapshot(await api.getQueue());
     } catch (error) {

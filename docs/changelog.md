@@ -1,6 +1,12 @@
-# 3.1.1
+# 3.1.2
 
-- updated deps
+- Added multi-file local video and audio import through Finder drag-and-drop or the native file picker in Download.
+- Added managed copies and external references, content inspection, streaming SHA-256 duplicate detection and hash-checked relocation of missing files.
+- Integrated local media into History playback, search, source filters, metadata, tags, keywords and transcript-based AI tools, with optional existing Whisper and video OCR processing.
+- Preserved existing records and related results through a backed-up migration with explicit local provenance and nullable online URLs.
+- Added per-file import progress, cancellation, retry and cleanup after failed writes, including storage without hardlink support.
+- Kept transcript copy confirmations in toasts and removed persistent helper text.
+- Updated dependencies.
 
 # 3.1.0
 

@@ -52,9 +52,10 @@ fn playback_command(tool: &Path, source: &Path, output: &Path) -> Command {
     let mut command = Command::new(tool);
     command
         .args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y"])
+        .args(crate::media_tools::LOCAL_MEDIA_INPUT_ARGS)
         .args(["-threads", "2", "-i"])
         .arg(source)
-        .args(["-map", "0:V:0", "-map", "0:a:0?", "-sn", "-dn"])
+        .args(["-map", "0:V:0?", "-map", "0:a:0?", "-sn", "-dn"])
         .args(["-map_metadata", "-1", "-map_chapters", "-1", "-vf"])
         .arg("scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1")
         .args([
@@ -128,7 +129,7 @@ pub(crate) fn prepare(
     if processes.shutting_down.load(Ordering::SeqCst) {
         return Err("Application is shutting down.".into());
     }
-    crate::ocr_source::validate(source)?;
+    crate::ocr_source::validate_media(source)?;
     let before = fingerprint(source)?;
     let destination = cache_path(directory, source, &before);
     let preparing = {
@@ -394,5 +395,65 @@ done
             .unwrap_err()
             .contains("changed"));
         assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn integration_audio_playback_supports_renamed_sources_without_changing_originals() {
+        let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/ffmpeg-runtime/bin");
+        let ffmpeg = tools.join(crate::runtime::ffmpeg_tool_name());
+        let ffprobe = tools.join(crate::runtime::ffprobe_tool_name());
+        if !ffmpeg.is_file() || !ffprobe.is_file() {
+            eprintln!("Audio playback smoke requires npm run prepare:ffmpeg-runtime.");
+            return;
+        }
+        let root = crate::test_support::TempRoot::new("playback-audio-runtime");
+        let original = root.path("Original song.wav");
+        let made = Command::new(&ffmpeg)
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=48000:duration=0.25",
+                "-c:a",
+                "pcm_s16le",
+            ])
+            .arg(&original)
+            .output()
+            .unwrap();
+        assert!(
+            made.status.success(),
+            "{}",
+            String::from_utf8_lossy(&made.stderr)
+        );
+        let source = root.path("Renamed media.bin");
+        fs::rename(original, &source).unwrap();
+        let before = crate::hashing::sha256_from_path(source.to_str()).unwrap();
+        let prepared = HistoryMediaState::default()
+            .prepare(
+                &root.path("cache"),
+                &source,
+                &ffmpeg,
+                &ProcessState::default(),
+            )
+            .unwrap();
+        let output = Command::new(ffprobe)
+            .args(["-v", "error", "-show_streams", "-of", "json"])
+            .arg(&prepared)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let probe: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let streams = probe["streams"].as_array().unwrap();
+        assert_eq!(streams.len(), 1);
+        assert_eq!(streams[0]["codec_type"], "audio");
+        assert_eq!(streams[0]["codec_name"], "aac");
+        assert_eq!(
+            crate::hashing::sha256_from_path(source.to_str()).unwrap(),
+            before
+        );
+        assert!(is_mp4(&prepared));
     }
 }

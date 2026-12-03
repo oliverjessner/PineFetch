@@ -17,7 +17,76 @@ use std::time::Duration;
 use std::time::Instant;
 use uuid::Uuid;
 
-pub(super) const SCHEMA_VERSION: i64 = 17;
+pub(super) const SCHEMA_VERSION: i64 = 18;
+
+// Rebuild only the parent table; foreign keys are disabled before BEGIN so no
+// dependent transcript, OCR, tag or receipt can be cascaded away during DROP.
+fn rebuild_history_url(conn: &Connection, nullable: bool) -> Result<(), String> {
+    let indexes = {
+        let mut statement = conn.prepare("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='history_entries' AND sql IS NOT NULL ORDER BY name").map_err(|e| e.to_string())?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| e.to_string())?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| e.to_string())?;
+        rows
+    };
+    let version = if legacy_history_version_default(conn)
+        .map_err(|e| e.to_string())?
+        .is_some()
+    {
+        "TEXT NOT NULL DEFAULT '2.1.0'"
+    } else {
+        "TEXT"
+    };
+    let required = if nullable { "" } else { " NOT NULL" };
+    conn.execute_batch(&format!(
+        "CREATE TABLE history_entries_rebuilt (
+        id TEXT PRIMARY KEY, url TEXT{required}, title TEXT, uploader TEXT,
+        filename TEXT, thumbnail TEXT, upload_date TEXT, timestamp INTEGER,
+        duration_seconds INTEGER, file_size_bytes INTEGER, sha256 TEXT,
+        medium TEXT, source TEXT, platform TEXT, output_path TEXT,
+        pinefetch_version {version}, created_at INTEGER NOT NULL,
+        completed_at INTEGER, creator_source TEXT, creator_id TEXT, preset_key TEXT
+    );
+    INSERT INTO history_entries_rebuilt SELECT id,url,title,uploader,filename,thumbnail,
+        upload_date,timestamp,duration_seconds,file_size_bytes,sha256,medium,source,
+        platform,output_path,pinefetch_version,created_at,completed_at,
+        creator_source,creator_id,preset_key FROM history_entries;
+    DROP TABLE history_entries;
+    ALTER TABLE history_entries_rebuilt RENAME TO history_entries;"
+    ))
+    .map_err(|e| format!("History URL migration failed: {e}"))?;
+    for index in indexes {
+        conn.execute_batch(&index).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+const LOCAL_MEDIA_COLUMNS_SQL: &str = "
+ALTER TABLE history_entries ADD COLUMN provenance TEXT NOT NULL DEFAULT 'online' CHECK (provenance IN ('online','managed_local','external_local') AND ((provenance='online' AND url IS NOT NULL) OR (provenance!='online' AND url IS NULL)));
+ALTER TABLE history_entries ADD COLUMN imported_at TEXT;
+ALTER TABLE history_entries ADD COLUMN original_path TEXT;
+ALTER TABLE history_entries ADD COLUMN width INTEGER;
+ALTER TABLE history_entries ADD COLUMN height INTEGER;
+ALTER TABLE history_entries ADD COLUMN video_codec TEXT;
+ALTER TABLE history_entries ADD COLUMN audio_codec TEXT;
+";
+fn migrate_local_media(conn: &Connection) -> Result<(), String> {
+    rebuild_history_url(conn, true)?;
+    conn.execute_batch(LOCAL_MEDIA_COLUMNS_SQL)
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+pub(crate) fn restore_schema17_local_media_fixture(conn: &Connection) {
+    conn.pragma_update(None, "foreign_keys", false).unwrap();
+    let tx = conn.unchecked_transaction().unwrap();
+    rebuild_history_url(&tx, false).unwrap();
+    tx.pragma_update(None, "user_version", 17).unwrap();
+    tx.commit().unwrap();
+    conn.pragma_update(None, "foreign_keys", true).unwrap();
+}
 
 // Retain schema 16 compatibility for profiles that ran the history preset build.
 // History no longer records or reads this optional column.
@@ -105,6 +174,7 @@ pub(crate) fn restore_schema15_history_preset_fixture(conn: &Connection) {
 
 #[cfg(test)]
 pub(crate) fn restore_schema16_video_ai_fixture(conn: &Connection) {
+    restore_schema17_local_media_fixture(conn);
     conn.execute_batch(
         "DROP TABLE history_ai_chat; DROP TABLE history_ai_summaries; PRAGMA user_version=16;",
     )
@@ -333,9 +403,28 @@ pub(super) enum MigrationPoint {
     Tags,
     HistoryPreset,
     VideoAi,
+    LocalMedia,
 }
 
 pub(super) fn initialize_with_hook(
+    conn: &Connection,
+    hook: impl FnMut(MigrationPoint) -> Result<(), String>,
+) -> Result<(), String> {
+    conn.busy_timeout(LOCK_TIMEOUT)
+        .map_err(|e| format!("SQLite timeout setup failed: {e}"))?;
+    let version = check_version(conn)?;
+    // SQLite cannot change FK enforcement inside a transaction. The writer lock,
+    // required backup and foreign_key_check still protect the entire upgrade.
+    conn.pragma_update(None, "foreign_keys", version == SCHEMA_VERSION)
+        .map_err(|e| format!("SQLite foreign key setup failed: {e}"))?;
+    let result = initialize_with_hook_inner(conn, hook);
+    let restored = conn
+        .pragma_update(None, "foreign_keys", true)
+        .map_err(|e| format!("SQLite foreign key restoration failed: {e}"));
+    result.and(restored)
+}
+
+fn initialize_with_hook_inner(
     conn: &Connection,
     mut hook: impl FnMut(MigrationPoint) -> Result<(), String>,
 ) -> Result<(), String> {
@@ -364,9 +453,6 @@ pub(super) fn initialize_with_hook(
     .map_err(|e| e.to_string())?;
     let initial = check_version(conn)?;
     hook(MigrationPoint::Compatible)?;
-    // SQLite ignores foreign_keys changes inside a transaction.
-    conn.pragma_update(None, "foreign_keys", true)
-        .map_err(|e| format!("SQLite foreign key setup failed: {e}"))?;
     if initial == SCHEMA_VERSION {
         return validate_layout(conn, initial);
     }
@@ -514,6 +600,12 @@ pub(super) fn initialize_with_hook(
         tx.pragma_update(None, "user_version", 17)
             .map_err(|e| e.to_string())?;
         hook(MigrationPoint::VideoAi)?;
+    }
+    if version < 18 {
+        migrate_local_media(&tx).map_err(|e| format!("SQLite migration 18 failed: {e}"))?;
+        tx.pragma_update(None, "user_version", 18)
+            .map_err(|e| e.to_string())?;
+        hook(MigrationPoint::LocalMedia)?;
     }
     if check_version(&tx)? != SCHEMA_VERSION {
         return Err(
@@ -791,6 +883,9 @@ fn validate_layout(conn: &Connection, version: i64) -> Result<(), String> {
             .execute_batch(crate::video_ai_store::SCHEMA_SQL)
             .map_err(|e| e.to_string())?;
     }
+    if version >= 18 {
+        migrate_local_media(&reference)?;
+    }
     reference
         .execute_batch("CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);")
         .map_err(|e| e.to_string())?;
@@ -982,6 +1077,11 @@ fn validate_layout(conn: &Connection, version: i64) -> Result<(), String> {
                 || !canonical.contains("check(length(snapshot_json)<=16777216)"))
         {
             return Err(format!("{} (queue constraints)", fail()));
+        }
+        if table == "history_entries" && version >= 18
+            && !canonical.contains("check(provenancein('online','managed_local','external_local')and((provenance='online'andurlisnotnull)or(provenance!='online'andurlisnull)))")
+        {
+            return Err(format!("{} (local provenance constraint)", fail()));
         }
         if table == "transcriptions"
             && !canonical.contains("check(\"type\"in('text','textwithtimestamps'))")
@@ -1610,5 +1710,125 @@ mod history_preset_migration_tests {
             )
             .unwrap();
         assert_eq!(stored, "1080");
+    }
+}
+
+#[cfg(test)]
+mod local_media_migration_tests {
+    use super::*;
+
+    fn populated_schema17() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        initialize(&conn).unwrap();
+        restore_schema17_local_media_fixture(&conn);
+        conn.execute_batch(
+            "INSERT INTO history_entries(id,url,title,created_at,creator_source,creator_id,preset_key)
+                VALUES ('keep','https://example.com/keep','Original',7,'youtube','creator','best');
+             INSERT INTO transcriptions(id,history_entry_id,text,type,language,media_path,media_path_known)
+                VALUES ('transcript','keep','Saved words','text','de','/original/video.mp4',1);
+             INSERT INTO captions(history_entry_id,media_path,caption_path,text,created_at)
+                VALUES ('keep','/original/video.mp4',NULL,'Saved description',7);
+             INSERT INTO history_ocr(history_entry_id,text,last_attempt_id,last_attempt_status,last_attempt_at)
+                VALUES ('keep','Saved OCR','attempt','completed',7);
+             INSERT INTO history_ocr_frames(id,history_entry_id,timestamp_ms,full_text,blocks_json)
+                VALUES ('frame','keep',1000,'Saved frame','[]');
+             INSERT INTO tags(id,name,name_key,color,created_at,updated_at) VALUES ('tag','Keep','keep','#123456',7,7);
+             INSERT INTO history_entry_tags(history_entry_id,tag_id,created_at) VALUES ('keep','tag',7);
+             INSERT INTO history_subtitles(history_entry_id,path,language,format,text)
+                VALUES ('keep','/original/subtitle.vtt','de','vtt','Saved subtitles');
+             INSERT INTO job_completions(job_id,url,state,history_entry_id,updated_at)
+                VALUES ('job','https://example.com/keep','complete','keep',7);
+             INSERT INTO history_ai_summaries(history_entry_id,transcript_hash,generation_id,quick_summary,key_takeaways_json,metadata_json,created_at,updated_at)
+                VALUES ('keep',printf('%064d',0),'generation','Saved summary','[]','{}',7,7);
+             INSERT INTO history_ai_chat(id,history_entry_id,transcript_hash,sequence,question,answer,metadata_json,created_at)
+                VALUES ('chat','keep',printf('%064d',0),1,'Saved question','Saved answer','{}',7);",
+        ).unwrap();
+        conn
+    }
+
+    #[test]
+    fn local_media_migration_preserves_related_records_and_nullable_urls() {
+        let conn = populated_schema17();
+        initialize(&conn).unwrap();
+        assert_eq!(check_version(&conn).unwrap(), 18);
+        for table in [
+            "transcriptions",
+            "captions",
+            "history_ocr",
+            "history_ocr_frames",
+            "history_entry_tags",
+            "history_subtitles",
+            "job_completions",
+            "history_ai_summaries",
+            "history_ai_chat",
+        ] {
+            let count: u64 = conn
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(count, 1, "preserve {table}");
+        }
+        let preserved: (String,String,String,String) = conn.query_row("SELECT title,creator_source,creator_id,preset_key FROM history_entries WHERE id='keep'", [], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))).unwrap();
+        assert_eq!(
+            preserved,
+            (
+                "Original".into(),
+                "youtube".into(),
+                "creator".into(),
+                "best".into()
+            )
+        );
+        conn.execute("INSERT INTO history_entries(id,url,created_at,source,provenance,original_path) VALUES ('local',NULL,8,'local','external_local','/media/song.mp3')", []).unwrap();
+        initialize(&conn).unwrap();
+        check_integrity(&conn).unwrap();
+        let keys: bool = conn
+            .pragma_query_value(None, "foreign_keys", |row| row.get(0))
+            .unwrap();
+        assert!(keys);
+        // Foreign keys remain live after rebuilding the parent.
+        conn.execute("DELETE FROM history_entries WHERE id='keep'", [])
+            .unwrap();
+        let transcripts: u64 = conn
+            .query_row("SELECT COUNT(*) FROM transcriptions", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(transcripts, 0);
+    }
+
+    #[test]
+    fn local_media_migration_rolls_back_every_record_and_restores_foreign_keys() {
+        let conn = populated_schema17();
+        let error = initialize_with_hook(&conn, |point| {
+            if point == MigrationPoint::LocalMedia {
+                Err("synthetic local media migration failure".into())
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap_err();
+        assert!(error.contains("synthetic local media"));
+        assert_eq!(check_version(&conn).unwrap(), 17);
+        let nullable: bool = conn
+            .query_row(
+                "SELECT NOT \"notnull\" FROM pragma_table_info('history_entries') WHERE name='url'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!nullable);
+        let words: String = conn
+            .query_row(
+                "SELECT text FROM transcriptions WHERE history_entry_id='keep'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(words, "Saved words");
+        let keys: bool = conn
+            .pragma_query_value(None, "foreign_keys", |row| row.get(0))
+            .unwrap();
+        assert!(keys);
+        initialize(&conn).unwrap();
+        check_integrity(&conn).unwrap();
     }
 }

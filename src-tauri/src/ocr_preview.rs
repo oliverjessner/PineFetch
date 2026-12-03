@@ -1,7 +1,7 @@
 //! On-demand saved-video frames. Preview processes never share OCR cancellation.
 use crate::database::Database;
 use crate::models::OcrSelection;
-use crate::ocr::{fingerprint, validate_source, Fingerprint};
+use crate::ocr::{fingerprint, Fingerprint};
 use crate::ocr_store;
 use crate::process::{self, ProcessState};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -36,7 +36,7 @@ impl Default for OcrPreviewState {
 
 pub(crate) fn frame_command(tool: &Path, path: &Path, index: u64, time_ms: u64) -> Command {
     let mut command = Command::new(tool);
-    command.args(["-nostdin", "-hide_banner", "-loglevel", "info", "-ss"])
+    command.args(crate::media_tools::LOCAL_MEDIA_INPUT_ARGS).args(["-nostdin", "-hide_banner", "-loglevel", "info", "-ss"])
         .arg(format!("{:.3}", time_ms.saturating_sub(500) as f64 / 1000.0))
         .args(["-copyts", "-start_at_zero", "-i"]).arg(path)
         .arg("-map").arg(format!("0:{index}"))
@@ -92,7 +92,7 @@ impl OcrPreviewState {
             .ok_or("The analyzed source identity is unavailable.")?;
         let saved = ocr_store::saved_path(db, id)?;
         let path = Path::new(&saved);
-        validate_source(path)?;
+        crate::ocr_source::validate_media(path)?;
         let before = fingerprint(path)?;
         if !cached.as_ref().is_some_and(|source| {
             source.path == path && source.fingerprint == before && source.hash == hash
@@ -121,6 +121,7 @@ impl OcrPreviewState {
         }
         let mut probe = Command::new(ffprobe);
         probe
+            .args(crate::media_tools::LOCAL_MEDIA_INPUT_ARGS)
             .args([
                 "-v",
                 "error",

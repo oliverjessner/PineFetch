@@ -6,8 +6,8 @@
 
 [![Dependabot Updates](https://github.com/oliverjessner/PineFetch/actions/workflows/dependabot/dependabot-updates/badge.svg)](https://github.com/oliverjessner/PineFetch/actions/workflows/dependabot/dependabot-updates) [![CI](https://github.com/oliverjessner/PineFetch/actions/workflows/quality.yml/badge.svg)](https://github.com/oliverjessner/PineFetch/actions/workflows/quality.yml)
 
-PineFetch is a desktop app for saving online videos, audio and text.<br>
-It brings downloads, transcripts and searchable video text into one place.<br>
+PineFetch is a desktop app for acquiring and analyzing videos, audio and text.<br>
+It brings downloads, local files, transcripts and searchable media text into one place.<br>
 Your files and saved results stay on your computer.
 
 ![PineFetch Download view with a video preview, format selector and download queue](src/images/mockups/download.webp)
@@ -17,6 +17,7 @@ Paste a link, choose a preset and a download folder, then start the queue. Add a
 ## What it does
 
 - Download videos from YouTube, TikTok, Instagram and other supported platforms.
+- Import local video and audio files, with managed copies or references to their original locations.
 - Extract MP3 or Opus audio and create local transcripts with optional timestamps.
 - Save available post captions, creator subtitles and thumbnail images beside downloads.
 - Queue individual links, YouTube playlists and TXT imports.
@@ -81,6 +82,16 @@ restarts. Interrupted jobs stay stopped; open their menu and choose **Queue agai
 to reuse the saved options. Completed downloads are not automatically repeated.
 
 ![PineFetch History with saved downloads, search filters and download statistics](src/images/mockups/history.webp)
+
+## Import local video and audio
+
+Select **Download → Local File**, or **Import Files** in History. Drop files from Finder or choose **Browse files…** to select several files. PineFetch checks their media content and shows their names, sizes and media types before import.
+
+**Copy to PineFetch folder** keeps a separate copy in your configured download folder, using a new filename if one already exists. **Keep original location** saves a reference without changing the source. If a referenced file moves, use **Locate file…** in its History details; PineFetch checks the replacement against the saved SHA-256 before restoring the reference.
+
+Imports appear in History as **Local File**. Identical content is detected by SHA-256 even when its filename differs; open the existing entry or skip the duplicate. Playback, tags, search, keywords and transcript-based AI tools use the existing History workflows. Select **Generate transcript** or **Run OCR** to process files after import, or start these later from History. Both options start off; OCR applies to video files.
+
+Supported containers include MP4, MOV, MKV, WebM, AVI, M4V, MP3, WAV, M4A, FLAC, AAC, OGG and OPUS, subject to the installed media tools. Import and local inspection work offline without yt-dlp and do not upload media. AI tools retain their existing setup and connectivity requirements. Local files have no online source or creator insights; import time is recorded separately from publication dates. Removing History records leaves the source files untouched.
 
 ## Saved metadata, transcripts and captions
 

@@ -267,6 +267,10 @@ fn ffmpeg_and_whisper_argument_builders_preserve_paths_and_modes() {
             "-loglevel",
             "error",
             "-y",
+            "-protocol_whitelist",
+            "file,pipe",
+            "-format_whitelist",
+            crate::media_tools::LOCAL_MEDIA_DEMUXERS,
             "-i",
             input,
             "-vn",
@@ -410,7 +414,7 @@ fn history_list_and_detail_share_all_column_mapping_and_normalization() {
         .entries
         .remove(0);
     let details = get_history_details_from_db(&db, "mapped").unwrap().unwrap();
-    let expected = json!({"id":"mapped","url":"https://www.youtube.com/watch?v=abc123","title":"🌲 Title","uploader":"Creator","filename":"clip.mp4","thumbnail":"https://example.com/thumb.jpg","upload_date":"20261005","timestamp":12,"duration_seconds":33,"file_size_bytes":777,"sha256":"ab".repeat(32),"medium":"audio","source":"youtube","platform":"youtube","output_path":"/synthetic/clip.mp4","pinefetch_version":"2.2.1","created_at":0,"completed_at":null});
+    let expected = json!({"id":"mapped","url":"https://www.youtube.com/watch?v=abc123","provenance":"online","imported_at":null,"original_path":null,"width":null,"height":null,"video_codec":null,"audio_codec":null,"title":"🌲 Title","uploader":"Creator","filename":"clip.mp4","thumbnail":"https://example.com/thumb.jpg","upload_date":"20261005","timestamp":12,"duration_seconds":33,"file_size_bytes":777,"sha256":"ab".repeat(32),"medium":"audio","source":"youtube","platform":"youtube","output_path":"/synthetic/clip.mp4","pinefetch_version":"2.2.1","created_at":0,"completed_at":null});
     assert_eq!(serde_json::to_value(listed).unwrap(), expected);
     assert_eq!(serde_json::to_value(details.entry).unwrap(), expected);
     assert!(get_history_details_from_db(&db, "absent")

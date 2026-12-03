@@ -172,7 +172,7 @@ pub(crate) fn start(
         );
     }
     let path = PathBuf::from(ocr_store::saved_path(&db, &id)?);
-    validate_source(&path)?;
+    crate::ocr_source::validate_media(&path)?;
     let progress = OcrProgress {
         history_id: id,
         attempt_id: uuid::Uuid::new_v4().to_string(),
@@ -196,7 +196,7 @@ pub(crate) fn start(
         .spawn(move || {
             emit(worker_progress.clone());
             let identity = fingerprint(&path);
-            let result = analyze(&worker_state, &path, &tools, |update| {
+            let result = analyze_validated(&worker_state, &path, &tools, |update| {
                 if let Ok(mut active) = worker_state.active.lock() {
                     if let Some(p) = active.as_mut().filter(|p| p.status == "running") {
                         match update {
@@ -325,6 +325,7 @@ fn check_cancel(state: &OcrState) -> Result<(), String> {
     }
 }
 
+#[cfg(test)]
 pub(crate) use crate::ocr_source::validate as validate_source;
 
 #[derive(PartialEq, Debug, Clone)]
@@ -540,6 +541,7 @@ impl Drop for Workspace {
 pub(crate) fn frame_command(tool: &Path, path: &Path, index: u64) -> Command {
     let mut command = Command::new(tool);
     command
+        .args(crate::media_tools::LOCAL_MEDIA_INPUT_ARGS)
         .args([
             "-nostdin",
             "-hide_banner",
@@ -607,6 +609,7 @@ fn read_png(reader: &mut impl Read) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn analyze(
     state: &OcrState,
     path: &Path,
@@ -614,6 +617,16 @@ pub(crate) fn analyze(
     progress: impl Fn(AnalysisProgress),
 ) -> Result<OcrResult, String> {
     validate_source(path)?;
+    analyze_validated(state, path, tools, progress)
+}
+
+fn analyze_validated(
+    state: &OcrState,
+    path: &Path,
+    tools: &OcrTools,
+    progress: impl Fn(AnalysisProgress),
+) -> Result<OcrResult, String> {
+    crate::ocr_source::validate_media(path)?;
     let before = fingerprint(path)?;
     let hash = hash_source(state, path)?;
     if fingerprint(path)? != before {
@@ -621,6 +634,7 @@ pub(crate) fn analyze(
     }
     let mut probe = Command::new(&tools.ffprobe);
     probe
+        .args(crate::media_tools::LOCAL_MEDIA_INPUT_ARGS)
         .args([
             "-v",
             "error",

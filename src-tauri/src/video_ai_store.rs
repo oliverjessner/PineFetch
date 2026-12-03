@@ -839,7 +839,7 @@ mod tests {
         assert_eq!(
             conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
                 .unwrap(),
-            17
+            database::SCHEMA_VERSION
         );
         assert_eq!(
             conn.query_row("SELECT COUNT(*) FROM history_entries", [], |r| r

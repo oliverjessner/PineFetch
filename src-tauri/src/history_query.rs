@@ -275,7 +275,7 @@ pub(crate) fn read_page(
     let sql=format!("WITH {ranges} page AS MATERIALIZED (
         {candidates} ORDER BY sort_time DESC,created_at DESC,id DESC LIMIT ?{} OFFSET ?{}
         ) SELECT history.id,history.url,history.title,history.uploader,history.filename,history.thumbnail,history.upload_date,history.timestamp,history.duration_seconds,history.file_size_bytes,history.sha256,history.medium,history.source,history.platform,history.output_path,history.pinefetch_version,history.created_at,history.completed_at,
-        ocr.last_attempt_id,ocr.last_attempt_at,ocr.last_attempt_status,ocr.result_created_at,page.sort_time
+        ocr.last_attempt_id,ocr.last_attempt_at,ocr.last_attempt_status,ocr.result_created_at,page.sort_time,history.provenance,history.imported_at,history.original_path,history.width,history.height,history.video_codec,history.audio_codec
         FROM page JOIN history_entries AS history ON history.id=page.id
         LEFT JOIN history_ocr AS ocr ON ocr.history_entry_id=history.id
         ORDER BY page.sort_time DESC,page.created_at DESC,page.id DESC",n+1,n+2);

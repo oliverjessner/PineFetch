@@ -20,6 +20,9 @@ class MediaElement extends EventTarget {
     getAttribute(name) {
         return this.attributes.get(name) ?? null;
     }
+    setAttribute(name, value) {
+        this.attributes.set(name, value);
+    }
     removeAttribute(name) {
         this.attributes.delete(name);
     }
@@ -28,6 +31,7 @@ class MediaElement extends EventTarget {
 }
 const setup = (api = {}, appendLog = () => {}) => {
     const root = new EventTarget();
+    root.classList = { toggle() {} };
     const elements = Object.fromEntries(
         ['video', '[data-media-fallback]', '[data-media-status]'].map(selector => [selector, new MediaElement()])
     );
@@ -125,7 +129,7 @@ test('a stalled decoder prepares local MP4 once and preserves the selected time'
     t.mock.timers.tick(12000);
     assert.deepEqual(calls, [{ id: 'video' }, { id: 'video', compatible: true }]);
     assert.equal(video.hidden, true);
-    assert.match(status.textContent, /Preparing local video/);
+    assert.match(status.textContent, /Preparing local media/);
     // Preparation has its own native process deadline, not the decoder's 12s deadline.
     t.mock.timers.tick(60000);
     assert.equal(calls.length, 2);
@@ -220,7 +224,7 @@ test('a frame returned after playback failure replaces the local error message',
     await media.activate();
     video.dispatchEvent(new Event('error'));
     assert.equal(status.hidden, false);
-    assert.match(status.textContent, /Preparing local video/);
+    assert.match(status.textContent, /Preparing local media/);
     media.setFrame('data:image/jpeg;base64,late');
     assert.equal(frame.hidden, false);
     assert.equal(status.hidden, true);
@@ -380,4 +384,20 @@ test('an unusable file URL releases the reference and release failures cannot le
     assert(logs.some(text => text.includes('Could not release')));
     assert(logs.every(text => !text.includes('backend-detail')));
     media.setEntry(null);
+});
+
+test('audio becomes ready without a video frame and keeps timestamp synchronization', async t => {
+    const { media, video, status, times } = setup();
+    t.after(media.pause);
+    media.setEntry({ id: 'local-audio', medium: 'audio', source: 'local' });
+    await media.activate();
+    video.readyState = 2;
+    video.videoWidth = 0;
+    video.dispatchEvent(new Event('canplay'));
+    assert.equal(media.hasVideo(), true);
+    assert.equal(status.hidden, true);
+    assert.equal(video.getAttribute('aria-label'), 'Saved audio');
+    media.seek(4.5);
+    video.dispatchEvent(new Event('timeupdate'));
+    assert.deepEqual(times, [4.5]);
 });

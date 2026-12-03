@@ -20,18 +20,35 @@ pub(crate) fn saved_path_in_conn(conn: &Connection, id: &str) -> Result<String, 
     resolve_saved_path(saved_path_metadata(conn, id)?)
 }
 
-type SavedPathMetadata = (Option<String>, bool, Option<String>, bool);
+type SavedPathMetadata = (
+    Option<String>,
+    bool,
+    Option<String>,
+    bool,
+    bool,
+    Option<String>,
+);
 
 fn saved_path_metadata(conn: &Connection, id: &str) -> Result<SavedPathMetadata, String> {
     conn.query_row(
         "SELECT history.output_path,
              COALESCE(history.medium='transcript',0) OR transcription.history_entry_id IS NOT NULL,
-             transcription.media_path, COALESCE(transcription.media_path_known,0)
+             transcription.media_path, COALESCE(transcription.media_path_known,0),
+             history.provenance!='online', history.medium
              FROM history_entries AS history
              LEFT JOIN transcriptions AS transcription ON transcription.history_entry_id=history.id
              WHERE history.id=?1",
         [id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ))
+        },
     )
     .optional()
     .map_err(|e| e.to_string())?
@@ -39,7 +56,15 @@ fn saved_path_metadata(conn: &Connection, id: &str) -> Result<SavedPathMetadata,
 }
 
 fn resolve_saved_path(stored: SavedPathMetadata) -> Result<String, String> {
-    let (path, is_transcript, media_path, media_path_known) = stored;
+    let (path, is_transcript, media_path, media_path_known, local, medium) = stored;
+    if local {
+        if medium.as_deref() != Some("video") {
+            return Err("OCR is available for video files only.".into());
+        }
+        let path = path.ok_or(crate::ocr_source::NO_VIDEO)?;
+        crate::ocr_source::validate_media(std::path::Path::new(&path))?;
+        return Ok(path);
+    }
     if media_path_known {
         // An explicit missing/unavailable source must never select a nearby file.
         let media_path = media_path.ok_or(crate::ocr_source::NO_VIDEO)?;

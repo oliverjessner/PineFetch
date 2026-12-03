@@ -88,7 +88,7 @@ PineFetch history list
 PineFetch history list 100
 ```
 
-Shows successful downloads, newest first, with their title, upload date, history creation time and source link. Without a count, it shows the latest **25** entries. Pass a positive integer, such as `100`, to show that many entries, or all available entries if fewer exist:
+Shows saved downloads and imported media, newest first, with their title, upload date, history creation time and source link or local file path. Without a count, it shows the latest **25** entries. Pass a positive integer, such as `100`, to show that many entries, or all available entries if fewer exist:
 
 ```text
 #   TITLE           UPLOAD_DATE           CREATED_AT            LINK
@@ -106,7 +106,7 @@ An empty history prints `History is empty.`
 PineFetch history read 1
 ```
 
-Prints the first history entry's saved metadata as formatted JSON, including its ID, title, uploader, source link, creator identity, file details, duration, size and checksum when recorded. The output also includes assigned tags, output-file availability and summaries of related saved transcripts, captions and creator subtitles. Original stored date values remain in `entry`; the additional `dates` object contains readable upload, creation and completion dates in local time.
+Prints the first history entry's saved metadata as formatted JSON, including its ID, title, uploader, source link, creator identity, file details, duration, size and checksum when recorded. Local entries have `url: null`, source `local` and provenance `managed_local` or `external_local`; their import timestamp does not populate publication dates. The output also includes assigned tags, output-file availability and summaries of related saved transcripts, captions and creator subtitles. Original stored date values remain in `entry`; the additional `dates` object contains readable upload, creation and completion dates in local time.
 
 ### Find and choose a transcription
 
@@ -149,10 +149,10 @@ PineFetch stats
 
 Shows the same totals as the right side of the app's History view:
 
-- **Downloaded videos:** the number of stored history entries.
+- **Saved media:** the number of stored History entries, including imported files.
 - **Total data:** the combined recorded file size.
 - **Total runtime:** the combined recorded media duration.
-- **Downloads by platform:** completed History entries per platform, for example `YouTube: 3` and `TikTok: 5`.
+- **Media by source:** completed History entries per source, for example `YouTube: 3` and `Local File: 5`.
 
 Statistics cover the entire history, regardless of the count used for `history list`. Missing file-size or duration metadata does not contribute to the corresponding total.
 

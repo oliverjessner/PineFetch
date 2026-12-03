@@ -557,7 +557,7 @@ pub(crate) fn save(
     if transcript_exists(&tx, id)? {
         return Err(EXISTING_TRANSCRIPT.into());
     }
-    let current = crate::ocr_store::saved_path_in_conn(&tx, id)
+    let current = crate::history::local_history_media_path_in_conn(&tx, id)
         .and_then(|path| fs::canonicalize(path).map_err(|_| SOURCE_CHANGED.to_owned()))
         .map_err(|_| SOURCE_CHANGED)?;
     if current != source || fingerprint(source).map_err(|_| SOURCE_CHANGED)? != *identity {

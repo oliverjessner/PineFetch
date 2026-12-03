@@ -176,10 +176,29 @@ pub(crate) struct InfoResponse {
     pub(crate) id: Option<String>,
 }
 
+fn default_history_provenance() -> String {
+    "online".into()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct HistoryEntry {
     pub(crate) id: String,
-    pub(crate) url: String,
+    #[serde(default)]
+    pub(crate) url: Option<String>,
+    #[serde(default = "default_history_provenance")]
+    pub(crate) provenance: String,
+    #[serde(default)]
+    pub(crate) imported_at: Option<String>,
+    #[serde(default)]
+    pub(crate) original_path: Option<String>,
+    #[serde(default)]
+    pub(crate) width: Option<i64>,
+    #[serde(default)]
+    pub(crate) height: Option<i64>,
+    #[serde(default)]
+    pub(crate) video_codec: Option<String>,
+    #[serde(default)]
+    pub(crate) audio_codec: Option<String>,
     #[serde(default)]
     pub(crate) title: Option<String>,
     #[serde(default)]

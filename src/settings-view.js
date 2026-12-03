@@ -281,8 +281,17 @@ export const createSettingsView = ({
                 config = mergedConfig;
             }
             if (revision === configSaveRevision) {
-                const appliesToNewDownloads = Object.keys(patch).some(key => newDownloadSettings.has(key));
-                setSaveFeedback(appliesToNewDownloads ? 'Saved for new downloads.' : 'Saved.', { temporary: true });
+                const keys = Object.keys(patch);
+                const transcriptionOnly = keys.length === 1 && keys[0] === 'faster_whisper_model';
+                const appliesToNewDownloads = keys.some(key => newDownloadSettings.has(key));
+                setSaveFeedback(
+                    transcriptionOnly
+                        ? 'Saved for new transcriptions.'
+                        : appliesToNewDownloads
+                          ? 'Saved for new downloads.'
+                          : 'Saved.',
+                    { temporary: true }
+                );
             }
             return true;
         } catch (err) {

@@ -363,6 +363,11 @@ try {
             await page.locator('#fasterWhisperModelTrigger').click();
             await page.locator('#fasterWhisperModelMenu [data-oj-value="small"]').click();
             await page.waitForFunction(() => globalThis.__settingsUi.persisted().faster_whisper_model === 'small');
+            await page.waitForFunction(
+                () =>
+                    globalThis.document.getElementById('settingsSaveStatus').textContent ===
+                    'Saved for new transcriptions.'
+            );
             await section('Files').click();
             for (const [id, key, expected] of [
                 ['saveCaptions', 'save_captions', false],

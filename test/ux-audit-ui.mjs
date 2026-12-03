@@ -772,6 +772,66 @@ const cases = {
             metric: 'subscribers',
         });
     },
+    'transcription-save-feedback': async page => {
+        await page.locator('#viewSettingsBtn').click();
+        await page.locator('#settingsDownloadsTab').click();
+        const status = page.locator('#settingsSaveStatus');
+        const selectModel = async value => {
+            const before = await page.evaluate(() => globalThis.__ux.calls.length);
+            await page.locator('#fasterWhisperModelTrigger').click();
+            await page.locator(`#fasterWhisperModelMenu [data-oj-value="${value}"]`).click();
+            await page.waitForFunction(
+                ({ before, value }) =>
+                    globalThis.__ux.calls
+                        .slice(before)
+                        .some(
+                            call => call.command === 'patch_config' && call.args.changes.faster_whisper_model === value
+                        ),
+                { before, value }
+            );
+        };
+        await page.evaluate(() => globalThis.__ux.hold('patch_config'));
+        await selectModel('small');
+        assert.equal(await status.textContent(), 'Saving changes…');
+        assert.equal(await page.evaluate(() => globalThis.__ux.config.faster_whisper_model), 'base');
+        await page.evaluate(() => globalThis.__ux.release('patch_config'));
+        await page.waitForFunction(
+            () =>
+                globalThis.document.getElementById('settingsSaveStatus').textContent === 'Saved for new transcriptions.'
+        );
+        assert.equal(await page.evaluate(() => globalThis.__ux.config.faster_whisper_model), 'small');
+        assert.equal(await page.locator('#fasterWhisperModelValue').textContent(), 'Balanced (small)');
+
+        await page.evaluate(() => {
+            globalThis.__ux.failures.patch_config = 'Synthetic transcription setting failure';
+            globalThis.__ux.hold('patch_config');
+        });
+        await selectModel('medium');
+        assert.equal(await status.textContent(), 'Saving changes…');
+        await page.evaluate(() => globalThis.__ux.release('patch_config'));
+        await page.waitForFunction(() =>
+            globalThis.document
+                .getElementById('settingsSaveStatus')
+                .textContent.includes('Synthetic transcription setting failure')
+        );
+        assert.match(await status.textContent(), /Could not save changes/);
+        assert.doesNotMatch(await status.textContent(), /Saved for new/);
+        assert(await status.evaluate(node => node.classList.contains('oj-status-error')));
+        assert.equal(await page.locator('#fasterWhisperModelValue').textContent(), 'Balanced (small)');
+        assert.equal(await page.evaluate(() => globalThis.__ux.config.faster_whisper_model), 'small');
+
+        await page.evaluate(() => delete globalThis.__ux.failures.patch_config);
+        const previousIdImport = await page.locator('#idImportEnabled').isChecked();
+        await page.locator('#idImportEnabled').click();
+        await page.waitForFunction(
+            expected =>
+                globalThis.__ux.config.id_import_enabled === expected &&
+                globalThis.document.getElementById('settingsSaveStatus').textContent === 'Saved for new downloads.',
+            !previousIdImport
+        );
+        assert.equal(await status.evaluate(node => node.classList.contains('oj-status-error')), false);
+        assert.equal(await page.evaluate(() => globalThis.__ux.config.faster_whisper_model), 'small');
+    },
 };
 
 // Run all cases, or select names: node test/ux-audit-ui.mjs source-headers

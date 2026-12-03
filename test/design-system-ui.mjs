@@ -4168,7 +4168,7 @@ try {
                 await page.waitForFunction(
                     () =>
                         globalThis.document.getElementById('settingsSaveStatus').textContent ===
-                        'Saved for new downloads.'
+                        'Saved for new transcriptions.'
                 );
                 assert.equal(await modelValue.textContent(), label);
                 assert.equal(await modelMenu.locator('[aria-checked="true"]').count(), 1);

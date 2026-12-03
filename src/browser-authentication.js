@@ -73,6 +73,7 @@ export const createBrowserAuthentication = ({
 
     const status = (message, error = false) => {
         els.browserAuthStatus.textContent = message;
+        els.browserAuthStatus.hidden = !message;
         els.browserAuthStatus.classList.toggle('oj-status-error', error);
     };
     const render = () => {
@@ -99,20 +100,19 @@ export const createBrowserAuthentication = ({
         }
         if (els.browserAuthConnection) {
             els.browserAuthConnection.textContent = connectedBrowser
-                ? `${browserNames[connectedBrowser] || connectedBrowser} is saved for new YouTube requests.`
-                : 'No browser connection is saved.';
+                ? `${browserNames[connectedBrowser] || connectedBrowser} · New YouTube requests`
+                : phase === 'idle'
+                  ? ''
+                  : 'No browser connection is saved.';
+            els.browserAuthConnection.hidden = !els.browserAuthConnection.textContent;
         }
     };
     const showConnection = () => {
         if (connectedBrowser) {
             els.browserAuthBrowser.value = connectedBrowser;
-            status(
-                checkedBrowser === connectedBrowser
-                    ? `Public YouTube metadata was retrieved using ${browserNames[connectedBrowser]}. Applies to new YouTube requests; YouTube sign-in is not verified.`
-                    : 'Public access has not been checked this session. Connect Browser to check it; YouTube sign-in will remain unverified.'
-            );
+            status(checkedBrowser === connectedBrowser ? '' : 'Public access has not been checked this session.');
         } else {
-            status('Browser authentication is off.');
+            status('');
         }
         render();
     };

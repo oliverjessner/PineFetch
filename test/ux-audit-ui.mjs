@@ -882,6 +882,108 @@ const cases = {
             await checkRunning();
         }
     },
+    'browser-connection-copy': async page => {
+        const panel = page.locator('#settingsBrowserPanel');
+        const badge = page.locator('#browserAuthState');
+        const connection = page.locator('#browserAuthConnection');
+        const status = page.locator('#browserAuthStatus');
+        const browser = page.locator('#browserAuthBrowser');
+        const connect = page.locator('#connectBrowserAuthBtn');
+        const disconnect = page.locator('#disconnectBrowserAuthBtn');
+        const openBrowserSettings = async () => {
+            await page.locator('#viewSettingsBtn').click();
+            await page.locator('#settingsBrowserTab').click();
+        };
+        const assertUnconnected = async () => {
+            assert.equal(await badge.textContent(), 'Not connected');
+            assert.equal(await connection.textContent(), '');
+            assert(await connection.isHidden());
+            assert.equal(await status.textContent(), '');
+            assert(await status.isHidden());
+            assert(await disconnect.isDisabled());
+        };
+        const assertWarning = async () => {
+            const text = (await panel.textContent()).replace(/\s+/g, ' ');
+            assert.equal(text.split('YouTube sign-in: Not verified.').length - 1, 1);
+            assert.doesNotMatch(text, /A successful check does not verify your sign-in/);
+        };
+        await openBrowserSettings();
+        await assertUnconnected();
+        await assertWarning();
+        await page.evaluate(() => {
+            globalThis.__ux.responses.check_youtube_cookie_access = {
+                public_access: 'checked',
+                authentication: 'not_verified',
+            };
+            globalThis.__ux.hold('check_youtube_cookie_access');
+        });
+        await browser.selectOption('firefox');
+        await connect.click();
+        await page.waitForFunction(() =>
+            globalThis.__ux.calls.some(
+                call => call.command === 'check_youtube_cookie_access' && call.args.browser === 'firefox'
+            )
+        );
+        assert.equal(await badge.textContent(), 'Checking…');
+        assert.match(await status.textContent(), /Checking public YouTube access/);
+        assert(await status.isVisible());
+        assert(await browser.isDisabled());
+        assert(await connect.isDisabled());
+        await page.evaluate(() => globalThis.__ux.release('check_youtube_cookie_access'));
+        await page.waitForFunction(
+            () => globalThis.document.getElementById('browserAuthState').textContent === 'Public access checked'
+        );
+        assert.equal(await connection.textContent(), 'Firefox · New YouTube requests');
+        assert(await connection.isVisible());
+        assert.equal(await status.textContent(), '');
+        assert(await status.isHidden());
+        assert(await disconnect.isEnabled());
+        assert.equal(await page.evaluate(() => globalThis.__ux.config.youtube_cookie_browser), 'firefox');
+        await assertWarning();
+
+        await page.reload();
+        await page.waitForFunction(() => globalThis.__pinefetchScreenshot?.ready);
+        await openBrowserSettings();
+        assert.equal(await badge.textContent(), 'Browser saved');
+        assert.equal(await connection.textContent(), 'Firefox · New YouTube requests');
+        assert.equal(await status.textContent(), 'Public access has not been checked this session.');
+        assert(await status.isVisible());
+        await assertWarning();
+
+        await page.evaluate(() => {
+            globalThis.__ux.failures.check_youtube_cookie_access = 'PERMISSION_DENIED';
+        });
+        await browser.selectOption('chrome');
+        await connect.click();
+        await page.waitForFunction(
+            () => globalThis.document.getElementById('browserAuthState').textContent === 'Check failed'
+        );
+        assert.match(await status.textContent(), /system denied access/);
+        assert.match(await status.textContent(), /saved connection has not changed/);
+        assert(await status.isVisible());
+        assert(await status.evaluate(node => node.classList.contains('oj-status-error')));
+        assert.equal(await connection.textContent(), 'Firefox · New YouTube requests');
+        assert.equal(await page.evaluate(() => globalThis.__ux.config.youtube_cookie_browser), 'firefox');
+
+        await page.evaluate(() => {
+            globalThis.__ux.failures.check_youtube_cookie_access = 'Synthetic private browser profile detail';
+        });
+        await connect.click();
+        await page.waitForFunction(() =>
+            globalThis.document.getElementById('browserAuthStatus').textContent.includes('could not be completed')
+        );
+        assert.doesNotMatch(await panel.textContent(), /Synthetic private browser profile detail/);
+        assert.doesNotMatch(await page.locator('#logBody').textContent(), /Synthetic private browser profile detail/);
+        assert.equal(await connection.textContent(), 'Firefox · New YouTube requests');
+        assert.equal(await page.evaluate(() => globalThis.__ux.config.youtube_cookie_browser), 'firefox');
+        await disconnect.click();
+        await page.waitForFunction(
+            () => globalThis.document.getElementById('browserAuthState').textContent === 'Not connected'
+        );
+        await assertUnconnected();
+        assert.equal(await page.evaluate(() => globalThis.__ux.config.youtube_cookie_browser), null);
+        await assertWarning();
+    },
 };
 
 // Run all cases, or select names: node test/ux-audit-ui.mjs source-headers

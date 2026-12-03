@@ -58,14 +58,18 @@ test('restores saved browser, enables fresh cookie reads, and disconnects with a
     await settle();
     assert.deepEqual(calls, [{ youtube_cookie_browser: 'brave' }]);
     assert.deepEqual(checks, [{ browser: 'brave' }]);
-    assert.match(els.browserAuthStatus.textContent, /new YouTube requests/);
+    assert.equal(els.browserAuthStatus.textContent, '');
+    assert.equal(els.browserAuthStatus.hidden, true);
+    assert.match(els.browserAuthConnection.textContent, /Brave.*New YouTube requests/);
     assert.equal(els.browserAuthState.textContent, 'Public access checked');
     els.disconnectBrowserAuthBtn.click();
     await settle();
     assert.equal(calls[1].youtube_cookie_browser, null);
     assert.equal(checks.length, 1);
     assert.equal(els.disconnectBrowserAuthBtn.disabled, true);
-    assert.equal(els.browserAuthStatus.textContent, 'Browser authentication is off.');
+    assert.equal(els.browserAuthStatus.textContent, '');
+    assert.equal(els.browserAuthStatus.hidden, true);
+    assert.equal(els.browserAuthConnection.hidden, true);
     assert.equal(els.browserAuthState.textContent, 'Not connected');
 });
 

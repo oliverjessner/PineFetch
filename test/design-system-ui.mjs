@@ -4074,17 +4074,15 @@ try {
                 globalThis.__pinefetchUi.failBrowserAccess = false;
             });
             await page.getByRole('button', { name: 'Connect Browser', exact: true }).click();
-            await page.waitForFunction(() =>
-                globalThis.document
-                    .getElementById('browserAuthStatus')
-                    .textContent.includes('Public YouTube metadata was retrieved using Chrome')
+            await page.waitForFunction(
+                () => globalThis.document.getElementById('browserAuthState').textContent === 'Public access checked'
             );
+            assert(await page.locator('#browserAuthStatus').isHidden());
             await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
             await page.waitForFunction(
-                () =>
-                    globalThis.document.getElementById('browserAuthStatus').textContent ===
-                    'Browser authentication is off.'
+                () => globalThis.document.getElementById('browserAuthState').textContent === 'Not connected'
             );
+            assert(await page.locator('#browserAuthStatus').isHidden());
             assert(await page.locator('#disconnectBrowserAuthBtn').isDisabled());
             await page.screenshot({ path: `/tmp/pinefetch-browser-authentication-${engine.name()}.png` });
             await page.locator('#settingsDownloadsTab').click();

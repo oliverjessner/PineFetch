@@ -434,7 +434,8 @@ try {
                 () => globalThis.document.getElementById('browserAuthState').textContent === 'Public access checked'
             );
             assert.equal((await persisted()).youtube_cookie_browser, 'chrome');
-            assert.match(await page.locator('#browserAuthStatus').textContent(), /sign-in is not verified/);
+            assert(await page.locator('#browserAuthStatus').isHidden());
+            assert.match(await page.locator('#settingsBrowserPanel').innerText(), /YouTube sign-in: Not verified/);
             await snapshot('settings-browser-public-checked');
 
             // Failures remain actionable at narrow widths and never overwrite the saved browser.

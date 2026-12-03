@@ -1,4 +1,4 @@
-# 3.1.2
+# 3.2.0
 
 - Added multi-file local video and audio import through Finder drag-and-drop or the native file picker in Download.
 - Added managed copies and external references, content inspection, streaming SHA-256 duplicate detection and hash-checked relocation of missing files.

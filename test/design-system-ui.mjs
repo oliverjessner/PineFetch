@@ -1820,7 +1820,8 @@ try {
             assert(await page.locator('#historyCaptionNotice').isHidden());
             await page.locator('#historyCaptionCopyBtn').click();
             assert.equal(await page.evaluate(() => globalThis.__pinefetchUi.copied), 'Caption content.\n'.repeat(60));
-            assert.equal(await page.locator('#historyCaptionStatus').textContent(), 'Video description copied.');
+            assert.equal(await page.locator('#historyCaptionStatus').textContent(), '');
+            assert(await page.locator('.oj-toast').filter({ hasText: 'Video description copied.' }).count());
             await page.evaluate(() => {
                 globalThis.__pinefetchUi.failNextCopy = true;
             });
@@ -1899,7 +1900,9 @@ try {
                 await page.evaluate(() => globalThis.__pinefetchUi.copied),
                 await page.evaluate(() => globalThis.__pinefetchUi.transcriptText)
             );
-            assert.equal(await page.locator('#historyTranscriptStatus').textContent(), 'All text copied.');
+            assert.equal(await page.locator('#historyTranscriptStatus').textContent(), '');
+            assert.equal(await page.locator('#historyTranscriptTitle').count(), 0);
+            assert(await page.locator('.oj-toast').filter({ hasText: 'All text copied.' }).count());
             await page.locator('#historyTranscriptSearchInput').press('Escape');
             await page.locator('#historyTranscriptVideo').evaluate(video => {
                 video.currentTime = 1.5;
@@ -1980,7 +1983,8 @@ try {
                 await page.evaluate(() => globalThis.__pinefetchUi.copied),
                 await page.evaluate(() => globalThis.__pinefetchUi.subtitleTracks[0].text)
             );
-            assert.equal(await page.locator('#historySubtitleStatus').textContent(), 'All text copied.');
+            assert.equal(await page.locator('#historySubtitleStatus').textContent(), '');
+            assert(await page.locator('.oj-toast').filter({ hasText: 'All text copied.' }).count());
             await page.locator('#historySubtitleSearchInput').fill('no-match');
             assert.match(await page.locator('#historySubtitleText').textContent(), /No text matches/);
             assert.equal(await page.locator('#historySubtitleCopyBtn').isDisabled(), false);

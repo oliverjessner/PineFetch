@@ -38,11 +38,7 @@ export const createHistorySocialInsightsView = ({ els, api, appendLog, profileMe
         const content = state.content;
         const loading = pending.has(state.id);
         els.historySocialLoadBtn.disabled = !api.available || !state.id || state.reading || loading;
-        els.historySocialLoadBtn.textContent = loading
-            ? 'Loading Social Insights…'
-            : content
-              ? 'Refresh Social Insights'
-              : 'Load Social Insights';
+        els.historySocialLoadBtn.textContent = content ? 'Refresh Social Insights' : 'Load Social Insights';
         els.historySocialLoadBtn.setAttribute('aria-busy', String(loading));
         els.historySocialLoadBtn.classList.toggle('oj-button-loading', loading);
         els.historySocialStatus.classList.toggle('oj-status-error', Boolean(state.error));

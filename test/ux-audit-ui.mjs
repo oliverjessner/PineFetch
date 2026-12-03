@@ -666,6 +666,112 @@ const cases = {
         await select('All keywords');
         assert.equal(await rows.count(), 2);
     },
+    'social-button-layout': async page => {
+        await page.setViewportSize({ width: 1000, height: 960 });
+        await page.evaluate(() => {
+            const snapshot = {
+                history_entry_id: 'history-1',
+                fetched_at: 1700000000000,
+                fetchary_version: 'fixture',
+                data: {
+                    platform: 'youtube',
+                    status: 'available',
+                    metrics: { views: 12345, likes: 0 },
+                    sources: { views: { approximate: true } },
+                    unavailable: {},
+                },
+            };
+            globalThis.__ux.responses.get_history_social_insights = null;
+            globalThis.__ux.responses.load_history_social_insights = snapshot;
+            globalThis.__ux.responses.load_history_account_insights = {
+                ...structuredClone(snapshot),
+                source: 'youtube',
+                profile_url: 'https://www.youtube.com/@fixture',
+                data: {
+                    ...structuredClone(snapshot.data),
+                    kind: 'channel',
+                    metrics: { subscribers: 12500 },
+                    sources: { subscribers: { approximate: true } },
+                },
+            };
+        });
+        const checkButton = async ({ selector, metricsSelector, command, metric }) => {
+            const button = page.locator(selector);
+            const metrics = page.locator(metricsSelector);
+            const geometry = () =>
+                button.evaluate(element => {
+                    const { x, width } = element.getBoundingClientRect();
+                    return { x, width };
+                });
+            const stable = async (before, state) => {
+                await settle(page);
+                const current = await geometry();
+                for (const dimension of ['x', 'width'])
+                    assert(
+                        Math.abs(current[dimension] - before[dimension]) < 0.5,
+                        `${selector} ${dimension} changed during ${state}`
+                    );
+            };
+            await page.waitForFunction(selector => !globalThis.document.querySelector(selector).disabled, selector);
+            assert.equal((await button.textContent()).trim(), 'Load Social Insights');
+            await settle(page);
+            const initial = await geometry();
+            await page.evaluate(command => globalThis.__ux.hold(command), command);
+            await button.click();
+            assert.equal(await button.getAttribute('aria-busy'), 'true');
+            assert(await button.isDisabled());
+            assert.equal((await button.textContent()).trim(), 'Load Social Insights');
+            await stable(initial, 'initial load');
+            await page.evaluate(command => globalThis.__ux.release(command), command);
+            await page.waitForFunction(
+                selector => globalThis.document.querySelector(selector).getAttribute('aria-busy') === 'false',
+                selector
+            );
+            assert(await button.isEnabled());
+            assert.equal((await button.textContent()).trim(), 'Refresh Social Insights');
+            const savedMetrics = await metrics.innerText();
+            assert(savedMetrics.length > 0);
+            const beforeRefresh = await geometry();
+            await page.evaluate(
+                ({ command, metric }) => {
+                    globalThis.__ux.responses[command].data.metrics[metric] = 23456;
+                    globalThis.__ux.hold(command);
+                },
+                { command, metric }
+            );
+            await button.click();
+            assert.equal(await button.getAttribute('aria-busy'), 'true');
+            assert(await button.isDisabled());
+            assert.equal((await button.textContent()).trim(), 'Refresh Social Insights');
+            assert.equal(await metrics.innerText(), savedMetrics, 'Saved metrics must remain visible during refresh');
+            await stable(beforeRefresh, 'held refresh');
+            await page.evaluate(command => globalThis.__ux.release(command), command);
+            await page.waitForFunction(
+                selector => globalThis.document.querySelector(selector).getAttribute('aria-busy') === 'false',
+                selector
+            );
+            assert(await button.isEnabled());
+            assert.equal((await button.textContent()).trim(), 'Refresh Social Insights');
+            assert.match((await metrics.innerText()).replace(/\D/g, ''), /23456/);
+            await stable(beforeRefresh, 'completed refresh');
+        };
+        await openDetails(page);
+        await page.locator('#historySocialTab').click();
+        await checkButton({
+            selector: '#historySocialLoadBtn',
+            metricsSelector: '#historySocialMetrics',
+            command: 'load_history_social_insights',
+            metric: 'views',
+        });
+        await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+        await page.locator('#historyAccountView').waitFor({ state: 'visible' });
+        await checkButton({
+            selector: '#historyAccountSocialLoadBtn',
+            metricsSelector: '#historyAccountSocialMetrics',
+            command: 'load_history_account_insights',
+            metric: 'subscribers',
+        });
+    },
 };
 
 // Run all cases, or select names: node test/ux-audit-ui.mjs source-headers

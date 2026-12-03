@@ -1297,6 +1297,15 @@ body {
     }
 }
 
+#historySocialLoadBtn:not([aria-busy='true'])::before,
+#historyAccountSocialLoadBtn:not([aria-busy='true'])::before {
+    content: '';
+    inline-size: 0.8em;
+    block-size: 0.8em;
+    flex: 0 0 auto;
+    border: 2px solid transparent;
+}
+
 .pinefetch-social-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

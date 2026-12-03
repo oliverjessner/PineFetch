@@ -832,6 +832,56 @@ const cases = {
         assert.equal(await status.evaluate(node => node.classList.contains('oj-status-error')), false);
         assert.equal(await page.evaluate(() => globalThis.__ux.config.faster_whisper_model), 'small');
     },
+    'browser-import-status-copy': async page => {
+        await page.locator('#viewSettingsBtn').click();
+        await page.locator('#settingsImportTab').click();
+        const panel = page.locator('#linkDumpServerPanel');
+        const badge = page.locator('#linkDumpServerStatusBadge');
+        const status = page.locator('#linkDumpServerStatusText');
+        const description =
+            'Browser extensions can send YouTube, TikTok, Instagram, Facebook, X, and Reddit links to this PineFetch instance.';
+        const emitStatus = async (value, errorMessage = null) => {
+            await page.evaluate(
+                ({ value, errorMessage }) =>
+                    globalThis.__ux.emit('link-dump:server-status', {
+                        status: value,
+                        url: 'http://127.0.0.1:2255',
+                        error_message: errorMessage,
+                    }),
+                { value, errorMessage }
+            );
+        };
+        const checkRunning = async () => {
+            assert.equal(await badge.textContent(), 'Running');
+            assert.equal(await status.textContent(), '');
+            assert.equal(await status.evaluate(node => node.classList.contains('oj-status-error')), false);
+            const text = (await panel.innerText()).replace(/\s+/g, ' ');
+            assert.equal(text.split(description).length - 1, 1, 'The platform description must appear once');
+        };
+        await page.waitForFunction(
+            () => globalThis.document.getElementById('linkDumpServerStatusBadge').textContent === 'Running'
+        );
+        assert.equal(await status.getAttribute('role'), 'status');
+        assert.equal(await status.getAttribute('aria-live'), 'polite');
+        for (const width of [1000, 1400]) {
+            await page.setViewportSize({ width, height: 960 });
+            await checkRunning();
+            await emitStatus('error', 'Synthetic server bind failure');
+            assert.equal(await badge.textContent(), 'Error');
+            assert.equal(await status.textContent(), 'Synthetic server bind failure');
+            assert(await status.isVisible());
+            assert(await status.evaluate(node => node.classList.contains('oj-status-error')));
+            await emitStatus('running');
+            await checkRunning();
+            await emitStatus('stopped');
+            assert.equal(await badge.textContent(), 'Stopped');
+            assert.equal(await status.textContent(), 'Link Dump Server is stopped.');
+            assert(await status.isVisible());
+            assert.equal(await status.evaluate(node => node.classList.contains('oj-status-error')), false);
+            await emitStatus('running');
+            await checkRunning();
+        }
+    },
 };
 
 // Run all cases, or select names: node test/ux-audit-ui.mjs source-headers

@@ -45,9 +45,7 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
         els.linkDumpServerStatusBadge.classList.toggle('oj-badge', true);
 
         if (status === 'running') {
-            setLinkDumpStatusText(
-                'Browser extensions can send YouTube, TikTok, Instagram, Facebook, X, and Reddit links to this PineFetch instance.'
-            );
+            setLinkDumpStatusText('');
         } else if (status === 'error') {
             setLinkDumpStatusText(serverStatus.error_message || 'Link Dump Server could not start.', true);
         } else {

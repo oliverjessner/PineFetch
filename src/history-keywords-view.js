@@ -15,9 +15,7 @@ export const createHistoryKeywordsView = ({ els, api, appendLog }) => {
             { value: 'all', label: 'All keywords' },
             {
                 value: 'shared',
-                label: Object.keys(state.content?.sources.subtitle_languages || {}).length
-                    ? 'In all available sources'
-                    : 'In all three sources',
+                label: 'In all available sources',
             },
             { value: 'transcript', label: 'In transcript' },
             { value: 'ocr', label: 'In OCR' },

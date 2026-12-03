@@ -3685,7 +3685,7 @@ try {
             await page.keyboard.press('ArrowDown');
             await page.keyboard.press('Enter');
             await keywordSourceMenu.waitFor({ state: 'hidden' });
-            assert.equal(await page.locator('#historyKeywordsSourceValue').textContent(), 'In all three sources');
+            assert.equal(await page.locator('#historyKeywordsSourceValue').textContent(), 'In all available sources');
             assert.equal(
                 await keywordSourceMenu.locator('[aria-checked="true"]').getAttribute('data-oj-value'),
                 'shared'

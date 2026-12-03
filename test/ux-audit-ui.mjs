@@ -93,6 +93,12 @@ const settle = page =>
     page.evaluate(
         () => new Promise(resolve => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve)))
     );
+const openDetails = async (page, id = 'history-1') => {
+    await page.locator('#viewHistoryBtn').click();
+    await page.locator(`[data-history-id="${id}"] .pinefetch-history-open-btn`).click({ button: 'right' });
+    await page.locator('#historyShowMoreDataBtn').click();
+    await page.locator('#historyDetailsContent').waitFor({ state: 'visible' });
+};
 const cases = {
     'source-headers': async page => {
         const measurements = [];
@@ -611,6 +617,54 @@ const cases = {
         );
         assert.equal(await page.evaluate(() => globalThis.__ux.config.default_output_dir), savedFolder);
         await checkFolder(true);
+    },
+    'keyword-source-label': async page => {
+        await page.evaluate(() => {
+            globalThis.__ux.responses.get_history_keywords = {
+                sources: { transcript: true, ocr_frames: 1, ocr_legacy: false, captions: 0, subtitle_languages: {} },
+                terms: [
+                    { term: 'Nintendo', transcript: 4, ocr: 2, captions: 0, total: 6, sources: 2 },
+                    { term: 'TranscriptOnly', transcript: 5, ocr: 0, captions: 0, total: 5, sources: 1 },
+                ],
+            };
+        });
+        await openDetails(page);
+        await page.locator('#historyKeywordsTab').click();
+        const rows = page.locator('#historyKeywordsRows tr');
+        const trigger = page.locator('#historyKeywordsSourceTrigger');
+        const menu = page.locator('#historyKeywordsSourceMenu');
+        const select = async label => {
+            await trigger.click();
+            await menu.getByRole('menuitemradio', { name: label, exact: true }).click();
+            await menu.waitFor({ state: 'hidden' });
+        };
+        await rows.first().waitFor();
+        assert.equal(await rows.count(), 2);
+        await select('In all available sources');
+        assert.equal(await page.locator('#historyKeywordsSourceValue').textContent(), 'In all available sources');
+        assert.equal(await menu.locator('[aria-checked="true"]').getAttribute('data-oj-value'), 'shared');
+        assert.deepEqual(await rows.locator('th').allTextContents(), ['Nintendo']);
+        await select('All keywords');
+        assert.deepEqual(await rows.locator('th').allTextContents(), ['Nintendo', 'TranscriptOnly']);
+
+        await page.evaluate(() => {
+            const result = globalThis.__ux.responses.get_history_keywords;
+            result.sources.subtitle_languages.en = 1;
+            Object.assign(result.terms[0], {
+                subtitles: 2,
+                subtitle_languages: { en: 2 },
+                total: 8,
+                sources: 3,
+            });
+        });
+        await page.locator('#historyKeywordsRefreshBtn').click();
+        await page.locator('#historyKeywordsTable [data-keyword-language="en"]').waitFor();
+        await select('In all available sources');
+        assert.deepEqual(await rows.locator('th').allTextContents(), ['Nintendo']);
+        await select('Creator subtitles · en');
+        assert.deepEqual(await rows.locator('th').allTextContents(), ['Nintendo']);
+        await select('All keywords');
+        assert.equal(await rows.count(), 2);
     },
 };
 

@@ -1,3 +1,5 @@
+# 3.2.3
+
 # 3.2.0
 
 - Added multi-file local video and audio import through Finder drag-and-drop or the native file picker in Download.

@@ -205,6 +205,41 @@ const cases = {
         await page.evaluate(() => delete globalThis.__ux.failures.open_folder);
         await page.locator('#openFolderBtn').click();
         await folderStatus.waitFor({ state: 'hidden' });
+
+        await page.evaluate(url => {
+            globalThis.__ux.failures.enqueue_download = 'Synthetic previous draft rejection';
+            globalThis.__ux.responses.load_history_account_videos = {
+                profile_url: 'https://www.youtube.com/@fixture',
+                entries: [{ title: 'Prepared public video', url }],
+                has_more: false,
+                next_offset: 1,
+            };
+        }, videos[1].url);
+        await input.fill('https://www.tiktok.com/@fixture/video/7421234567890123499');
+        assert.match(await page.locator('#captionHint').textContent(), /TikTok/);
+        await page.locator('#startDownloadBtn').click();
+        await actionStatus.waitFor({ state: 'visible' });
+        assert.match(await actionStatus.textContent(), /Synthetic previous draft rejection/);
+        await openDetails(page);
+        await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+        await page.locator('#historyAccountSavedList button').first().waitFor();
+        await page.locator('#historyAccountVideosBtn').click();
+        const publicVideo = page.locator('#historyAccountRemoteList .pinefetch-account-video-button');
+        await publicVideo.waitFor();
+        await publicVideo.click();
+        await page.waitForFunction(
+            url =>
+                globalThis.document.getElementById('urlInput').value === url &&
+                globalThis.document.getElementById('infoBadge').textContent === 'Ready' &&
+                globalThis.__ux.calls.some(call => call.command === 'load_info' && call.args.url === url),
+            videos[1].url
+        );
+        assert(
+            await actionStatus.isHidden(),
+            'Preparing an account video must discard feedback from the previous draft'
+        );
+        assert(await page.locator('#captionHint').isVisible());
+        assert.match(await page.locator('#captionHint').textContent(), /YouTube/);
     },
     'playlist-info-action': async page => {
         const input = page.locator('#urlInput');

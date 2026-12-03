@@ -1690,9 +1690,11 @@ const historyView = createHistoryView({
         localImport.setSource('local', { focus: true });
     },
     prepareDownload: url => {
+        clearDownloadActionStatus();
         setActiveView('download');
         localImport.setSource('online');
         els.urlInput.value = url;
+        updateDownloadOptionHints();
         void loadInfo();
     },
 });

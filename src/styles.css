@@ -2660,3 +2660,154 @@ button.pinefetch-tag-name,
     background: transparent;
     pointer-events: none;
 }
+
+/* Local media stays within the existing Download workspace. */
+.pinefetch-source-selector {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    margin: 0;
+    border: 1px solid var(--oj-border);
+    border-radius: var(--oj-radius-md, 0.5rem);
+}
+.pinefetch-source-selector label {
+    position: relative;
+    flex: 1;
+    cursor: pointer;
+    text-align: center;
+}
+.pinefetch-source-selector input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+.pinefetch-source-selector span {
+    display: block;
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--oj-radius-sm, 0.35rem);
+}
+.pinefetch-source-selector input:checked + span {
+    color: var(--oj-accent);
+    background: var(--oj-surface-active);
+    font-weight: 700;
+}
+.pinefetch-source-selector input:focus-visible + span {
+    outline: 2px solid var(--oj-accent);
+    outline-offset: 2px;
+}
+.pinefetch-local-dropzone {
+    align-items: center;
+    padding: 1.5rem;
+    text-align: center;
+    border: 2px dashed var(--oj-border);
+    border-radius: var(--oj-radius-md, 0.5rem);
+}
+.pinefetch-local-dropzone.pinefetch-drop-active {
+    border-color: var(--oj-accent);
+    background: var(--oj-surface-active);
+}
+.pinefetch-local-dropzone > i {
+    font-size: 1.6rem;
+    color: var(--oj-accent);
+}
+.pinefetch-local-options {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+.pinefetch-local-options legend {
+    margin-bottom: 0.65rem;
+}
+.pinefetch-local-storage {
+    display: flex;
+    gap: 0.65rem;
+    align-items: flex-start;
+    cursor: pointer;
+}
+.pinefetch-local-storage > input {
+    flex-shrink: 0;
+    margin-top: 0.3rem;
+    accent-color: var(--oj-accent);
+}
+.pinefetch-local-storage > span {
+    display: grid;
+    gap: 0.25rem;
+}
+.pinefetch-local-selection {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.pinefetch-local-file {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-block: 0.65rem;
+    border-bottom: 1px solid var(--oj-border);
+}
+.pinefetch-local-file > div {
+    min-width: 0;
+}
+.pinefetch-local-filename {
+    overflow-wrap: anywhere;
+}
+.pinefetch-import-job {
+    min-width: 0;
+}
+#localImportsQueue {
+    height: 100%;
+    min-height: 0;
+}
+#localImportsList {
+    flex: 1;
+    min-height: 0;
+}
+
+#onlineQueueView {
+    flex: 1;
+    min-height: 0;
+}
+.pinefetch-audio-player .pinefetch-media-stage {
+    aspect-ratio: auto;
+    min-height: 5rem;
+}
+.pinefetch-audio-player video {
+    width: 100%;
+    min-height: 3.5rem;
+    height: 3.5rem;
+    object-fit: contain;
+}
+#historyOverviewList dd {
+    overflow-wrap: anywhere;
+}
+
+@media (prefers-color-scheme: light) {
+    :root {
+        color-scheme: light;
+        --oj-bg: #f5f7f8;
+        --oj-bg-elevated: #ffffff;
+        --oj-surface: #ffffff;
+        --oj-surface-hover: #f0f3f5;
+        --oj-surface-active: #e6edf0;
+        --oj-border-subtle: #e2e7eb;
+        --oj-border: #cbd4db;
+        --oj-border-strong: #a6b4c0;
+        --oj-border-control: #71808e;
+        --oj-text: #17232d;
+        --oj-text-muted: #526371;
+        --oj-text-soft: #415665;
+        --oj-text-disabled: #697986;
+        --oj-accent: #007d68;
+        --oj-success: #17733e;
+        --oj-warning: #855a00;
+        --oj-danger: #af2437;
+        --oj-info: #245d9c;
+        --oj-focus-color: #007d68;
+    }
+    .pinefetch-shell {
+        --pinefetch-platform-x: #17232d;
+    }
+}

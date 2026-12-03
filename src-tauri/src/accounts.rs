@@ -73,7 +73,7 @@ pub(crate) struct ProfileVideos {
     has_more: bool,
 }
 fn context(conn: &rusqlite::Connection, id: &str) -> Result<Context, String> {
-    let (url, source, uploader): (String, Option<String>, Option<String>) = conn
+    let (url, source, uploader): (Option<String>, Option<String>, Option<String>) = conn
         .query_row(
             "SELECT url,source,uploader FROM history_entries WHERE id=?1",
             [id],
@@ -82,6 +82,9 @@ fn context(conn: &rusqlite::Connection, id: &str) -> Result<Context, String> {
         .optional()
         .map_err(|e| e.to_string())?
         .ok_or("This History entry no longer exists.")?;
+    let url = url
+        .filter(|_| source.as_deref() != Some("local"))
+        .ok_or("Creator Insights are unavailable for local media.")?;
     let source = source
         .filter(|s| !s.trim().is_empty())
         .or_else(|| crate::history_rules::source_from_url(&url))

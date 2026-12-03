@@ -9,6 +9,7 @@ import { createHistoryDetailsView } from './history-details-view.js';
 import { createHistoryOcrJobs, ocrActive } from './history-ocr-jobs.js';
 import { createHistoryTranscriptionJobs } from './history-transcription-jobs.js';
 import { createPlatformIcon } from './platform-icons.js';
+import { historyThumbnailSource } from './history-media-view.js';
 
 export const createHistoryView = ({
     els,
@@ -21,6 +22,7 @@ export const createHistoryView = ({
     activeSection,
     navigate,
     prepareDownload,
+    prepareLocalImport,
 }) => {
     const state = Object.seal({
         historyOffset: 0,
@@ -415,6 +417,7 @@ export const createHistoryView = ({
         item.dataset.historyUrl = entry.url || '';
         item.dataset.historyUploader = `${entry.uploader || ''}`.trim();
         item.dataset.historySource = `${entry.source || ''}`.trim().toLowerCase();
+        item.dataset.historyMedium = entry.medium || '';
         const entryLabel = entry.title || entry.filename || entry.url || 'download';
         const body = document.createElement('div');
         body.className = 'pinefetch-history-card-body';
@@ -500,7 +503,7 @@ export const createHistoryView = ({
             thumbnailButton.onclick = open || (() => void historyDetailsView.open(entry.id, thumbnailButton));
             const thumb = document.createElement('div');
             thumb.className = 'pinefetch-media-thumbnail pinefetch-history-thumb';
-            thumb.style.backgroundImage = `url('${entry.thumbnail}')`;
+            thumb.style.backgroundImage = `url(${JSON.stringify(historyThumbnailSource(entry, api))})`;
             thumbnailButton.append(thumb);
             mediaActions.append(thumbnailButton);
         }
@@ -562,7 +565,7 @@ export const createHistoryView = ({
                         message:
                             'Remove “' +
                             entryLabel +
-                            "” from History and delete its saved transcripts, captions, creator subtitles, OCR results and Social Insights? Saved account insights are also removed if this is the account's last History entry. This cannot be undone. Downloaded files will stay on disk.",
+                            "” from History and delete its saved transcripts, captions, creator subtitles, OCR results and Social Insights? Saved account insights are also removed if this is the account's last History entry. This cannot be undone. Media files will stay on disk.",
                         confirmLabel: 'Remove from history',
                         variant: 'danger',
                     }))
@@ -592,7 +595,7 @@ export const createHistoryView = ({
                         opener: removeBtn,
                     };
                 await renderHistory({ force: true });
-                setHistoryActionStatus('History entry removed. Downloaded files remain on disk.');
+                setHistoryActionStatus('History entry removed. Media files remain on disk.');
             } catch (err) {
                 setHistoryActionStatus('Could not remove this history entry. Try again.', true);
                 appendLog(`[history] ${err}`, true);
@@ -692,7 +695,7 @@ export const createHistoryView = ({
             } else if (requestedSource) {
                 els.historyHint.textContent = `No history from ${formatHistorySource(requestedSource)}.`;
             } else {
-                els.historyHint.textContent = 'No history yet. Downloaded items will appear here.';
+                els.historyHint.textContent = 'No history yet. Downloaded and imported media will appear here.';
             }
             els.historyHint.hidden = entries.length > 0 || append;
             state.historyOffset = offset + entries.length;
@@ -778,6 +781,7 @@ export const createHistoryView = ({
         } else els.historyList.scrollTop = state.scrollTop;
     };
     const bindEvents = () => {
+        els.historyImportFilesBtn.addEventListener('click', prepareLocalImport);
         void refreshTagOptions();
         els.historyTagFilter.addEventListener('change', () => {
             state.historyTagId = els.historyTagFilter.value || null;
@@ -870,7 +874,7 @@ export const createHistoryView = ({
                     !(await confirmDialog({
                         title: 'Clear history?',
                         message:
-                            'Delete all History entries and their saved transcripts, captions, creator subtitles, OCR results and Social Insights, including saved account insights? This cannot be undone. Downloaded files will stay on disk.',
+                            'Delete all History entries and their saved transcripts, captions, creator subtitles, OCR results and Social Insights, including saved account insights? This cannot be undone. Media files will stay on disk.',
                         confirmLabel: 'Clear history',
                         variant: 'danger',
                     }))
@@ -894,7 +898,7 @@ export const createHistoryView = ({
                 state.historyCreatorEntryId = null;
                 invalidateHistoryCache();
                 await renderHistory({ force: true });
-                setHistoryActionStatus('History deleted. Downloaded files remain on disk.');
+                setHistoryActionStatus('History deleted. Media files remain on disk.');
             } catch (err) {
                 setHistoryActionStatus(`Could not delete history: ${err}`, true);
                 appendLog(`[history] ${err}`, true);
@@ -939,5 +943,15 @@ export const createHistoryView = ({
         icon.setAttribute('aria-hidden', 'true');
         element.append(icon, document.createTextNode(label));
     };
-    return Object.freeze({ render: renderHistory, bindEvents, onChanged, activate, selectSection });
+    return Object.freeze({
+        render: renderHistory,
+        bindEvents,
+        onChanged,
+        activate,
+        selectSection,
+        openEntry: id => {
+            navigate('history');
+            return historyDetailsView.open(id);
+        },
+    });
 };

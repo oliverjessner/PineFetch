@@ -55,105 +55,181 @@
                     </div>
 
                     <div id="downloadView" class="pinefetch-panel-view oj-stack">
-                        <label class="oj-field" for="urlInput">
-                            <span class="oj-label">URL</span>
-                            <input
-                                id="urlInput"
-                                class="oj-input"
-                                type="text"
-                                placeholder="https://..."
-                                aria-describedby="videoInputHelp manualInfoHint videoInputError"
-                            />
-                            <span id="videoInputHelp" class="oj-helper" hidden
-                                >Use an 11-character YouTube ID, youtube:&lt;ID&gt;, tiktok:&lt;ID&gt;, or
-                                instagram:&lt;shortcode&gt;. Other IDs need a platform prefix.</span
+                        <fieldset class="pinefetch-source-selector" aria-label="Media source">
+                            <legend class="oj-sr-only">Media source</legend>
+                            <label
+                                ><input id="sourceOnline" type="radio" name="mediaSource" value="online" checked /><span
+                                    >Online URL</span
+                                ></label
                             >
-                            <span id="manualInfoHint" class="oj-helper" role="status" aria-live="polite" hidden
-                                >Load info to check this link.</span
+                            <label
+                                ><input id="sourceLocal" type="radio" name="mediaSource" value="local" /><span
+                                    >Local File</span
+                                ></label
                             >
-                            <span
-                                id="videoInputError"
-                                class="oj-helper oj-status-error"
-                                role="status"
-                                aria-live="polite"
-                                hidden
-                            ></span>
-                        </label>
-
-                        <div class="oj-field">
-                            <span id="presetLabel" class="oj-label">Preset format</span>
-                            <div id="presetDropdown" class="oj-dropdown pinefetch-choice-dropdown" data-oj-dropdown>
-                                <button
-                                    id="presetTrigger"
-                                    class="oj-button oj-button-secondary pinefetch-choice-trigger"
-                                    type="button"
-                                    data-oj-dropdown-trigger
-                                    aria-labelledby="presetLabel presetValue"
-                                    disabled
+                        </fieldset>
+                        <div id="onlineSourceControls" class="oj-stack">
+                            <label class="oj-field" for="urlInput">
+                                <span class="oj-label">URL</span>
+                                <input
+                                    id="urlInput"
+                                    class="oj-input"
+                                    type="text"
+                                    placeholder="https://..."
+                                    aria-describedby="videoInputHelp manualInfoHint videoInputError"
+                                />
+                                <span id="videoInputHelp" class="oj-helper" hidden
+                                    >Use an 11-character YouTube ID, youtube:&lt;ID&gt;, tiktok:&lt;ID&gt;, or
+                                    instagram:&lt;shortcode&gt;. Other IDs need a platform prefix.</span
                                 >
-                                    <span id="presetValue">Loading formats...</span>
-                                    <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-                                </button>
-                                <div
-                                    id="presetMenu"
-                                    class="oj-menu pinefetch-preset-menu"
-                                    data-oj-dropdown-menu
-                                    role="menu"
-                                    aria-labelledby="presetLabel"
+                                <span id="manualInfoHint" class="oj-helper" role="status" aria-live="polite" hidden
+                                    >Load info to check this link.</span
+                                >
+                                <span
+                                    id="videoInputError"
+                                    class="oj-helper oj-status-error"
+                                    role="status"
+                                    aria-live="polite"
                                     hidden
-                                ></div>
-                            </div>
-                        </div>
-
-                        <div id="transcriptionOptions" class="oj-stack" hidden>
-                            <label class="oj-switch" for="downloadVideoWithTranscript">
-                                <span class="pinefetch-switch-copy">
-                                    <span class="pinefetch-switch-title">Keep video with transcript</span>
-                                    <span class="oj-helper"
-                                        >Save the video file alongside the generated transcript.</span
-                                    >
-                                </span>
-                                <input id="downloadVideoWithTranscript" type="checkbox" role="switch" />
-                                <span class="oj-switch-track" aria-hidden="true"></span>
+                                ></span>
                             </label>
-                        </div>
 
-                        <p id="captionHint" class="oj-helper" hidden></p>
-
-                        <div class="oj-cluster pinefetch-download-actions">
-                            <button id="startDownloadBtn" class="oj-button oj-button-primary" type="button">
-                                <i class="fa-solid fa-plus" aria-hidden="true"></i>
-                                Queue
-                            </button>
-                            <button id="loadInfoBtn" class="oj-button">
-                                <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-                                <span class="pinefetch-btn-label">Load info</span>
-                            </button>
-                            <button id="importTxtBtn" class="oj-button oj-button-ghost" type="button">
-                                Import TXT
-                            </button>
-                        </div>
-                        <p id="txtImportStatus" class="oj-status" role="status" aria-live="polite" hidden></p>
-                        <p id="playlistImportStatus" class="oj-status" role="status" aria-live="polite" hidden></p>
-
-                        <div class="oj-panel oj-panel-compact pinefetch-info-card" id="infoCard" hidden>
-                            <div class="pinefetch-info-meta">
-                                <div>
-                                    <p class="oj-label">Title</p>
-                                    <p class="oj-text oj-truncate" id="infoTitle">-</p>
-                                </div>
-                                <div>
-                                    <p class="oj-label">Uploader</p>
-                                    <p class="oj-text oj-truncate" id="infoUploader">-</p>
-                                </div>
-                                <div>
-                                    <p class="oj-label">Duration</p>
-                                    <p class="oj-text oj-truncate" id="infoDuration">-</p>
+                            <div class="oj-field">
+                                <span id="presetLabel" class="oj-label">Preset format</span>
+                                <div id="presetDropdown" class="oj-dropdown pinefetch-choice-dropdown" data-oj-dropdown>
+                                    <button
+                                        id="presetTrigger"
+                                        class="oj-button oj-button-secondary pinefetch-choice-trigger"
+                                        type="button"
+                                        data-oj-dropdown-trigger
+                                        aria-labelledby="presetLabel presetValue"
+                                        disabled
+                                    >
+                                        <span id="presetValue">Loading formats...</span>
+                                        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                                    </button>
+                                    <div
+                                        id="presetMenu"
+                                        class="oj-menu pinefetch-preset-menu"
+                                        data-oj-dropdown-menu
+                                        role="menu"
+                                        aria-labelledby="presetLabel"
+                                        hidden
+                                    ></div>
                                 </div>
                             </div>
-                            <div class="pinefetch-media-thumbnail pinefetch-info-thumb" id="infoThumb"></div>
-                        </div>
 
+                            <div id="transcriptionOptions" class="oj-stack" hidden>
+                                <label class="oj-switch" for="downloadVideoWithTranscript">
+                                    <span class="pinefetch-switch-copy">
+                                        <span class="pinefetch-switch-title">Keep video with transcript</span>
+                                        <span class="oj-helper"
+                                            >Save the video file alongside the generated transcript.</span
+                                        >
+                                    </span>
+                                    <input id="downloadVideoWithTranscript" type="checkbox" role="switch" />
+                                    <span class="oj-switch-track" aria-hidden="true"></span>
+                                </label>
+                            </div>
+
+                            <p id="captionHint" class="oj-helper" hidden></p>
+
+                            <div class="oj-cluster pinefetch-download-actions">
+                                <button id="startDownloadBtn" class="oj-button oj-button-primary" type="button">
+                                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                                    Queue
+                                </button>
+                                <button id="loadInfoBtn" class="oj-button">
+                                    <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                                    <span class="pinefetch-btn-label">Load info</span>
+                                </button>
+                                <button id="importTxtBtn" class="oj-button oj-button-ghost" type="button">
+                                    Import TXT
+                                </button>
+                            </div>
+                            <p id="txtImportStatus" class="oj-status" role="status" aria-live="polite" hidden></p>
+                            <p id="playlistImportStatus" class="oj-status" role="status" aria-live="polite" hidden></p>
+
+                            <div class="oj-panel oj-panel-compact pinefetch-info-card" id="infoCard" hidden>
+                                <div class="pinefetch-info-meta">
+                                    <div>
+                                        <p class="oj-label">Title</p>
+                                        <p class="oj-text oj-truncate" id="infoTitle">-</p>
+                                    </div>
+                                    <div>
+                                        <p class="oj-label">Uploader</p>
+                                        <p class="oj-text oj-truncate" id="infoUploader">-</p>
+                                    </div>
+                                    <div>
+                                        <p class="oj-label">Duration</p>
+                                        <p class="oj-text oj-truncate" id="infoDuration">-</p>
+                                    </div>
+                                </div>
+                                <div class="pinefetch-media-thumbnail pinefetch-info-thumb" id="infoThumb"></div>
+                            </div>
+                        </div>
+                        <div id="localSourceControls" class="oj-stack" hidden>
+                            <div
+                                id="localMediaDropzone"
+                                class="pinefetch-local-dropzone oj-stack"
+                                role="group"
+                                aria-labelledby="localMediaDropTitle"
+                            >
+                                <i class="fa-solid fa-file-import" aria-hidden="true"></i>
+                                <p id="localMediaDropTitle" class="oj-text">Drop video or audio files here</p>
+                                <button id="localMediaBrowseBtn" class="oj-button oj-button-secondary" type="button">
+                                    Browse files…
+                                </button>
+                                <p class="oj-helper">
+                                    MP4, MOV, MKV, WebM, AVI, M4V · MP3, WAV, M4A, FLAC, AAC, OGG, OPUS
+                                </p>
+                            </div>
+                            <p id="localMediaSelectionStatus" class="oj-status" role="status" aria-live="polite"></p>
+                            <ul
+                                id="localMediaSelection"
+                                class="oj-list pinefetch-local-selection"
+                                aria-label="Selected media files"
+                            ></ul>
+                            <fieldset class="oj-stack pinefetch-local-options">
+                                <legend class="oj-label">File storage</legend>
+                                <label class="pinefetch-local-storage"
+                                    ><input type="radio" name="localStorage" value="copy" checked /><span
+                                        ><span class="oj-text">Copy to PineFetch folder</span
+                                        ><span class="oj-helper"
+                                            >Save a managed copy in the Download folder. The original stays
+                                            untouched.</span
+                                        ></span
+                                    ></label
+                                >
+                                <label class="pinefetch-local-storage"
+                                    ><input type="radio" name="localStorage" value="reference" /><span
+                                        ><span class="oj-text">Keep original location</span
+                                        ><span class="oj-helper"
+                                            >Use the existing file. Keep it in place so PineFetch can find it.</span
+                                        ></span
+                                    ></label
+                                >
+                            </fieldset>
+                            <fieldset class="oj-stack pinefetch-local-options">
+                                <legend class="oj-label">Optional processing</legend>
+                                <label class="pinefetch-local-storage"
+                                    ><input id="localMediaTranscribe" class="oj-checkbox" type="checkbox" /><span
+                                        >Generate transcript</span
+                                    ></label
+                                >
+                                <p class="oj-helper">Use the local Whisper model selected in Settings.</p>
+                                <label class="pinefetch-local-storage"
+                                    ><input id="localMediaOcr" class="oj-checkbox" type="checkbox" disabled /><span
+                                        >Run OCR</span
+                                    ></label
+                                >
+                                <p id="localMediaOcrHint" class="oj-helper">OCR is available for video files.</p>
+                            </fieldset>
+                            <button id="localMediaImportBtn" class="oj-button oj-button-primary" type="button" disabled>
+                                <i class="fa-solid fa-file-import" aria-hidden="true"></i>Import files
+                            </button>
+                            <p id="localMediaImportStatus" class="oj-status" role="status" aria-live="polite"></p>
+                        </div>
                         <div class="oj-field">
                             <label class="oj-label" for="outputDir">Download folder</label>
                             <div class="oj-input-group pinefetch-output-row">
@@ -168,6 +244,9 @@
                     </div>
 
                     <div id="historyView" class="pinefetch-panel-view oj-stack" hidden>
+                        <button id="historyImportFilesBtn" class="oj-button oj-button-secondary" type="button">
+                            <i class="fa-solid fa-file-import" aria-hidden="true"></i>Import Files
+                        </button>
                         <div class="pinefetch-history-search-controls">
                             <label class="oj-field pinefetch-history-search-query" for="historySearchInput">
                                 <input
@@ -282,12 +361,12 @@
                             <p class="oj-helper">Changes apply immediately.</p>
                         </div>
                         <p class="oj-helper" id="historyHint" hidden>
-                            No history yet. Downloaded items will appear here.
+                            No history yet. Downloaded and imported media will appear here.
                         </p>
                         <div
                             id="historyList"
                             class="oj-scroll-area pinefetch-history-list"
-                            aria-label="Download history"
+                            aria-label="Media history"
                             tabindex="0"
                         ></div>
                         <p id="historyActionStatus" class="oj-status" role="status" aria-live="polite" hidden></p>
@@ -1066,36 +1145,48 @@
                     </div>
 
                     <div id="queueProgressView" class="pinefetch-right-panel-view">
-                        <p id="queueEmptyHint" class="oj-helper">
-                            The queue is empty. Paste a link, choose a format, then click Queue.
-                        </p>
-                        <div id="queueList" class="oj-scroll-area pinefetch-queue-list" hidden></div>
-                        <p id="queueModeHint" class="oj-helper" hidden></p>
-                        <div class="pinefetch-queue-actions">
-                            <div class="oj-cluster">
-                                <button
-                                    id="queueAutoStartBtn"
-                                    class="oj-button oj-button-ghost"
-                                    type="button"
-                                    aria-pressed="true"
-                                >
-                                    Auto-start: on
-                                </button>
-                                <button id="startQueueBtn" class="oj-button" type="button">Download</button>
-                                <button id="pauseQueueBtn" class="oj-button oj-button-ghost" type="button">
-                                    Pause after current
+                        <div id="localImportsQueue" class="oj-stack" hidden>
+                            <p id="localImportsQueueStatus" class="oj-helper" role="status" aria-live="polite">
+                                Imported files will appear in History.
+                            </p>
+                            <div
+                                id="localImportsList"
+                                class="oj-scroll-area pinefetch-queue-list"
+                                aria-label="Local import progress"
+                            ></div>
+                        </div>
+                        <div id="onlineQueueView" class="oj-stack">
+                            <p id="queueEmptyHint" class="oj-helper">
+                                The queue is empty. Paste a link, choose a format, then click Queue.
+                            </p>
+                            <div id="queueList" class="oj-scroll-area pinefetch-queue-list" hidden></div>
+                            <p id="queueModeHint" class="oj-helper" hidden></p>
+                            <div class="pinefetch-queue-actions">
+                                <div class="oj-cluster">
+                                    <button
+                                        id="queueAutoStartBtn"
+                                        class="oj-button oj-button-ghost"
+                                        type="button"
+                                        aria-pressed="true"
+                                    >
+                                        Auto-start: on
+                                    </button>
+                                    <button id="startQueueBtn" class="oj-button" type="button">Download</button>
+                                    <button id="pauseQueueBtn" class="oj-button oj-button-ghost" type="button">
+                                        Pause after current
+                                    </button>
+                                </div>
+                                <button id="clearQueueBtn" class="oj-button oj-button-ghost" type="button">
+                                    Cancel and clear
                                 </button>
                             </div>
-                            <button id="clearQueueBtn" class="oj-button oj-button-ghost" type="button">
-                                Cancel and clear
-                            </button>
                         </div>
                     </div>
 
                     <div id="historySummaryView" class="pinefetch-right-panel-view" hidden>
                         <div class="pinefetch-history-summary-grid">
                             <section class="oj-metric">
-                                <span class="oj-metric-label">Completed downloads</span>
+                                <span class="oj-metric-label">Saved media</span>
                                 <p class="oj-metric-value oj-mono" id="historyVideoCount">0</p>
                             </section>
                             <section class="oj-metric">
@@ -1108,10 +1199,10 @@
                             </section>
                         </div>
                         <section class="oj-stack pinefetch-history-sources" aria-labelledby="historySourcesTitle">
-                            <h3 class="oj-heading-3" id="historySourcesTitle">Downloads by platform</h3>
+                            <h3 class="oj-heading-3" id="historySourcesTitle">Media by source</h3>
                             <ul id="historySourcesList" class="oj-list pinefetch-history-sources-list"></ul>
                             <p id="historySourcesEmpty" class="oj-helper">
-                                Platform totals appear after the first download.
+                                Source totals appear after the first download or import.
                             </p>
                         </section>
                     </div>
@@ -1821,6 +1912,21 @@
                                         Open saved file
                                     </button>
                                     <button
+                                        id="historyDetailsRevealBtn"
+                                        class="oj-button oj-button-ghost"
+                                        type="button"
+                                    >
+                                        Reveal in Finder
+                                    </button>
+                                    <button
+                                        id="historyDetailsLocateBtn"
+                                        class="oj-button oj-button-secondary"
+                                        type="button"
+                                        hidden
+                                    >
+                                        Locate missing file…
+                                    </button>
+                                    <button
                                         id="historyDetailsOpenBrowserBtn"
                                         class="oj-button oj-button-ghost"
                                         type="button"
@@ -1833,6 +1939,26 @@
                                         id="historyOverviewList"
                                         class="oj-definition-list pinefetch-history-overview-list"
                                     ></dl>
+                                    <aside
+                                        id="historyLocalMediaPreview"
+                                        class="pinefetch-history-media"
+                                        aria-label="Local media player"
+                                        hidden
+                                    >
+                                        <div class="pinefetch-media-stage">
+                                            <video
+                                                controls
+                                                playsinline
+                                                preload="metadata"
+                                                aria-label="Imported media"
+                                                hidden
+                                            ></video>
+                                            <img data-media-fallback alt="" hidden />
+                                            <p data-media-status class="oj-helper" role="status">
+                                                No saved media is available.
+                                            </p>
+                                        </div>
+                                    </aside>
                                     <section
                                         id="historyCaptionsPanel"
                                         class="pinefetch-overview-caption"

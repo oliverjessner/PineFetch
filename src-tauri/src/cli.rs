@@ -373,7 +373,13 @@ fn list_history(state: &AppState, limit: u32) -> Result<String, String> {
             terminal_text(title),
             dates.upload_date.as_deref().unwrap_or("—"),
             dates.created_at.as_deref().unwrap_or("—"),
-            terminal_text(&entry.url)
+            terminal_text(
+                entry
+                    .url
+                    .as_deref()
+                    .or(entry.output_path.as_deref())
+                    .unwrap_or("—")
+            )
         ));
     }
     Ok(output)
@@ -436,7 +442,7 @@ fn transcription_choices(state: &AppState) -> Result<Vec<Choice>, String> {
                 SELECT id,ROW_NUMBER() OVER (ORDER BY COALESCE(completed_at,created_at) DESC,created_at DESC,id DESC) AS history_number
                 FROM history_entries
              )
-             SELECT history.id,history.url,history.title,history.uploader,history.filename,history.thumbnail,history.upload_date,history.timestamp,history.duration_seconds,history.file_size_bytes,history.sha256,history.medium,history.source,history.platform,history.output_path,history.pinefetch_version,history.created_at,history.completed_at,ranked.history_number
+             SELECT history.id,history.url,history.title,history.uploader,history.filename,history.thumbnail,history.upload_date,history.timestamp,history.duration_seconds,history.file_size_bytes,history.sha256,history.medium,history.source,history.platform,history.output_path,history.pinefetch_version,history.created_at,history.completed_at,ranked.history_number,history.provenance,history.imported_at,history.original_path,history.width,history.height,history.video_codec,history.audio_codec
              FROM ranked_history AS ranked JOIN history_entries AS history ON history.id=ranked.id
              JOIN transcriptions ON transcriptions.history_entry_id=history.id
              ORDER BY ranked.history_number LIMIT 25",
@@ -462,9 +468,9 @@ fn transcription_choices(state: &AppState) -> Result<Vec<Choice>, String> {
                 title: entry
                     .title
                     .or(entry.filename)
-                    .unwrap_or_else(|| entry.url.clone()),
+                    .unwrap_or_else(|| entry.url.clone().unwrap_or_else(|| "Local File".into())),
                 id: entry.id,
-                url: entry.url,
+                url: entry.url.unwrap_or_default(),
                 upload_date: dates.upload_date,
                 created_at: dates.created_at,
             })
@@ -504,13 +510,13 @@ fn format_stats(stats: &HistoryStats) -> String {
         format!("{}m {:02}s", seconds / 60, seconds % 60)
     };
     let mut output = format!(
-        "Downloaded videos: {}\nTotal data: {}\nTotal runtime: {}",
+        "Saved media: {}\nTotal data: {}\nTotal runtime: {}",
         stats.video_count,
         format_size(stats.total_file_size_bytes),
         duration
     );
     if !stats.source_counts.is_empty() {
-        output.push_str("\nDownloads by platform:");
+        output.push_str("\nMedia by source:");
         for count in &stats.source_counts {
             let label = match count.source.as_str() {
                 "youtube" => "YouTube",
@@ -520,6 +526,7 @@ fn format_stats(stats: &HistoryStats) -> String {
                 "x" | "twitter" => "X",
                 "reddit" => "Reddit",
                 "twitch" => "Twitch",
+                "local" => "Local File",
                 "unknown" => "Unknown",
                 other => other,
             };
@@ -998,6 +1005,7 @@ mod tests {
     use super::Request;
     use super::HELP;
     use super::VERSION;
+    use super::{history_transcription, read_history, transcription_choices};
     use crate::database::initialize as run_link_dump_migrations;
     use crate::history::count_history_entries_in_db;
     use crate::history::get_history_stats_from_db;
@@ -1400,7 +1408,7 @@ mod tests {
         );
         assert_eq!(
             format_stats(&get_history_stats_from_db(&state.db).unwrap()),
-            "Downloaded videos: 30\nTotal data: 30.0 KB\nTotal runtime: 30m 00s\nDownloads by platform:\nexample: 30"
+            "Saved media: 30\nTotal data: 30.0 KB\nTotal runtime: 30m 00s\nMedia by source:\nexample: 30"
         );
         assert_eq!(count_history_entries_in_db(&state.db).unwrap(), 30);
     }
@@ -1741,7 +1749,7 @@ mod tests {
                 },
             ],
         };
-        assert_eq!(format_stats(&stats), "Downloaded videos: 8\nTotal data: 0 B\nTotal runtime: 0m 00s\nDownloads by platform:\nTikTok: 5\nYouTube: 3");
+        assert_eq!(format_stats(&stats), "Saved media: 8\nTotal data: 0 B\nTotal runtime: 0m 00s\nMedia by source:\nTikTok: 5\nYouTube: 3");
     }
 
     #[test]
@@ -1751,7 +1759,7 @@ mod tests {
         assert_eq!(list_history(&state, 25).unwrap(), "History is empty.");
         assert_eq!(
             format_stats(&get_history_stats_from_db(&state.db).unwrap()),
-            "Downloaded videos: 0\nTotal data: 0 B\nTotal runtime: 0m 00s"
+            "Saved media: 0\nTotal data: 0 B\nTotal runtime: 0m 00s"
         );
         assert_eq!(
             format_stats(&HistoryStats {
@@ -1760,7 +1768,7 @@ mod tests {
                 total_file_size_bytes: 1_048_576,
                 source_counts: Vec::new(),
             }),
-            "Downloaded videos: 2\nTotal data: 1.00 MB\nTotal runtime: 1h 01m"
+            "Saved media: 2\nTotal data: 1.00 MB\nTotal runtime: 1h 01m"
         );
         assert_eq!(terminal_text("title\n\x1b[31m\tbad"), "title  [31m bad");
     }
@@ -1937,5 +1945,49 @@ mod tests {
             "launch failed"
         );
         assert!(!path.with_extension("startup.lock").exists());
+    }
+
+    #[test]
+    fn local_media_cli_history_transcript_and_stats_keep_provenance_without_online_urls() {
+        let state = state();
+        let root = crate::test_support::TempRoot::new("cli-local-media");
+        let path = root.path("Local song.wav");
+        fs::write(&path, b"unchanged local audio fixture").unwrap();
+        let entry: crate::models::HistoryEntry = serde_json::from_value(json!({
+            "id":"local", "url":null, "title":"Local song", "medium":"audio",
+            "provenance":"external_local", "original_path":path, "output_path":path,
+            "sha256":"a".repeat(64), "created_at":10,
+            "imported_at":"2026-12-03T10:00:00Z"
+        }))
+        .unwrap();
+        crate::history::insert_local_history_entry(&state.db, &entry).unwrap();
+        crate::history::insert_transcription_in_db(
+            &state.db,
+            "local",
+            "Saved local words",
+            "text",
+            "en",
+        )
+        .unwrap();
+        let listed = list_history(&state, 25).unwrap();
+        assert!(listed.contains("Local song"));
+        assert!(listed.contains(path.to_str().unwrap()));
+        assert!(!listed.contains("http"));
+        let details: serde_json::Value =
+            serde_json::from_str(&read_history(&state, 1).unwrap()).unwrap();
+        assert_eq!(details["entry"]["url"], serde_json::Value::Null);
+        assert_eq!(details["entry"]["source"], "local");
+        assert_eq!(details["entry"]["provenance"], "external_local");
+        assert_eq!(details["entry"]["original_path"], path.to_str().unwrap());
+        assert_eq!(details["entry"]["upload_date"], serde_json::Value::Null);
+        assert_eq!(details["entry"]["timestamp"], serde_json::Value::Null);
+        assert_eq!(
+            history_transcription(&state, 1).unwrap(),
+            "Saved local words"
+        );
+        let choices = transcription_choices(&state).unwrap();
+        assert_eq!(choices.len(), 1);
+        assert!(choices[0].url.is_empty());
+        assert_eq!(format_stats(&get_history_stats_from_db(&state.db).unwrap()),"Saved media: 1\nTotal data: 0 B\nTotal runtime: 0m 00s\nMedia by source:\nLocal File: 1");
     }
 }

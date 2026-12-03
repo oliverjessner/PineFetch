@@ -146,6 +146,27 @@ pub(crate) fn trim_optional_string(value: Option<String>) -> Option<String> {
 }
 
 pub(crate) fn normalize_history_entry(mut entry: HistoryEntry) -> HistoryEntry {
+    entry.url = trim_optional_string(entry.url);
+    if entry.provenance.is_empty() {
+        entry.provenance = "online".into();
+    }
+    let local = matches!(
+        entry.provenance.as_str(),
+        "managed_local" | "external_local"
+    );
+    if local {
+        entry.url = None;
+        entry.source = Some("local".into());
+        entry.platform = None;
+        entry.uploader = None;
+        entry.upload_date = None;
+        entry.timestamp = None;
+    }
+    entry.original_path = trim_optional_string(entry.original_path);
+    entry.width = entry.width.filter(|value| *value > 0);
+    entry.height = entry.height.filter(|value| *value > 0);
+    entry.video_codec = trim_optional_string(entry.video_codec);
+    entry.audio_codec = trim_optional_string(entry.audio_codec);
     entry.title = trim_optional_string(entry.title);
     entry.uploader = trim_optional_string(entry.uploader);
     entry.filename = trim_optional_string(entry.filename)
@@ -163,8 +184,9 @@ pub(crate) fn normalize_history_entry(mut entry: HistoryEntry) -> HistoryEntry {
         .filter(|medium| matches!(medium.as_str(), "video" | "audio" | "transcript"));
     entry.source = trim_optional_string(entry.source)
         .map(|source| source.to_ascii_lowercase())
-        .or_else(|| source_from_url(&entry.url));
-    entry.platform = trim_optional_string(entry.platform).or_else(|| detect_platform(&entry.url));
+        .or_else(|| entry.url.as_deref().and_then(source_from_url));
+    entry.platform = trim_optional_string(entry.platform)
+        .or_else(|| entry.url.as_deref().and_then(detect_platform));
     entry.output_path = trim_optional_string(entry.output_path);
     entry.pinefetch_version = trim_optional_string(entry.pinefetch_version);
     if entry.title.is_none() {

@@ -61,12 +61,17 @@ pub(crate) struct SocialInsightsTools {
 
 fn source_url(db: &Database, id: &str) -> Result<String, String> {
     let conn = db.lock().map_err(|_| "SQLite lock poisoned")?;
-    conn.query_row("SELECT url FROM history_entries WHERE id=?1", [id], |r| {
-        r.get(0)
-    })
-    .optional()
-    .map_err(|e| e.to_string())?
-    .ok_or_else(|| "This history entry no longer exists.".into())
+    let stored: Option<(Option<String>, String)> = conn
+        .query_row(
+            "SELECT url,provenance FROM history_entries WHERE id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let (url, provenance) = stored.ok_or("This history entry no longer exists.")?;
+    url.filter(|_| provenance == "online")
+        .ok_or_else(|| "Social Insights are unavailable for local media.".into())
 }
 
 pub(crate) fn get(db: &Database, id: &str) -> Result<Option<SocialInsightsSnapshot>, String> {
@@ -163,7 +168,7 @@ pub(crate) fn save(
     let tx = database::write_transaction(&conn)?;
     let current: Option<String> = tx
         .query_row(
-            "SELECT url FROM history_entries WHERE id=?1",
+            "SELECT url FROM history_entries WHERE id=?1 AND provenance='online'",
             [&snapshot.history_entry_id],
             |r| r.get(0),
         )

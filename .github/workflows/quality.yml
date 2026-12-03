@@ -39,6 +39,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - name: Ensure local media inspection tools are available
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            brew install ffmpeg
+          fi
       - name: Exercise local processes, SQLite, filesystem, TCP and CLI
         run: npm run test:integration
 

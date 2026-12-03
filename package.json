@@ -1,6 +1,6 @@
 {
     "name": "pinefetch",
-    "version": "3.1.1",
+    "version": "3.1.2",
     "scripts": {
         "check": "npm run check:versions && npm run lint && npm run format:check && npm test",
         "check:versions": "node scripts/check-versions.mjs",
@@ -46,7 +46,8 @@
         "test:social-browser": "node --test --test-timeout=60000 test/social-browser.integration.mjs",
         "test:queue-ui": "node test/queue-restart-ui.mjs",
         "test:settings-ui": "node test/settings-ui.mjs",
-        "test:tags-ui": "node test/tags-ui.mjs"
+        "test:tags-ui": "node test/tags-ui.mjs",
+        "test:local-import-ui": "node test/local-media-import-ui.mjs"
     },
     "engines": {
         "node": "^26.10.0"

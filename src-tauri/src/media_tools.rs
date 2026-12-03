@@ -1,4 +1,13 @@
 //! Pure FFmpeg/Whisper arguments and transcription stdout interpretation.
+// Local containers only. In particular playlists and network-backed inputs
+// cannot turn a saved/imported media operation into an external request.
+pub(crate) const LOCAL_MEDIA_DEMUXERS: &str = "matroska,webm,mov,mp4,avi,asf,flv,live_flv,mpeg,mpegvideo,mpegts,m4v,ogg,rm,nut,mp3,wav,flac,aac";
+pub(crate) const LOCAL_MEDIA_INPUT_ARGS: [&str; 4] = [
+    "-protocol_whitelist",
+    "file,pipe",
+    "-format_whitelist",
+    LOCAL_MEDIA_DEMUXERS,
+];
 use std::ffi::OsStr;
 use std::path::Path;
 
@@ -40,12 +49,16 @@ pub(crate) fn build_cut_args<'a>(
     ]
 }
 
-pub(crate) fn build_transcription_audio_args<'a>(input: &'a str, output: &'a str) -> [&'a str; 14] {
+pub(crate) fn build_transcription_audio_args<'a>(input: &'a str, output: &'a str) -> [&'a str; 18] {
     [
         "-hide_banner",
         "-loglevel",
         "error",
         "-y",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-format_whitelist",
+        LOCAL_MEDIA_DEMUXERS,
         "-i",
         input,
         "-vn",

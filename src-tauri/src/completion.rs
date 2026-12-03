@@ -196,7 +196,14 @@ pub(crate) fn prepare_history_entry(
     let history_entry_id = job.id.clone();
     let entry = HistoryEntry {
         id: history_entry_id.clone(),
-        url: job.url.clone(),
+        url: Some(job.url.clone()),
+        provenance: "online".into(),
+        imported_at: None,
+        original_path: None,
+        width: None,
+        height: None,
+        video_codec: None,
+        audio_codec: None,
         title: metadata.title,
         uploader: metadata.uploader,
         filename,

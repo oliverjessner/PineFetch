@@ -10,6 +10,14 @@ const commands = {
     createLinkDumpSecret: 'create_link_dump_secret',
     deleteLinkDumpSecret: 'delete_link_dump_secret',
     enqueueDownload: 'enqueue_download',
+    pickMediaFiles: 'pick_media_files',
+    inspectLocalMedia: 'inspect_local_media',
+    enqueueLocalImport: 'enqueue_local_import',
+    getLocalImports: 'get_local_imports',
+    cancelLocalImport: 'cancel_local_import',
+    retryLocalImport: 'retry_local_import',
+    relinkLocalMedia: 'relink_local_media',
+    revealHistoryFile: 'reveal_history_file',
     enqueuePlaylist: 'enqueue_playlist',
     getConfig: 'get_config',
     getCodexDiagnostics: 'get_codex_diagnostics',
@@ -53,6 +61,7 @@ const commands = {
     loadInfo: 'load_info',
     openExternalUrl: 'open_external_url',
     openFilePath: 'open_file_path',
+    openHistoryFile: 'open_history_file',
     openFolder: 'open_folder',
     patchConfig: 'patch_config',
     pauseQueue: 'pause_queue',
@@ -93,6 +102,10 @@ test('every command forwards its existing name, payload and result unchanged', a
 
 test('subscriptions preserve names, callbacks and unsubscribe functions', async () => {
     const events = {
+        onLocalImports: 'local:imports',
+        onFileDrop: 'tauri://drag-drop',
+        onFileDragEnter: 'tauri://drag-enter',
+        onFileDragLeave: 'tauri://drag-leave',
         onDownloadLog: 'download:log',
         onDownloadProgress: 'download:progress',
         onDownloadState: 'download:state',

@@ -31,6 +31,7 @@ const formatMediaTime = milliseconds => {
 const formatHistorySource = source => {
     const name = `${source || 'unknown'}`.trim().toLowerCase();
     const known = {
+        local: 'Local File',
         youtube: 'YouTube',
         tiktok: 'TikTok',
         instagram: 'Instagram',

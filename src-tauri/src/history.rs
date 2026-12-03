@@ -96,10 +96,47 @@ pub(crate) fn local_history_media_path(
     state: &crate::database::Database,
     id: &str,
 ) -> Result<std::path::PathBuf, String> {
-    let path = crate::ocr_store::saved_path(state, id)?;
-    let path = std::fs::canonicalize(path).map_err(|_| "The saved video is unavailable")?;
-    crate::ocr_source::validate(&path)?;
+    let (path, local) = {
+        let conn = state.lock().map_err(|_| "SQLite lock poisoned")?;
+        let path = local_history_media_path_in_conn(&conn, id)?;
+        let local: bool = conn
+            .query_row(
+                "SELECT provenance!='online' FROM history_entries WHERE id=?1",
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        (path, local)
+    };
+    let path = std::fs::canonicalize(path)
+        .map_err(|_| "The saved media is missing or inaccessible. Locate the file again.")?;
+    if local {
+        crate::ocr_source::validate_media(&path)?;
+    } else {
+        crate::ocr_source::validate(&path)?;
+    }
     Ok(path)
+}
+
+pub(crate) fn local_history_media_path_in_conn(
+    conn: &Connection,
+    id: &str,
+) -> Result<String, String> {
+    let local: Option<(Option<String>, String)> = conn
+        .query_row(
+            "SELECT output_path, provenance FROM history_entries WHERE id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let (path, provenance) = local.ok_or("This history entry no longer exists.")?;
+    if matches!(provenance.as_str(), "managed_local" | "external_local") {
+        let path = path.ok_or("The imported media location is unavailable.")?;
+        crate::ocr_source::validate_media(Path::new(&path))?;
+        return Ok(path);
+    }
+    crate::ocr_store::saved_path_in_conn(conn, id)
 }
 
 pub(super) fn get_history_details_from_db(
@@ -109,7 +146,7 @@ pub(super) fn get_history_details_from_db(
     let conn = state.lock().map_err(|_| "SQLite lock poisoned")?;
     let entry = conn
         .query_row(
-            "SELECT id, url, title, uploader, filename, thumbnail, upload_date, timestamp, duration_seconds, file_size_bytes, sha256, medium, source, platform, output_path, pinefetch_version, created_at, completed_at
+            "SELECT id, url, title, uploader, filename, thumbnail, upload_date, timestamp, duration_seconds, file_size_bytes, sha256, medium, source, platform, output_path, pinefetch_version, created_at, completed_at, provenance, imported_at, original_path, width, height, video_codec, audio_codec
              FROM history_entries WHERE id = ?1",
             params![id],
             map_history_entry,
@@ -120,10 +157,16 @@ pub(super) fn get_history_details_from_db(
         return Ok(None);
     };
 
-    let output_file_available = entry
-        .output_path
-        .as_deref()
-        .is_some_and(|path| Path::new(path).is_file());
+    let output_file_available = entry.output_path.as_deref().is_some_and(|path| {
+        if matches!(
+            entry.provenance.as_str(),
+            "managed_local" | "external_local"
+        ) {
+            crate::ocr_source::validate_media(Path::new(path)).is_ok()
+        } else {
+            Path::new(path).is_file()
+        }
+    });
     let file_extension = entry
         .output_path
         .as_deref()
@@ -254,7 +297,7 @@ pub(super) fn list_history_entries_from_db(
 struct StatsSnapshot {
     totals: HistoryStats,
     groups: Vec<(Option<String>, u64)>,
-    legacy: Vec<(String, Option<String>)>,
+    legacy: Vec<(Option<String>, Option<String>)>,
 }
 
 fn read_stats(conn: &Connection) -> Result<StatsSnapshot, String> {
@@ -305,7 +348,10 @@ fn read_stats(conn: &Connection) -> Result<StatsSnapshot, String> {
             .map_err(|e| format!("History stats read failed: {e}"))?;
         let rows = stmt
             .query_map(rusqlite::params_from_iter(sources), |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+                Ok((
+                    row.get::<_, Option<String>>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                ))
             })
             .map_err(|e| format!("History stats read failed: {e}"))?;
         for row in rows {
@@ -330,7 +376,9 @@ impl StatsSnapshot {
             }
         }
         for (url, platform) in self.legacy {
-            let source = source_from_url(&url)
+            let source = url
+                .as_deref()
+                .and_then(source_from_url)
                 .or_else(|| trim_optional_string(platform).map(|value| value.to_ascii_lowercase()))
                 .unwrap_or_else(|| "unknown".into());
             *counts.entry(source).or_default() += 1;
@@ -362,6 +410,47 @@ pub(super) fn insert_history_entry_in_db(
     insert_history_entry_in_conn(&conn, &entry)
 }
 
+pub(crate) fn find_duplicate_by_sha256(
+    state: &crate::database::Database,
+    hash: &str,
+) -> Result<Option<HistoryEntry>, String> {
+    let conn = state.lock().map_err(|_| "SQLite lock poisoned")?;
+    conn.query_row("SELECT id,url,title,uploader,filename,thumbnail,upload_date,timestamp,duration_seconds,file_size_bytes,sha256,medium,source,platform,output_path,pinefetch_version,created_at,completed_at,provenance,imported_at,original_path,width,height,video_codec,audio_codec FROM history_entries WHERE sha256=?1 COLLATE NOCASE OR EXISTS (SELECT 1 FROM history_ocr WHERE history_ocr.history_entry_id=history_entries.id AND history_ocr.source_sha256=?1 COLLATE NOCASE) ORDER BY created_at,id LIMIT 1", [hash], map_history_entry)
+        .optional().map_err(|e| format!("Duplicate lookup failed: {e}"))
+}
+
+pub(crate) fn insert_local_history_entry(
+    state: &crate::database::Database,
+    entry: &HistoryEntry,
+) -> Result<(), String> {
+    let entry = normalize_history_entry(entry.clone());
+    if !matches!(
+        entry.provenance.as_str(),
+        "managed_local" | "external_local"
+    ) || entry.url.is_some()
+        || entry.sha256.is_none()
+    {
+        return Err("Local import provenance or SHA-256 is invalid.".into());
+    }
+    let conn = state.lock().map_err(|_| "SQLite lock poisoned")?;
+    let tx = database::write_transaction(&conn)?;
+    let duplicate: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM history_entries WHERE id=?1 OR sha256=?2 COLLATE NOCASE OR EXISTS (SELECT 1 FROM history_ocr WHERE history_ocr.history_entry_id=history_entries.id AND history_ocr.source_sha256=?2 COLLATE NOCASE))",
+            params![entry.id, entry.sha256],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if duplicate {
+        return Err(
+            "Identical media already exists in History. Open or skip the existing entry.".into(),
+        );
+    }
+    insert_history_entry_in_conn(&tx, &entry)?;
+    tx.commit()
+        .map_err(|e| format!("Local import could not be saved: {e}"))
+}
+
 pub(super) fn insert_history_entry_in_conn(
     conn: &Connection,
     entry: &HistoryEntry,
@@ -391,8 +480,15 @@ pub(super) fn insert_history_entry_in_conn(
             output_path,
             pinefetch_version,
             created_at,
-            completed_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+            completed_at,
+            provenance,
+            imported_at,
+            original_path,
+            width,
+            height,
+            video_codec,
+            audio_codec
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
         ON CONFLICT(id) DO UPDATE SET
             url = excluded.url,
             title = excluded.title,
@@ -410,7 +506,14 @@ pub(super) fn insert_history_entry_in_conn(
             output_path = excluded.output_path,
             pinefetch_version = excluded.pinefetch_version,
             created_at = excluded.created_at,
-            completed_at = excluded.completed_at",
+            completed_at = excluded.completed_at,
+            provenance = excluded.provenance,
+            imported_at = excluded.imported_at,
+            original_path = excluded.original_path,
+            width = excluded.width,
+            height = excluded.height,
+            video_codec = excluded.video_codec,
+            audio_codec = excluded.audio_codec",
         params![
             entry.id,
             entry.url,
@@ -430,6 +533,13 @@ pub(super) fn insert_history_entry_in_conn(
             entry.pinefetch_version.as_deref().or(legacy_version),
             millis_to_i64(entry.created_at),
             entry.completed_at.map(millis_to_i64),
+            entry.provenance,
+            entry.imported_at,
+            entry.original_path,
+            entry.width,
+            entry.height,
+            entry.video_codec,
+            entry.audio_codec,
         ],
     )
     .map_err(|e| format!("History insert failed: {e}"))?;
@@ -548,7 +658,7 @@ pub(super) fn delete_history_entry_from_db(
         uploader: Option<String>,
         creator_source: Option<String>,
         creator_id: Option<String>,
-        url: String,
+        url: Option<String>,
     }
     let target: Option<AccountKeys> = tx
         .query_row(
@@ -584,7 +694,10 @@ pub(super) fn delete_history_entry_from_db(
             .as_deref()
             .filter(|source| !source.trim().is_empty())
             .map(crate::creator_identity::canonical_source)
-            .or_else(|| crate::history_rules::source_from_url(&url))
+            .or_else(|| {
+                url.as_deref()
+                    .and_then(crate::history_rules::source_from_url)
+            })
         {
             tx.execute(
                 "DELETE FROM creator_account_insights WHERE source=?1 AND creator_id=?2",
@@ -654,7 +767,7 @@ pub(super) fn import_legacy_history_with_hook(
                     .into(),
             );
         }
-        let existing: Option<String> = tx
+        let existing: Option<Option<String>> = tx
             .query_row(
                 "SELECT url FROM history_entries WHERE id=?1",
                 [&entry.id],
@@ -687,6 +800,13 @@ pub(super) fn map_history_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<His
     Ok(normalize_history_entry(HistoryEntry {
         id: row.get(0)?,
         url: row.get(1)?,
+        provenance: row.get("provenance")?,
+        imported_at: row.get("imported_at")?,
+        original_path: row.get("original_path")?,
+        width: row.get("width")?,
+        height: row.get("height")?,
+        video_codec: row.get("video_codec")?,
+        audio_codec: row.get("audio_codec")?,
         title: row.get(2)?,
         uploader: row.get(3)?,
         filename: row.get(4)?,
@@ -704,4 +824,170 @@ pub(super) fn map_history_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<His
         created_at: i64_to_millis(created_at),
         completed_at: optional_i64_to_millis(completed_at),
     }))
+}
+
+#[cfg(test)]
+mod local_media_history_tests {
+    use super::*;
+
+    fn local_entry(id: &str, path: &str) -> HistoryEntry {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "url": null, "provenance": "external_local",
+            "original_path": path, "output_path": path, "title": "Local song",
+            "medium": "audio", "sha256": "a".repeat(64), "created_at": 10,
+            "imported_at": "2026-12-03T10:00:00Z", "audio_codec": "pcm_s16le"
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn local_history_keeps_null_url_audio_path_and_duplicate_provenance() {
+        let conn = Connection::open_in_memory().unwrap();
+        database::initialize(&conn).unwrap();
+        let db = database::Database::new(conn);
+        let root = crate::test_support::TempRoot::new("local-history-audio");
+        let path = root.path("local.wav");
+        std::fs::write(&path, b"unmodified source fixture").unwrap();
+        let entry = local_entry("one", path.to_str().unwrap());
+        insert_local_history_entry(&db, &entry).unwrap();
+        let saved = get_history_details_from_db(&db, "one")
+            .unwrap()
+            .unwrap()
+            .entry;
+        assert_eq!(saved.url, None);
+        assert_eq!(saved.source.as_deref(), Some("local"));
+        assert_eq!(saved.provenance, "external_local");
+        assert_eq!(saved.timestamp, None);
+        assert_eq!(saved.upload_date, None);
+        assert_eq!(saved.audio_codec.as_deref(), Some("pcm_s16le"));
+        assert_eq!(
+            local_history_media_path(&db, "one").unwrap(),
+            std::fs::canonicalize(&path).unwrap()
+        );
+        assert!(crate::ocr_store::saved_path(&db, "one").is_err());
+        {
+            let conn = db.lock().unwrap();
+            conn.execute(
+                "UPDATE history_entries SET medium='video' WHERE id='one'",
+                [],
+            )
+            .unwrap();
+        }
+        // Explicit imported video identity uses inspected content, even with an
+        // audio-looking or unknown extension. OCR still probes the actual stream.
+        assert_eq!(
+            crate::ocr_store::saved_path(&db, "one").unwrap(),
+            path.to_str().unwrap()
+        );
+        db.lock()
+            .unwrap()
+            .execute(
+                "UPDATE history_entries SET medium='audio' WHERE id='one'",
+                [],
+            )
+            .unwrap();
+        let duplicate = local_entry("another", "/different/renamed.wav");
+        assert!(insert_local_history_entry(&db, &duplicate)
+            .unwrap_err()
+            .contains("Identical media"));
+        assert_eq!(
+            find_duplicate_by_sha256(&db, &"a".repeat(64))
+                .unwrap()
+                .unwrap()
+                .id,
+            "one"
+        );
+        db.lock().unwrap().execute("INSERT INTO history_ocr(history_entry_id,source_sha256,last_attempt_id,last_attempt_status,last_attempt_at) VALUES ('one',?1,'attempt','completed',10)", [&"b".repeat(64)]).unwrap();
+        assert_eq!(
+            find_duplicate_by_sha256(&db, &"b".repeat(64))
+                .unwrap()
+                .unwrap()
+                .id,
+            "one"
+        );
+        let page =
+            search_history_page_from_db(&db, 25, 0, None, None, Some("local"), false).unwrap();
+        assert_eq!(page.total_count, 1);
+        assert_eq!(page.entries[0].url, None);
+        let stats = get_history_stats_from_db(&db).unwrap();
+        assert_eq!(stats.source_counts[0].source, "local");
+        assert!(crate::accounts::history_filter(&db, "one").is_err());
+        delete_history_entry_from_db(&db, "one").unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), b"unmodified source fixture");
+    }
+
+    #[test]
+    fn missing_external_media_has_a_recoverable_error() {
+        let conn = Connection::open_in_memory().unwrap();
+        database::initialize(&conn).unwrap();
+        let db = database::Database::new(conn);
+        insert_local_history_entry(&db, &local_entry("missing", "/missing/local/song.wav"))
+            .unwrap();
+        assert!(local_history_media_path(&db, "missing")
+            .unwrap_err()
+            .contains("Locate the file again"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn integration_external_reference_rejects_a_replacement_symlink_before_authorization() {
+        let root = crate::test_support::TempRoot::new("local-reference-symlink");
+        let path = root.path("media.mp3");
+        let other = root.path("unrelated.txt");
+        std::fs::write(&path, b"original media fixture").unwrap();
+        std::fs::write(&other, b"unrelated private text").unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        database::initialize(&conn).unwrap();
+        let db = database::Database::new(conn);
+        insert_local_history_entry(&db, &local_entry("reference", path.to_str().unwrap())).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink(&other, &path).unwrap();
+        assert!(local_history_media_path(&db, "reference").is_err());
+        assert!(
+            !get_history_details_from_db(&db, "reference")
+                .unwrap()
+                .unwrap()
+                .output_file_available
+        );
+        assert_eq!(std::fs::read(other).unwrap(), b"unrelated private text");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_external_media_is_unavailable_for_recovery_controls() {
+        use std::os::unix::fs::PermissionsExt;
+        // Superusers can read mode-000 files; that OS exception cannot model
+        // an ordinary user's inaccessible external reference.
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let conn = Connection::open_in_memory().unwrap();
+        database::initialize(&conn).unwrap();
+        let db = database::Database::new(conn);
+        let root = crate::test_support::TempRoot::new("unreadable-external-media");
+        let path = root.path("local.wav");
+        std::fs::write(&path, b"unmodified local media").unwrap();
+        insert_local_history_entry(&db, &local_entry("unreadable", path.to_str().unwrap()))
+            .unwrap();
+        assert!(
+            get_history_details_from_db(&db, "unreadable")
+                .unwrap()
+                .unwrap()
+                .output_file_available
+        );
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(path.is_file());
+        let inaccessible = get_history_details_from_db(&db, "unreadable")
+            .unwrap()
+            .unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(!inaccessible.output_file_available);
+        assert!(
+            get_history_details_from_db(&db, "unreadable")
+                .unwrap()
+                .unwrap()
+                .output_file_available
+        );
+        assert_eq!(std::fs::read(path).unwrap(), b"unmodified local media");
+    }
 }

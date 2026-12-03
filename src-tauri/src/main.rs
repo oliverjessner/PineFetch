@@ -45,6 +45,8 @@ mod integrity_tests;
 mod keyword_evidence;
 mod keywords;
 mod link_dump_store;
+mod local_import;
+mod local_open;
 mod media_tools;
 mod metadata;
 mod models;
@@ -195,6 +197,15 @@ fn main() {
             commands::cache_last_download_url,
             commands::pick_output_dir,
             commands::pick_txt_file,
+            commands::pick_media_files,
+            commands::inspect_local_media,
+            commands::enqueue_local_import,
+            commands::get_local_imports,
+            commands::cancel_local_import,
+            commands::retry_local_import,
+            commands::relink_local_media,
+            commands::reveal_history_file,
+            commands::open_history_file,
             commands::open_folder,
             commands::open_file_path,
             commands::open_external_url,
@@ -279,6 +290,7 @@ fn main() {
             let state = app_handle.state::<AppState>();
             stop_active_download_on_exit(state.inner());
             state.video_ai.stop();
+            state.local_import.stop();
             state.history_transcription.stop();
             state.ocr.stop();
             stop_link_dump_server(state.inner());

@@ -1143,7 +1143,14 @@ fn history_entries_are_stored_in_sqlite_with_file_metadata() {
     let state = link_dump_test_state();
     let entry = HistoryEntry {
         id: "history-1".to_string(),
-        url: "https://www.youtube.com/watch?v=abc123".to_string(),
+        url: Some("https://www.youtube.com/watch?v=abc123".to_string()),
+        provenance: "online".into(),
+        imported_at: None,
+        original_path: None,
+        width: None,
+        height: None,
+        video_codec: None,
+        audio_codec: None,
         title: Some("Example title".to_string()),
         uploader: Some("Example uploader".to_string()),
         filename: Some("Example title - Uploader - abc123.mp4".to_string()),
@@ -1174,7 +1181,10 @@ fn history_entries_are_stored_in_sqlite_with_file_metadata() {
         entries[0].filename.as_deref(),
         Some("Example title - Uploader - abc123.mp4")
     );
-    assert_eq!(entries[0].url, "https://www.youtube.com/watch?v=abc123");
+    assert_eq!(
+        entries[0].url.as_deref(),
+        Some("https://www.youtube.com/watch?v=abc123")
+    );
     assert_eq!(
         entries[0].thumbnail.as_deref(),
         Some("https://i.ytimg.com/vi/abc123/mqdefault.jpg")
@@ -1246,7 +1256,14 @@ fn captions_store_unicode_newlines_and_upsert_without_duplication() {
         &state.db,
         &HistoryEntry {
             id: "instagram-1".to_string(),
-            url: "https://www.instagram.com/p/example/".to_string(),
+            url: Some("https://www.instagram.com/p/example/".to_string()),
+            provenance: "online".into(),
+            imported_at: None,
+            original_path: None,
+            width: None,
+            height: None,
+            video_codec: None,
+            audio_codec: None,
             title: Some("Updated post".to_string()),
             uploader: None,
             filename: None,
@@ -1506,7 +1523,14 @@ fn history_details_load_metadata_and_text_content_separately() {
         &state.db,
         &HistoryEntry {
             id: "history-details".to_string(),
-            url: "https://www.youtube.com/watch?v=details".to_string(),
+            url: Some("https://www.youtube.com/watch?v=details".to_string()),
+            provenance: "online".into(),
+            imported_at: None,
+            original_path: None,
+            width: None,
+            height: None,
+            video_codec: None,
+            audio_codec: None,
             title: Some("Detailed video".to_string()),
             uploader: Some("Creator".to_string()),
             filename: Some("example.txt".to_string()),
@@ -1598,7 +1622,14 @@ fn history_details_report_only_available_content_sections() {
     let state = link_dump_test_state();
     let entry = |id: &str| HistoryEntry {
         id: id.to_string(),
-        url: format!("https://example.com/{id}"),
+        url: Some(format!("https://example.com/{id}")),
+        provenance: "online".into(),
+        imported_at: None,
+        original_path: None,
+        width: None,
+        height: None,
+        video_codec: None,
+        audio_codec: None,
         title: Some(id.to_string()),
         uploader: None,
         filename: None,
@@ -1659,7 +1690,14 @@ fn history_entries_are_paged_newest_first() {
         let timestamp = 1_700_000_000_000 + index;
         let entry = HistoryEntry {
             id: format!("history-{index:02}"),
-            url: format!("https://example.com/video/{index}"),
+            url: Some(format!("https://example.com/video/{index}")),
+            provenance: "online".into(),
+            imported_at: None,
+            original_path: None,
+            width: None,
+            height: None,
+            video_codec: None,
+            audio_codec: None,
             title: Some(format!("Example {index}")),
             uploader: None,
             filename: Some(format!("example-{index}.mp4")),
@@ -1702,7 +1740,14 @@ fn history_search_filters_all_entries_before_pagination() {
             &state.db,
             &HistoryEntry {
                 id: format!("history-{index:02}"),
-                url: format!("https://example.com/{index}"),
+                url: Some(format!("https://example.com/{index}")),
+                provenance: "online".into(),
+                imported_at: None,
+                original_path: None,
+                width: None,
+                height: None,
+                video_codec: None,
+                audio_codec: None,
                 title: Some(if is_match {
                     format!("Pine needle {index}")
                 } else {
@@ -1766,7 +1811,14 @@ fn history_search_treats_sql_wildcards_as_plain_text() {
             &state.db,
             &HistoryEntry {
                 id: id.to_string(),
-                url: format!("https://example.com/{id}"),
+                url: Some(format!("https://example.com/{id}")),
+                provenance: "online".into(),
+                imported_at: None,
+                original_path: None,
+                width: None,
+                height: None,
+                video_codec: None,
+                audio_codec: None,
                 title: Some(title.to_string()),
                 uploader: None,
                 filename: None,
@@ -1996,7 +2048,14 @@ fn history_search_filters_by_field_and_source() {
             &state.db,
             &HistoryEntry {
                 id: id.to_string(),
-                url: format!("https://example.com/{id}"),
+                url: Some(format!("https://example.com/{id}")),
+                provenance: "online".into(),
+                imported_at: None,
+                original_path: None,
+                width: None,
+                height: None,
+                video_codec: None,
+                audio_codec: None,
                 title: Some(title.to_string()),
                 uploader: Some(uploader.to_string()),
                 filename: None,

@@ -205,10 +205,141 @@ pub(crate) fn open_folder(app: AppHandle, path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub(crate) async fn pick_media_files(app: AppHandle) -> Result<Vec<String>, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
+        .file()
+        .add_filter(
+            "Video and audio",
+            &[
+                "mp4", "mov", "mkv", "webm", "avi", "m4v", "mp3", "wav", "m4a", "flac", "aac",
+                "ogg", "opus",
+            ],
+        )
+        .add_filter("All files", &["*"])
+        .pick_files(move |paths| {
+            let _ = tx.send(
+                paths
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter_map(|path| path.into_path().ok())
+                    .map(|path| path.to_string_lossy().to_string())
+                    .collect(),
+            );
+        });
+    tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|_| "File picker task failed.".to_string())?
+        .map_err(|_| "File picker closed.".to_string())
+}
+
+#[tauri::command]
+pub(crate) async fn inspect_local_media(
+    app: AppHandle,
+    paths: Vec<String>,
+) -> Result<Vec<crate::local_import::LocalSelection>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::local_import::inspect_paths(&app, paths))
+        .await
+        .map_err(|_| "Local media inspection failed.".to_string())?
+}
+
+#[tauri::command]
+pub(crate) fn enqueue_local_import(
+    app: AppHandle,
+    request: crate::local_import::ImportRequest,
+) -> Result<Vec<crate::local_import::ImportJob>, String> {
+    crate::local_import::enqueue(&app, request)
+}
+
+#[tauri::command]
+pub(crate) fn get_local_imports(
+    state: State<AppState>,
+) -> Result<Vec<crate::local_import::ImportJob>, String> {
+    state.local_import.snapshot()
+}
+
+#[tauri::command]
+pub(crate) fn cancel_local_import(
+    app: AppHandle,
+    id: String,
+) -> Result<Vec<crate::local_import::ImportJob>, String> {
+    crate::local_import::cancel(&app, &id)
+}
+
+#[tauri::command]
+pub(crate) fn retry_local_import(
+    app: AppHandle,
+    id: String,
+) -> Result<Vec<crate::local_import::ImportJob>, String> {
+    crate::local_import::retry(&app, &id)
+}
+
+#[tauri::command]
+pub(crate) async fn relink_local_media(
+    app: AppHandle,
+    id: String,
+    path: String,
+) -> Result<crate::models::HistoryEntry, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::local_import::relink(&app, &id, &path))
+        .await
+        .map_err(|_| "The file reference could not be restored.".to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn reveal_history_file(app: AppHandle, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let path = crate::history::local_history_media_path(&state.db, &id)?;
+        app.opener()
+            .reveal_item_in_dir(path)
+            .map_err(|e| format!("Reveal in Finder failed: {e}"))
+    })
+    .await
+    .map_err(|_| "Reveal in Finder task failed.".to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn open_history_file(app: AppHandle, id: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let entry = get_history_details_from_db(&state.db, &id)?
+            .ok_or("History entry not found.")?
+            .entry;
+        let path = crate::history::local_history_media_path(&state.db, &id)?;
+        if entry.provenance != "online" {
+            crate::local_open::validate(&path)?;
+        }
+        app.opener()
+            .open_path(path.to_string_lossy().into_owned(), None::<&str>)
+            .map_err(|e| format!("Open file failed: {e}"))?;
+        Ok(true)
+    })
+    .await
+    .map_err(|_| "The media file could not be opened.".to_string())?
+}
+
+#[tauri::command]
 pub(crate) fn open_file_path(app: AppHandle, path: String) -> Result<bool, String> {
+    let requested = path.trim().to_owned();
+    let requested_path = std::path::Path::new(&requested);
+    let original_location = requested_path.parent().and_then(|parent| {
+        fs::canonicalize(parent)
+            .ok()
+            .zip(requested_path.file_name())
+            .map(|(parent, name)| parent.join(name).to_string_lossy().to_string())
+    });
     let Some(path) = canonical_existing_local_path(&path)? else {
         return Ok(false);
     };
+    // Keep older callers covered as well as the History-ID command. Imported
+    // content can be valid media while its filename or prefix is executable.
+    let imported: bool = app.state::<AppState>().db.lock()
+        .map_err(|_| "Database unavailable")?
+        .query_row("SELECT EXISTS(SELECT 1 FROM history_entries WHERE provenance!='online' AND (output_path IN (?1,?2,?3) OR original_path IN (?1,?2,?3)))", rusqlite::params![path, requested, original_location], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    if imported {
+        crate::local_open::validate(std::path::Path::new(&path))?;
+    }
     app.opener()
         .open_path(path, None::<&str>)
         .map_err(|e| format!("Open file failed: {e}"))?;
@@ -294,6 +425,7 @@ pub(crate) fn get_yt_dlp_installed_version(
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub(crate) async fn get_history(
+    app: AppHandle,
     state: State<'_, AppState>,
     limit: Option<u32>,
     offset: Option<u32>,
@@ -321,7 +453,11 @@ pub(crate) async fn get_history(
             filter
         };
         let filter = filter.with_tag(tag_id.as_deref())?;
-        read_page(&db, limit, offset, filter, cursor.as_deref())
+        let mut page = read_page(&db, limit, offset, filter, cursor.as_deref())?;
+        for entry in &mut page.entries {
+            grant_import_artwork(&app, entry);
+        }
+        Ok(page)
     })
     .await
     .map_err(|e| format!("History request failed: {e}"))?
@@ -458,10 +594,34 @@ pub(crate) async fn release_history_media(app: AppHandle, lease_id: String) -> R
 
 #[tauri::command]
 pub(crate) fn get_history_details(
+    app: AppHandle,
     state: State<AppState>,
     id: String,
 ) -> Result<Option<HistoryDetails>, String> {
-    get_history_details_from_db(&state.db, &id)
+    let mut details = get_history_details_from_db(&state.db, &id)?;
+    if let Some(details) = &mut details {
+        grant_import_artwork(&app, &mut details.entry);
+    }
+    Ok(details)
+}
+
+fn grant_import_artwork(app: &AppHandle, entry: &mut crate::models::HistoryEntry) {
+    if entry.provenance == "online" {
+        return;
+    }
+    // Imported artwork is generated into one private cache directory. Never
+    // grant arbitrary paths read from a database or a caller-provided filename.
+    let allowed = (|| {
+        let directory =
+            fs::canonicalize(app.path().app_cache_dir().ok()?.join("import-artwork")).ok()?;
+        let path = fs::canonicalize(entry.thumbnail.as_deref()?).ok()?;
+        if !path.starts_with(directory) || path.extension()?.to_str()? != "png" || !path.is_file() {
+            return None;
+        }
+        app.asset_protocol_scope().allow_file(&path).ok()?;
+        Some(path.to_string_lossy().to_string())
+    })();
+    entry.thumbnail = allowed;
 }
 
 #[tauri::command]
@@ -490,63 +650,68 @@ pub(crate) async fn start_history_transcription(
     app: AppHandle,
     id: String,
 ) -> Result<crate::history_transcription::TranscriptionProgress, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        use tauri::Emitter;
-        let state = app.state::<AppState>();
-        if state
-            .processes
-            .shutting_down
-            .load(std::sync::atomic::Ordering::SeqCst)
-        {
-            return Err("Application is shutting down.".into());
-        }
-        crate::runtime::ensure_whisper_platform()?;
-        let (configured, model) = {
-            let config = state.config.lock().map_err(|_| "Config lock poisoned")?;
-            (
-                config.yt_dlp_path.clone(),
-                config.faster_whisper_model.clone(),
-            )
-        };
-        let python = crate::runtime::resolve_python_executable(&app)
-            .ok_or("No Python runtime is available. Check the Whisper runtime in Settings.")?;
-        let directory =
-            crate::runtime::resolve_ffmpeg_location(&app, configured.as_deref().unwrap_or(""))
-                .ok_or("FFmpeg is unavailable. Check the local media tools in Settings.")?;
-        let tools = crate::history_transcription::TranscriptionTools {
-            python: std::path::PathBuf::from(python),
-            ffmpeg: std::path::Path::new(&directory).join(crate::runtime::ffmpeg_tool_name()),
-        };
-        let event_app = app.clone();
-        let log_app = app.clone();
-        let log_id = id.clone();
-        crate::history_transcription::start(
-            state.db.clone(),
-            state.history_transcription.clone(),
-            id,
-            tools,
-            model,
-            move |progress| {
-                let completed = progress.status == "completed";
-                let _ = event_app.emit("history:transcription", progress);
-                if completed {
-                    let _ = event_app.emit(crate::events::HISTORY_CHANGED, ());
-                }
-            },
-            move |line, is_error| {
-                crate::events::emit_log(
-                    &log_app,
-                    crate::models::LogEvent {
-                        id: log_id.clone(),
-                        line,
-                        is_error,
-                    },
-                );
-            },
+    tauri::async_runtime::spawn_blocking(move || start_history_transcription_internal(app, id))
+        .await
+        .map_err(|_| "Local transcription could not start. Try again.".to_owned())?
+}
+
+pub(crate) fn start_history_transcription_internal(
+    app: AppHandle,
+    id: String,
+) -> Result<crate::history_transcription::TranscriptionProgress, String> {
+    use tauri::Emitter;
+    let state = app.state::<AppState>();
+    if state
+        .processes
+        .shutting_down
+        .load(std::sync::atomic::Ordering::SeqCst)
+    {
+        return Err("Application is shutting down.".into());
+    }
+    crate::runtime::ensure_whisper_platform()?;
+    let (configured, model) = {
+        let config = state.config.lock().map_err(|_| "Config lock poisoned")?;
+        (
+            config.yt_dlp_path.clone(),
+            config.faster_whisper_model.clone(),
         )
-    })
-    .await
-    .map_err(|_| "Local transcription could not start. Try again.".to_owned())?
+    };
+    let python = crate::runtime::resolve_python_executable(&app)
+        .ok_or("No Python runtime is available. Check the Whisper runtime in Settings.")?;
+    let directory =
+        crate::runtime::resolve_ffmpeg_location(&app, configured.as_deref().unwrap_or(""))
+            .ok_or("FFmpeg is unavailable. Check the local media tools in Settings.")?;
+    let tools = crate::history_transcription::TranscriptionTools {
+        python: std::path::PathBuf::from(python),
+        ffmpeg: std::path::Path::new(&directory).join(crate::runtime::ffmpeg_tool_name()),
+    };
+    let event_app = app.clone();
+    let log_app = app.clone();
+    let log_id = id.clone();
+    crate::history_transcription::start(
+        state.db.clone(),
+        state.history_transcription.clone(),
+        id,
+        tools,
+        model,
+        move |progress| {
+            let completed = progress.status == "completed";
+            let _ = event_app.emit("history:transcription", progress);
+            if completed {
+                let _ = event_app.emit(crate::events::HISTORY_CHANGED, ());
+            }
+        },
+        move |line, is_error| {
+            crate::events::emit_log(
+                &log_app,
+                crate::models::LogEvent {
+                    id: log_id.clone(),
+                    line,
+                    is_error,
+                },
+            );
+        },
+    )
 }
 
 #[tauri::command]
@@ -738,6 +903,14 @@ pub(crate) fn cancel_history_ocr(
 pub(crate) fn start_history_ocr(
     app: AppHandle,
     state: State<AppState>,
+    id: String,
+) -> Result<crate::models::OcrProgress, String> {
+    start_history_ocr_internal(app, &state, id)
+}
+
+pub(crate) fn start_history_ocr_internal(
+    app: AppHandle,
+    state: &AppState,
     id: String,
 ) -> Result<crate::models::OcrProgress, String> {
     use tauri::Emitter;
@@ -1208,6 +1381,7 @@ pub(crate) async fn get_tag_accounts(
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub(crate) async fn get_tag_content(
+    app: AppHandle,
     state: State<'_, AppState>,
     id: String,
     query: Option<String>,
@@ -1219,7 +1393,7 @@ pub(crate) async fn get_tag_content(
 ) -> Result<HistoryPage, String> {
     let db = state.db.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        read_page(
+        let mut page = read_page(
             &db,
             limit.unwrap_or(20).clamp(1, 100),
             offset.unwrap_or(0),
@@ -1231,7 +1405,11 @@ pub(crate) async fn get_tag_content(
             )?
             .with_tag(Some(&id))?,
             cursor.as_deref(),
-        )
+        )?;
+        for entry in &mut page.entries {
+            grant_import_artwork(&app, entry);
+        }
+        Ok(page)
     })
     .await
     .map_err(|e| format!("Tag request failed: {e}"))?

@@ -19,6 +19,7 @@ pub(crate) struct AppState {
     pub(crate) ocr_preview: crate::ocr_preview::OcrPreviewState,
     pub(crate) history_media: crate::history_media::HistoryMediaState,
     pub(crate) history_transcription: Arc<crate::history_transcription::HistoryTranscriptionState>,
+    pub(crate) local_import: crate::local_import::ImportState,
     pub(crate) video_ai: Arc<crate::video_ai::VideoAiState>,
     pub(crate) accounts: crate::accounts::AccountState,
     pub(crate) social_insights: crate::social_insights::SocialInsightsState,
@@ -47,6 +48,7 @@ impl AppState {
             history_transcription: Arc::new(
                 crate::history_transcription::HistoryTranscriptionState::default(),
             ),
+            local_import: crate::local_import::ImportState::default(),
             video_ai: Arc::new(crate::video_ai::VideoAiState::default()),
             accounts: crate::accounts::AccountState::default(),
             social_insights: crate::social_insights::SocialInsightsState::default(),

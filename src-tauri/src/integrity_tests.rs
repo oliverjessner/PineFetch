@@ -119,7 +119,7 @@ fn entry(id: &str) -> HistoryEntry {
 fn job(id: &str, root: &Path, transcript: bool) -> DownloadJob {
     DownloadJob {
         id: id.into(),
-        url: entry(id).url,
+        url: entry(id).url.unwrap(),
         format: "best".into(),
         output_dir: root.to_string_lossy().into_owned(),
         extract_audio: false,
@@ -1355,7 +1355,7 @@ fn json_import_conflicting_identity_and_concurrent_starts_never_merge_by_url() {
     let conn = f.db();
     let path = f.path("history.json");
     let mut conflict = entry("existing");
-    conflict.url = "https://example.com/different".into();
+    conflict.url = Some("https://example.com/different".into());
     insert_history_entry_in_conn(&conn, &conflict).unwrap();
     fs::write(
         &path,

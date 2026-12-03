@@ -15,6 +15,12 @@ export const createPlatformIcon = platform => {
     const key = String(platform || '')
         .trim()
         .toLowerCase();
+    if (key === 'local') {
+        const icon = document.createElement('i');
+        icon.className = 'fa-solid fa-file-video';
+        icon.setAttribute('aria-hidden', 'true');
+        return icon;
+    }
     if (!Object.hasOwn(platformIcons, key)) return null;
     const icon = document.createElement('i');
     icon.className = `fa-brands fa-${platformIcons[key]}`;

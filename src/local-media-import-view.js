@@ -46,6 +46,8 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
             'localImportsQueueStatus',
             'localImportsList',
             'outputDir',
+            'pickDirBtn',
+            'openFolderBtn',
             'infoBadge',
             'queueBadge',
         ].map(id => [id, byId(id)])
@@ -282,6 +284,12 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
         }
         renderSelection();
     };
+    const syncOutputDirectory = () => {
+        const reference =
+            source === 'local' && root.querySelector('input[name="localStorage"]:checked')?.value === 'reference';
+        for (const control of [elements.outputDir, elements.pickDirBtn, elements.openFolderBtn])
+            control.disabled = reference;
+    };
     const setSource = (next, { focus = false } = {}) => {
         source = next === 'local' ? 'local' : 'online';
         const local = source === 'local';
@@ -291,6 +299,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
         elements.localSourceControls.hidden = !local;
         elements.onlineQueueView.hidden = local;
         elements.localImportsQueue.hidden = !local;
+        syncOutputDirectory();
         if (isActive()) {
             elements.infoBadge.style.display = local ? 'none' : 'inline-flex';
             elements.queueBadge.style.display = local ? 'none' : 'inline-flex';
@@ -298,6 +307,8 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
         if (focus) (local ? elements.localMediaBrowseBtn : byId('urlInput')).focus({ preventScroll: true });
     };
     const bindEvents = () => {
+        for (const option of root.querySelectorAll('input[name="localStorage"]'))
+            option.addEventListener('change', syncOutputDirectory);
         elements.sourceOnline.addEventListener('change', () => setSource('online'));
         elements.sourceLocal.addEventListener('change', () => setSource('local'));
         elements.localMediaBrowseBtn.disabled = !api.available;

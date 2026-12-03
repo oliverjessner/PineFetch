@@ -536,6 +536,82 @@ const cases = {
         assert.equal(await accounts.count(), 1);
         await stable(initial, 'successful retry');
     },
+    'reference-import-folder': async page => {
+        const folder = page.locator('#outputDir');
+        const folderControls = [folder, page.locator('#pickDirBtn'), page.locator('#openFolderBtn')];
+        const savedFolder = await folder.inputValue();
+        assert(savedFolder, 'The fixture must start with a saved download folder');
+        const callsBefore = await page.evaluate(() => globalThis.__ux.calls.length);
+        const checkFolder = async disabled => {
+            for (const control of folderControls) assert.equal(await control.isDisabled(), disabled);
+            assert.equal(await folder.inputValue(), savedFolder);
+        };
+        for (const width of [1000, 1400]) {
+            await page.setViewportSize({ width, height: 960 });
+            await page.locator('#sourceLocal').check();
+            await page.locator('input[name="localStorage"][value="copy"]').check();
+            await checkFolder(false);
+            await page.locator('input[name="localStorage"][value="reference"]').check();
+            await checkFolder(true);
+
+            await page.locator('#viewSettingsBtn').click();
+            await page.locator('#viewDownloadBtn').click();
+            assert(await page.locator('#sourceLocal').isChecked());
+            assert(await page.locator('input[name="localStorage"][value="reference"]').isChecked());
+            await checkFolder(true);
+
+            await page.locator('input[name="localStorage"][value="copy"]').check();
+            await checkFolder(false);
+            await page.locator('input[name="localStorage"][value="reference"]').check();
+            await page.locator('#sourceOnline').check();
+            assert(await page.locator('input[name="localStorage"][value="reference"]').isChecked());
+            await checkFolder(false);
+            await page.locator('#viewSettingsBtn').click();
+            await page.locator('#viewDownloadBtn').click();
+            await checkFolder(false);
+        }
+
+        await page.evaluate(() => {
+            globalThis.__ux.responses.pick_media_files = ['/fixture/reference-clip.mp4'];
+            globalThis.__ux.responses.inspect_local_media = args =>
+                args.paths.map(path => ({
+                    path,
+                    filename: 'reference-clip.mp4',
+                    media_type: 'video',
+                    file_size_bytes: 4096,
+                    error: null,
+                }));
+            globalThis.__ux.responses.enqueue_local_import = [];
+        });
+        await page.locator('#sourceLocal').check();
+        await checkFolder(true);
+        await page.locator('#localMediaBrowseBtn').click();
+        await page.waitForFunction(() => !globalThis.document.getElementById('localMediaImportBtn').disabled);
+        await page.locator('#localMediaImportBtn').click();
+        await page.waitForFunction(() =>
+            globalThis.document.getElementById('localMediaImportStatus').textContent.includes('1 file added')
+        );
+        const requests = await page.evaluate(start => globalThis.__ux.calls.slice(start), callsBefore);
+        assert.deepEqual(
+            requests.filter(call => call.command === 'enqueue_local_import').map(call => call.args.request),
+            [
+                {
+                    paths: ['/fixture/reference-clip.mp4'],
+                    storage: 'reference',
+                    output_dir: savedFolder,
+                    transcribe: false,
+                    ocr: false,
+                },
+            ]
+        );
+        assert.deepEqual(
+            requests.filter(call => call.command === 'patch_config'),
+            [],
+            'Source and storage changes must not rewrite the saved folder'
+        );
+        assert.equal(await page.evaluate(() => globalThis.__ux.config.default_output_dir), savedFolder);
+        await checkFolder(true);
+    },
 };
 
 // Run all cases, or select names: node test/ux-audit-ui.mjs source-headers

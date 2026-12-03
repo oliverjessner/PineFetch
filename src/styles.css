@@ -809,6 +809,10 @@ body {
     gap: var(--oj-space-3);
 }
 
+.pinefetch-queue-progress {
+    min-block-size: var(--oj-space-2);
+}
+
 .pinefetch-history-title,
 .pinefetch-queue-title-text {
     min-width: 0;

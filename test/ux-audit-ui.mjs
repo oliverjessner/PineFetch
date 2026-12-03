@@ -247,6 +247,71 @@ const cases = {
         await input.press('Escape');
         assert(await info.isEnabled(), 'Clearing the playlist must restore metadata availability');
     },
+    'queue-progress-layout': async page => {
+        await page.setViewportSize({ width: 1000, height: 960 });
+        await settle(page);
+        await page.evaluate(() => {
+            globalThis.__ux.responses.load_info = { title: 'Same short title', thumbnail: null };
+            globalThis.__ux.emit('queue:update', {
+                revision: 1,
+                pending: ['first', 'second'].map(part => ({
+                    id: `ux-progress-${part}`,
+                    url: `https://example.com/ux-progress-${part}`,
+                    title: part === 'first' ? 'First' : 'Second',
+                    format: 'bestvideo+bestaudio/best',
+                    filename_suffix: '_best',
+                })),
+                active: null,
+                interrupted: [],
+            });
+        });
+        const first = page.locator('[data-job-id="ux-progress-first"]');
+        await first.waitFor();
+        await settle(page);
+        assert.equal(await first.locator('.pinefetch-queue-thumb').count(), 0);
+        assert.equal(await first.locator('.pinefetch-no-media').count(), 1);
+        const measure = () =>
+            page.evaluate(() => ({
+                height: globalThis.document.querySelector('[data-job-id="ux-progress-first"]').getBoundingClientRect()
+                    .height,
+                nextY: globalThis.document.querySelector('[data-job-id="ux-progress-second"]').getBoundingClientRect()
+                    .y,
+            }));
+        const queued = await measure();
+        assert(await first.locator('.oj-progress').isHidden());
+        await page.evaluate(() => {
+            globalThis.__ux.emit('download:state', { id: 'ux-progress-first', state: 'downloading' });
+            globalThis.__ux.emit('download:progress', { id: 'ux-progress-first', percent: 25 });
+        });
+        await page.waitForFunction(
+            () => globalThis.document.querySelector('[data-job-id="ux-progress-first"] progress')?.value === 25
+        );
+        assert(await first.locator('progress').isVisible());
+        const downloading = await measure();
+        assert(Math.abs(downloading.height - queued.height) < 0.5, 'Starting progress must preserve the card height');
+        assert(Math.abs(downloading.nextY - queued.nextY) < 0.5, 'Starting progress must not move the next card');
+        await page.evaluate(() => globalThis.__ux.emit('download:progress', { id: 'ux-progress-first', percent: 73 }));
+        await page.waitForFunction(
+            () => globalThis.document.querySelector('[data-job-id="ux-progress-first"] progress')?.value === 73
+        );
+        await page.evaluate(() =>
+            globalThis.__ux.emit('download:state', { id: 'ux-progress-first', state: 'transcribing' })
+        );
+        await first.locator('.oj-progress-indeterminate').waitFor();
+        assert.equal(await first.locator('.oj-progress-indeterminate').getAttribute('role'), 'progressbar');
+        const error = 'This media could not be processed. Check access to the source file and try again. '.repeat(12);
+        await page.evaluate(
+            error => globalThis.__ux.emit('download:state', { id: 'ux-progress-first', state: 'error', error }),
+            error
+        );
+        const message = first.locator('.pinefetch-queue-error');
+        await message.waitFor();
+        assert.equal(await message.textContent(), error);
+        assert(await message.evaluate(element => element.scrollHeight <= element.clientHeight + 1));
+        const failed = await measure();
+        assert(failed.height > queued.height + 40, 'Long errors must be able to grow the card');
+        assert(failed.nextY > queued.nextY + 40, 'The next card must follow naturally expanded error text');
+    },
     'tags-loading-layout': async page => {
         await page.setViewportSize({ width: 1000, height: 960 });
         await page.evaluate(async () => {

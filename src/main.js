@@ -896,7 +896,10 @@ const renderQueue = () => {
 
         const content = document.createElement('div');
         content.className = 'pinefetch-queue-content';
-        content.append(header, progress, meta);
+        const progressSlot = document.createElement('div');
+        progressSlot.className = 'pinefetch-queue-progress';
+        progressSlot.appendChild(progress);
+        content.append(header, progressSlot, meta);
         if (job.clearError || job.error) {
             const errorText = document.createElement('p');
             const isHistoryWarning = job.state === 'success' && !job.clearError;

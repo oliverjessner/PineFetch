@@ -24,7 +24,7 @@ pub(crate) fn validate_media(path: &Path) -> Result<(), String> {
     if !path.is_absolute() {
         return Err("The saved media path is not an unambiguous absolute path.".into());
     }
-    let metadata = fs::metadata(path)
+    let metadata = fs::symlink_metadata(path)
         .map_err(|_| "The saved media is missing or unreadable. Locate the file again.")?;
     if !metadata.is_file() || metadata.len() == 0 {
         return Err("The saved path is not a readable media file.".into());

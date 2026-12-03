@@ -96,13 +96,25 @@ pub(crate) fn local_history_media_path(
     state: &crate::database::Database,
     id: &str,
 ) -> Result<std::path::PathBuf, String> {
-    let path = {
+    let (path, local) = {
         let conn = state.lock().map_err(|_| "SQLite lock poisoned")?;
-        local_history_media_path_in_conn(&conn, id)?
+        let path = local_history_media_path_in_conn(&conn, id)?;
+        let local: bool = conn
+            .query_row(
+                "SELECT provenance!='online' FROM history_entries WHERE id=?1",
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        (path, local)
     };
     let path = std::fs::canonicalize(path)
         .map_err(|_| "The saved media is missing or inaccessible. Locate the file again.")?;
-    crate::ocr_source::validate_media(&path)?;
+    if local {
+        crate::ocr_source::validate_media(&path)?;
+    } else {
+        crate::ocr_source::validate(&path)?;
+    }
     Ok(path)
 }
 
@@ -914,6 +926,30 @@ mod local_media_history_tests {
         assert!(local_history_media_path(&db, "missing")
             .unwrap_err()
             .contains("Locate the file again"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn integration_external_reference_rejects_a_replacement_symlink_before_authorization() {
+        let root = crate::test_support::TempRoot::new("local-reference-symlink");
+        let path = root.path("media.mp3");
+        let other = root.path("unrelated.txt");
+        std::fs::write(&path, b"original media fixture").unwrap();
+        std::fs::write(&other, b"unrelated private text").unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        database::initialize(&conn).unwrap();
+        let db = database::Database::new(conn);
+        insert_local_history_entry(&db, &local_entry("reference", path.to_str().unwrap())).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink(&other, &path).unwrap();
+        assert!(local_history_media_path(&db, "reference").is_err());
+        assert!(
+            !get_history_details_from_db(&db, "reference")
+                .unwrap()
+                .unwrap()
+                .output_file_available
+        );
+        assert_eq!(std::fs::read(other).unwrap(), b"unrelated private text");
     }
 
     #[cfg(unix)]

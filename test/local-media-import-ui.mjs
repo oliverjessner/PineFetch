@@ -64,8 +64,8 @@ const installImportFixture = () => {
         original_path: `/media/${entry.filename}`,
         output_path: `/media/${entry.filename}`,
         imported_at: '1796301000000',
-        completed_at: '1796301000000',
-        created_at: '1796301000000',
+        completed_at: 1796301000000,
+        created_at: 1796301000000,
         file_size_bytes: 4096,
         duration_seconds: 30,
         sha256: 'a'.repeat(64),
@@ -414,6 +414,11 @@ try {
                 }
                 await page.setViewportSize({ width: 1400, height: 1000 });
                 await page.locator('#viewHistoryBtn').click();
+                const importedRow = page.locator('[data-history-id="local-audio"]');
+                await importedRow.waitFor();
+                const savedDate = await importedRow.locator('.pinefetch-history-saved-date .oj-truncate').textContent();
+                assert(savedDate.trim());
+                assert.doesNotMatch(savedDate, /Invalid Date/);
                 await page.locator('#historyFiltersBtn').click();
                 await page.locator('#historySourceTrigger').click();
                 await page.locator('#historySourceMenu [data-oj-value="local"]').click();

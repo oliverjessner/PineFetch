@@ -27,6 +27,10 @@ Cleanup uses an explicit allowlist inside the PineFetch checkout:
 | `coverage`                                                  | Generated coverage reports                                                    |
 | `src-tauri/resources/whisper-runtime.previous`              | A previous generated Whisper runtime                                          |
 | `src-tauri/resources/social-runtime.previous`               | A previous generated social runtime                                           |
+| `src-tauri/resources/ffmpeg-runtime.previous`               | A previous generated FFmpeg runtime                                           |
+| `src-tauri/resources/ffmpeg-runtime.staging`                | An unpublished generated FFmpeg runtime                                       |
+| `src-tauri/resources/deno-runtime.previous`                 | A previous generated Deno runtime                                             |
+| `src-tauri/resources/deno-runtime.staging`                  | An unpublished generated Deno runtime                                         |
 | Generated children of `src-tauri/resources/whisper-runtime` | Prepared standalone Python and Whisper files                                  |
 | Generated children of `src-tauri/resources/ffmpeg-runtime`  | Prepared FFmpeg executables and libraries                                     |
 | Generated children of `src-tauri/resources/deno-runtime`    | The prepared Deno executable                                                  |

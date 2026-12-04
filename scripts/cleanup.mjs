@@ -27,6 +27,10 @@ export const cleanupPaths = Object.freeze([
     'coverage',
     'src-tauri/resources/whisper-runtime.previous',
     'src-tauri/resources/social-runtime.previous',
+    'src-tauri/resources/ffmpeg-runtime.previous',
+    'src-tauri/resources/ffmpeg-runtime.staging',
+    'src-tauri/resources/deno-runtime.previous',
+    'src-tauri/resources/deno-runtime.staging',
 ]);
 
 export const runtimePaths = Object.freeze([

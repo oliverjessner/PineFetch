@@ -26,24 +26,27 @@ pub(crate) fn register_current_child(
         .map_err(|_| "Child lock poisoned")?;
     *slot = Some(child.clone());
     // Cancel may have been requested between process creation and registration.
+    if active_process_cancelled(state)? {
+        if let Ok(mut process) = child.lock() {
+            let _ = terminate_child_process_tree(&mut process);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn active_process_cancelled(state: &ProcessState) -> Result<bool, String> {
     let current = state
         .current_job_id
         .lock()
         .map_err(|_| "Current job lock poisoned")?;
-    let cancelled = state.shutting_down.load(Ordering::SeqCst)
+    Ok(state.shutting_down.load(Ordering::SeqCst)
         || current.is_some()
             && state
                 .cancel_requested
                 .lock()
                 .map_err(|_| "Cancel lock poisoned")?
                 .as_deref()
-                == current.as_deref();
-    if cancelled {
-        if let Ok(mut process) = child.lock() {
-            let _ = terminate_child_process_tree(&mut process);
-        }
-    }
-    Ok(())
+                == current.as_deref())
 }
 
 pub(crate) fn register_utility_child(

@@ -369,12 +369,24 @@ fn finish_job(current: &mut ImportJob, result: Result<(), String>) {
     }
 }
 
-fn tools(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
+fn tools(
+    app: &AppHandle,
+    active_processes: Option<&ProcessState>,
+) -> Result<(PathBuf, PathBuf), String> {
     let state = app.state::<AppState>();
-    let config = state.config.lock().map_err(|_| "Config unavailable")?;
-    let directory =
-        crate::runtime::resolve_ffmpeg_location(app, config.yt_dlp_path.as_deref().unwrap_or(""))
-            .ok_or("FFmpeg and ffprobe are required to inspect local media. Check Settings.")?;
+    let configured = state
+        .config
+        .lock()
+        .map_err(|_| "Config unavailable")?
+        .yt_dlp_path
+        .clone();
+    let directory = crate::runtime::resolve_ffmpeg_location(
+        app,
+        configured.as_deref().unwrap_or(""),
+        active_processes,
+        &state.processes,
+    )
+    .ok_or("FFmpeg and ffprobe are required to inspect local media. Check Settings.")?;
     Ok((
         Path::new(&directory).join(crate::runtime::ffprobe_tool_name()),
         Path::new(&directory).join(crate::runtime::ffmpeg_tool_name()),
@@ -425,7 +437,7 @@ pub(crate) fn inspect_paths(
     if paths.len() > 512 {
         return Err("Choose at most 512 files at once.".into());
     }
-    let (probe, _) = tools(app)?;
+    let (probe, _) = tools(app, None)?;
     Ok(paths
         .into_iter()
         .map(|path| {
@@ -974,7 +986,7 @@ fn run(app: &AppHandle, job: &ImportJob) -> Result<(), String> {
     let history_id = if let Some(id) = &job.history_id {
         id.clone()
     } else {
-        let (probe, ffmpeg) = tools(app)?;
+        let (probe, ffmpeg) = tools(app, Some(&job.processes))?;
         let artwork_directory = app
             .path()
             .app_cache_dir()
@@ -1077,7 +1089,11 @@ fn process_transcript(app: &AppHandle, job: &ImportJob, id: &str) -> Result<(), 
         return Ok(());
     }
     phase(app, job, "transcribing", 0.0);
-    let attempt = crate::commands::start_history_transcription_internal(app.clone(), id.into())?;
+    let attempt = crate::commands::start_history_transcription_internal(
+        app.clone(),
+        id.into(),
+        Some(&job.processes),
+    )?;
     loop {
         if job.cancel.load(Ordering::SeqCst) {
             let _ = state.history_transcription.cancel(id, &attempt.attempt_id);
@@ -1119,7 +1135,12 @@ fn process_ocr(app: &AppHandle, job: &ImportJob, id: &str) -> Result<(), String>
         return Ok(());
     }
     phase(app, job, "ocr", 0.0);
-    let attempt = crate::commands::start_history_ocr_internal(app.clone(), &state, id.into())?;
+    let attempt = crate::commands::start_history_ocr_internal(
+        app.clone(),
+        &state,
+        id.into(),
+        Some(&job.processes),
+    )?;
     wait_for_ocr_attempt(&state.db, &state.ocr, id, &attempt.attempt_id, &job.cancel)
 }
 
@@ -1152,7 +1173,7 @@ pub(super) fn wait_for_ocr_attempt(
 }
 
 pub(crate) fn relink(app: &AppHandle, id: &str, replacement: &str) -> Result<HistoryEntry, String> {
-    let (probe, _) = tools(app)?;
+    let (probe, _) = tools(app, None)?;
     let entry = relink_file(&app.state::<AppState>().db, &probe, id, replacement)?;
     let _ = app.emit(crate::events::HISTORY_CHANGED, ());
     Ok(entry)

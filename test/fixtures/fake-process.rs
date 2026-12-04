@@ -52,6 +52,22 @@ fn main() {
     let address = option(&args, "--control");
     let output = option(&args, "--output").map(PathBuf::from);
     match scenario {
+        "-version" => {
+            assert_eq!(args.len(), 1);
+            let executable = env::current_exe().unwrap();
+            fs::write(executable.with_extension("probe-ran"), b"started").unwrap();
+            let mode = fs::read_to_string(executable.with_extension("probe-mode"))
+                .expect("isolated version probe mode");
+            match mode.as_str() {
+                "success" => println!("Synthetic FFmpeg version 1.0"),
+                "error" => process::exit(7),
+                "huge" => io::stdout().write_all(&vec![b'x'; 128 * 1024]).unwrap(),
+                "hang" => loop {
+                    std::thread::park();
+                },
+                other => panic!("Unknown synthetic version mode: {other}"),
+            }
+        }
         "child-hang" => {
             println!("CHILD_READY");
             io::stdout().flush().unwrap();

@@ -54,7 +54,16 @@ pub(super) fn run_download_job(
     let effective_job = effective_download_job(job);
     let job = &effective_job;
     let yt_dlp = resolve_yt_dlp(app, &state.config)?;
-    let ffmpeg_location = resolve_ffmpeg_location(app, &yt_dlp);
+    let ffmpeg_location =
+        resolve_ffmpeg_location(app, &yt_dlp, Some(&state.processes), &state.processes);
+    if state
+        .processes
+        .shutting_down
+        .load(std::sync::atomic::Ordering::SeqCst)
+        || crate::worker::job_cancel_requested(state, &job.id)
+    {
+        return Err("Download cancelled.".into());
+    }
     let deno_path = resolve_deno_executable(app);
     let output_template = build_output_template(&job.output_dir, job.filename_suffix.as_deref());
     let output_template_for_fallback = output_template.clone();
@@ -790,8 +799,9 @@ pub(super) fn extract_temporary_transcription_audio(
     video_path: &str,
 ) -> Result<TemporaryTranscriptionAudio, String> {
     let yt_dlp = resolve_yt_dlp(app, &state.config)?;
-    let ffmpeg_location = resolve_ffmpeg_location(app, &yt_dlp)
-        .ok_or_else(|| "ffmpeg not available for transcription audio extraction".to_string())?;
+    let ffmpeg_location =
+        resolve_ffmpeg_location(app, &yt_dlp, Some(&state.processes), &state.processes)
+            .ok_or_else(|| "ffmpeg not available for transcription audio extraction".to_string())?;
     let ffmpeg_path = Path::new(&ffmpeg_location).join(ffmpeg_tool_name());
     if !ffmpeg_path.exists() {
         return Err(format!(

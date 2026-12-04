@@ -1,11 +1,21 @@
 use crate::models::InstalledYtDlpVersion;
-use crate::process::run_command_output;
+use crate::process::{run_command_output, run_command_output_limited, ProcessState};
 use std::path::Path;
 use std::process::Command;
 use std::process::Stdio;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tauri::AppHandle;
 use tauri::Manager;
+
+const FFMPEG_VERSION_TIMEOUT: Duration = Duration::from_secs(3);
+const FFMPEG_VERSION_OUTPUT_BYTES: usize = 64 * 1024;
+
+fn ffmpeg_probe_stopped(active_state: Option<&ProcessState>, utility_state: &ProcessState) -> bool {
+    utility_state.shutting_down.load(Ordering::SeqCst)
+        || active_state
+            .is_some_and(|state| crate::process::active_process_cancelled(state).unwrap_or(true))
+}
 
 pub(crate) fn ensure_whisper_platform() -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -93,29 +103,47 @@ pub(crate) fn ffprobe_tool_name() -> &'static str {
     }
 }
 
-pub(crate) fn ffmpeg_tool_is_usable(path: &Path) -> bool {
-    if !path.is_file() {
+pub(crate) fn ffmpeg_tool_is_usable(
+    path: &Path,
+    active_state: Option<&ProcessState>,
+    utility_state: &ProcessState,
+) -> bool {
+    if ffmpeg_probe_stopped(active_state, utility_state) || !path.is_file() {
         return false;
     }
 
-    Command::new(path)
-        .arg("-version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
+    let mut command = Command::new(path);
+    command.arg("-version").stdin(Stdio::null());
+    run_command_output_limited(
+        command,
+        active_state,
+        Some(utility_state),
+        Some(FFMPEG_VERSION_TIMEOUT),
+        FFMPEG_VERSION_OUTPUT_BYTES,
+    )
+    .map(|output| output.status.success() && !ffmpeg_probe_stopped(active_state, utility_state))
+    .unwrap_or(false)
 }
 
-pub(crate) fn has_usable_ffmpeg_tools_in_dir(dir: &Path) -> bool {
-    ffmpeg_tool_is_usable(&dir.join(ffmpeg_tool_name()))
-        && ffmpeg_tool_is_usable(&dir.join(ffprobe_tool_name()))
+pub(crate) fn has_usable_ffmpeg_tools_in_dir(
+    dir: &Path,
+    active_state: Option<&ProcessState>,
+    utility_state: &ProcessState,
+) -> bool {
+    ffmpeg_tool_is_usable(&dir.join(ffmpeg_tool_name()), active_state, utility_state)
+        && ffmpeg_tool_is_usable(&dir.join(ffprobe_tool_name()), active_state, utility_state)
 }
 
-pub(crate) fn normalize_ffmpeg_location(path: &Path) -> Option<String> {
+pub(crate) fn normalize_ffmpeg_location(
+    path: &Path,
+    active_state: Option<&ProcessState>,
+    utility_state: &ProcessState,
+) -> Option<String> {
+    if ffmpeg_probe_stopped(active_state, utility_state) {
+        return None;
+    }
     if path.is_dir() {
-        if has_usable_ffmpeg_tools_in_dir(path) {
+        if has_usable_ffmpeg_tools_in_dir(path, active_state, utility_state) {
             return Some(path.to_string_lossy().to_string());
         }
         return None;
@@ -123,7 +151,7 @@ pub(crate) fn normalize_ffmpeg_location(path: &Path) -> Option<String> {
 
     if path.is_file() {
         if let Some(parent) = path.parent() {
-            if has_usable_ffmpeg_tools_in_dir(parent) {
+            if has_usable_ffmpeg_tools_in_dir(parent, active_state, utility_state) {
                 return Some(parent.to_string_lossy().to_string());
             }
         }
@@ -132,18 +160,25 @@ pub(crate) fn normalize_ffmpeg_location(path: &Path) -> Option<String> {
     None
 }
 
-pub(crate) fn resolve_bundled_ffmpeg_location(app: &AppHandle) -> Option<String> {
+pub(crate) fn resolve_bundled_ffmpeg_location(
+    app: &AppHandle,
+    active_state: Option<&ProcessState>,
+    utility_state: &ProcessState,
+) -> Option<String> {
     for relative in [
         "ffmpeg-runtime/bin",
         "ffmpeg-runtime",
         "resources/ffmpeg-runtime/bin",
         "resources/ffmpeg-runtime",
     ] {
+        if ffmpeg_probe_stopped(active_state, utility_state) {
+            return None;
+        }
         if let Ok(path) = app
             .path()
             .resolve(relative, tauri::path::BaseDirectory::Resource)
         {
-            if let Some(location) = normalize_ffmpeg_location(&path) {
+            if let Some(location) = normalize_ffmpeg_location(&path, active_state, utility_state) {
                 return Some(location);
             }
         }
@@ -151,38 +186,69 @@ pub(crate) fn resolve_bundled_ffmpeg_location(app: &AppHandle) -> Option<String>
     None
 }
 
-pub(crate) fn resolve_ffmpeg_location(app: &AppHandle, yt_dlp_path: &str) -> Option<String> {
+pub(crate) fn resolve_ffmpeg_location(
+    app: &AppHandle,
+    yt_dlp_path: &str,
+    active_state: Option<&ProcessState>,
+    utility_state: &ProcessState,
+) -> Option<String> {
+    if ffmpeg_probe_stopped(active_state, utility_state) {
+        return None;
+    }
     if let Ok(raw) = std::env::var("PINEFETCH_FFMPEG_LOCATION") {
         let trimmed = raw.trim();
         if !trimmed.is_empty() {
-            if let Some(location) = normalize_ffmpeg_location(Path::new(trimmed)) {
+            if let Some(location) =
+                normalize_ffmpeg_location(Path::new(trimmed), active_state, utility_state)
+            {
                 return Some(location);
             }
         }
     }
 
-    if let Some(location) = resolve_bundled_ffmpeg_location(app) {
+    if let Some(location) = resolve_bundled_ffmpeg_location(app, active_state, utility_state) {
         return Some(location);
     }
 
-    if let Some(location) = normalize_ffmpeg_location(Path::new(yt_dlp_path)) {
+    if ffmpeg_probe_stopped(active_state, utility_state) {
+        return None;
+    }
+
+    if let Some(location) =
+        normalize_ffmpeg_location(Path::new(yt_dlp_path), active_state, utility_state)
+    {
         return Some(location);
     }
 
     for candidate in ["/opt/homebrew/bin", "/usr/local/bin"] {
-        if let Some(location) = normalize_ffmpeg_location(Path::new(candidate)) {
+        if ffmpeg_probe_stopped(active_state, utility_state) {
+            return None;
+        }
+        if let Some(location) =
+            normalize_ffmpeg_location(Path::new(candidate), active_state, utility_state)
+        {
             return Some(location);
         }
     }
 
+    if ffmpeg_probe_stopped(active_state, utility_state) {
+        return None;
+    }
     if let Some(ffmpeg_path) = find_in_path("ffmpeg") {
-        if let Some(location) = normalize_ffmpeg_location(Path::new(&ffmpeg_path)) {
+        if let Some(location) =
+            normalize_ffmpeg_location(Path::new(&ffmpeg_path), active_state, utility_state)
+        {
             return Some(location);
         }
     }
 
+    if ffmpeg_probe_stopped(active_state, utility_state) {
+        return None;
+    }
     if let Some(ffprobe_path) = find_in_path("ffprobe") {
-        if let Some(location) = normalize_ffmpeg_location(Path::new(&ffprobe_path)) {
+        if let Some(location) =
+            normalize_ffmpeg_location(Path::new(&ffprobe_path), active_state, utility_state)
+        {
             return Some(location);
         }
     }

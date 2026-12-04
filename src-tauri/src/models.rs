@@ -479,6 +479,7 @@ pub(crate) struct OcrProgress {
     pub(crate) history_id: String,
     pub(crate) attempt_id: String,
     pub(crate) attempt_at: u64,
+    pub(crate) revision: u64,
     pub(crate) status: String,
     pub(crate) frames_checked: u64,
     pub(crate) observed_at_ms: Option<u64>,

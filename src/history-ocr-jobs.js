@@ -47,6 +47,13 @@ export const createHistoryOcrJobs = ({ api, appendLog }) => {
             if (current.attempt_id !== record.attempt_id && record.attempt_at <= current.attempt_at) return;
             if (current.attempt_id === record.attempt_id && !ocrActive(current.status) && ocrActive(record.status))
                 return;
+            if (
+                current.attempt_id === record.attempt_id &&
+                Number.isFinite(record.revision) &&
+                Number.isFinite(current.revision) &&
+                record.revision <= current.revision
+            )
+                return;
         }
         if (
             (record.status === 'failed' || record.status === 'interrupted') &&

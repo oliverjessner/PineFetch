@@ -47,6 +47,7 @@ fn progress(attempt: &str) -> OcrProgress {
         history_id: "video".into(),
         attempt_id: attempt.into(),
         attempt_at: 1,
+        revision: 0,
         status: "running".into(),
         frames_checked: 0,
         observed_at_ms: None,
@@ -1147,6 +1148,7 @@ fn integration_import_ocr_wait_reports_terminal_errors_even_when_status_cannot_b
             }
         })
         .unwrap();
+        assert_eq!(event.revision, if failure == "cancelled" { 2 } else { 1 });
         assert!(state.progress("video").unwrap().is_none(), "{failure}");
         let error = crate::local_import::wait_for_ocr_attempt(
             &db,
@@ -1261,12 +1263,23 @@ fn cancellation_before_final_commit_and_storage_failure_cannot_report_success() 
     let state = OcrState::default();
     ocr_store::begin(&db, "video", "cancel").unwrap();
     ocr::test_active(&state, progress("cancel"));
-    state.cancel(&db, "video", "cancel").unwrap();
     assert_eq!(
-        ocr::finalize(&db, &state, Ok(result("New result")), || Ok(()))
+        serde_json::to_value(state.progress("video").unwrap().unwrap()).unwrap()["revision"],
+        0
+    );
+    state.cancel(&db, "video", "cancel").unwrap();
+    assert_eq!(state.progress("video").unwrap().unwrap().revision, 1);
+    let cancelled = ocr::finalize(&db, &state, Ok(result("New result")), || Ok(())).unwrap();
+    assert_eq!(cancelled.status, "cancelled");
+    assert_eq!(cancelled.revision, 2);
+    assert_eq!(serde_json::to_value(&cancelled).unwrap()["revision"], 2);
+    assert_eq!(
+        state
+            .attempt_progress("video", "cancel")
             .unwrap()
-            .status,
-        "cancelled"
+            .unwrap()
+            .revision,
+        2
     );
     assert!(ocr_store::export_text(&db, "video", None)
         .unwrap()
@@ -1277,6 +1290,7 @@ fn cancellation_before_final_commit_and_storage_failure_cannot_report_success() 
     db.lock().unwrap().execute_batch("CREATE TRIGGER fail_ocr BEFORE UPDATE OF result_revision ON history_ocr BEGIN SELECT RAISE(ABORT,'synthetic disk failure'); END;").unwrap();
     let event = ocr::finalize(&db, &state, Ok(result("New result")), || Ok(())).unwrap();
     assert_eq!(event.status, "error");
+    assert_eq!(event.revision, 1);
     assert!(event.message.unwrap().contains("synthetic disk failure"));
     assert!(ocr_store::export_text(&db, "video", None)
         .unwrap()
@@ -1602,6 +1616,86 @@ fn integration_frame_processing_detects_changed_files_invalid_replies_and_early_
     assert!(ocr::analyze(&OcrState::default(), &path, &audio, |_| {})
         .unwrap_err()
         .contains("no usable video"));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn integration_ocr_progress_revisions_cover_start_preparation_frames_finish_and_completion() {
+    let root = TempRoot::new("ocr-progress-revisions");
+    let db = Arc::new(db());
+    let path = root.path("saved.mp4");
+    fs::write(&path, b"synthetic video").unwrap();
+    db.lock()
+        .unwrap()
+        .execute(
+            "UPDATE history_entries SET output_path=?1 WHERE id='video'",
+            [path.to_str().unwrap()],
+        )
+        .unwrap();
+    let state = Arc::new(OcrState::initialize(root.root(), &db).unwrap());
+    let helper = format!("{READY}\nread -r request\n{FRAME}\nwhile read -r request; do :; done");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let acknowledgement = ocr::start(
+        db.clone(),
+        state.clone(),
+        "video".into(),
+        tools(&root, &helper),
+        move |progress| {
+            let _ = sender.send(progress);
+        },
+    )
+    .unwrap();
+    let mut events = Vec::new();
+    loop {
+        let progress = match receiver.recv_timeout(crate::test_support::TEST_TIMEOUT) {
+            Ok(progress) => progress,
+            Err(error) => {
+                state.stop();
+                panic!("synthetic OCR must finish: {error}");
+            }
+        };
+        let terminal = progress.status != "running";
+        events.push(progress);
+        if terminal {
+            break;
+        }
+    }
+    state.stop();
+    assert_eq!(acknowledgement.revision, 0);
+    assert_eq!(
+        serde_json::to_value(&acknowledgement).unwrap()["revision"],
+        0
+    );
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| event.revision)
+            .collect::<Vec<_>>(),
+        vec![0, 1, 2, 3, 4]
+    );
+    for event in &events {
+        assert_eq!(event.attempt_id, acknowledgement.attempt_id);
+        assert_eq!(
+            serde_json::to_value(event).unwrap()["revision"].as_u64(),
+            Some(event.revision)
+        );
+    }
+    assert_eq!(events[1].total_duration_ms, Some(3500));
+    assert!(events[1].total_frames_is_estimate);
+    assert_eq!(events[2].frames_checked, 1);
+    assert_eq!(events[2].observed_at_ms, Some(1310));
+    assert_eq!(events[3].total_frames, Some(1));
+    assert!(!events[3].total_frames_is_estimate);
+    assert_eq!(events[4].status, "completed");
+    assert!(state.progress("video").unwrap().is_none());
+    assert_eq!(
+        state
+            .attempt_progress("video", &acknowledgement.attempt_id)
+            .unwrap()
+            .unwrap()
+            .revision,
+        4
+    );
 }
 
 #[cfg(target_os = "macos")]

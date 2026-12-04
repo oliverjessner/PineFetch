@@ -252,7 +252,7 @@ WO: `scripts/screenshots.mjs:87–110`, Löschen vorhandener Bilder vor dem erst
 
 Problem: Alle Bilder in `src/images/mockups` werden vor Browserstart und erfolgreicher erster Aufnahme gelöscht. Fehlt Chromium oder schlägt später eine Fixture-/Screenshotprüfung fehl, bleiben die bisherigen, versionierten Mockups gelöscht beziehungsweise nur teilweise ersetzt. Eine fehlgeschlagene Generierung beschädigt so den bisher vollständigen lokalen Bildsatz.
 
-Lösung: Den neuen Satz in einem temporären Verzeichnis vollständig aufnehmen und prüfen; erst danach die vorgesehenen Mockups austauschen. Bei Fehler die alten Bilder erhalten und nur das eigene Staging entfernen. Den vorhandenen Schutz gegen umgeleitete Ausgabeordner beibehalten.
+Lösung: **Erledigt** auf `fix/review-32-staged-screenshots`: Der Generator erfasst den vollständigen Bildsatz in einem privaten Geschwisterverzeichnis und veröffentlicht ihn erst nach erfolgreichem Browserabschluss. Ein fehlgeschlagener Tausch stellt das Original wieder her; schlägt auch der Rollback fehl, bleibt dessen Pfad erhalten. Andere Dateien bleiben bestehen; parallele Aufnahmen und Symlink-Ziele werden abgewiesen. Fünf Dateisystem-Regressionstests, ein vollständiger Offline-Screenshotlauf in ein separates Testziel, visuelle Stichprobe, ESLint, Prettier und Diffprüfung bestanden.
 
 # Ungenutzte interne Controller-Eigenschaften
 

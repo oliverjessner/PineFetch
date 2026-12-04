@@ -180,7 +180,7 @@ WO: `src-tauri/src/history_transcription.rs:113–122` und `src-tauri/src/video_
 
 Problem: Beide Helfer setzen dasselbe `ProcessState.shutting_down`-Flag und sperren identisch `current_child`, um dessen Prozessbaum zu beenden. Änderungen an dieser gemeinsamen Abbruch-/Lockverantwortung müssen in beiden Kopien erfolgen. Globale Queue-/OCR-Register besitzen dagegen weitere Aufgaben.
 
-Lösung: Einen kleinen gemeinsamen Helfer in `process.rs` für genau diesen einzelnen Prozesskontext verwenden. Registry-Sperren, Worker-Join-Reihenfolge und zusätzliche OCR-Kinder in ihren Modulen belassen; Cancellation-Tests beider Aufrufketten beibehalten.
+Lösung: **Erledigt** auf `refactor/review-23-single-process-cancel`: Beide Aufrufketten verwenden denselben kleinen `process::stop_single_process`-Helfer. Registry-Sperren, Worker-Join-Reihenfolge, Panikbereinigung und zusätzliche globale Kinder bleiben in ihren bisherigen Modulen. Alle zwölf nativen Transkriptions- und drei Video-AI-Tests einschließlich Cancellation/Shutdown, Clippy, Rustformat und Diffprüfung bestanden.
 
 # Runtime-Vorbereitung und Cleanup sind nicht gegenseitig gesperrt
 

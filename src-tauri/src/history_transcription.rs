@@ -91,7 +91,7 @@ impl HistoryTranscriptionState {
         active.progress.status = "cancelled".into();
         active.progress.message = Some(CANCELLED.into());
         active.progress.revision += 1;
-        stop_processes(&active.processes);
+        process::stop_single_process(&active.processes);
         Ok(active.progress.clone())
     }
 
@@ -99,23 +99,12 @@ impl HistoryTranscriptionState {
         self.stopping.store(true, Ordering::SeqCst);
         if let Ok(registry) = self.registry.lock() {
             if let Some(active) = registry.active.as_ref() {
-                stop_processes(&active.processes);
+                process::stop_single_process(&active.processes);
             }
         }
         if let Ok(mut worker) = self.worker.lock() {
             if let Some(worker) = worker.take() {
                 let _ = worker.join();
-            }
-        }
-    }
-}
-
-fn stop_processes(processes: &ProcessState) {
-    processes.shutting_down.store(true, Ordering::SeqCst);
-    if let Ok(child) = processes.current_child.lock() {
-        if let Some(child) = child.as_ref() {
-            if let Ok(mut child) = child.lock() {
-                let _ = process::terminate_child_process_tree(&mut child);
             }
         }
     }
@@ -259,7 +248,7 @@ pub(crate) fn start(
                 )
             }))
             .unwrap_or_else(|_| {
-                stop_processes(&processes);
+                process::stop_single_process(&processes);
                 Err(TRANSCRIPTION_FAILED.into())
             });
             let final_event = finish(
@@ -352,7 +341,7 @@ impl Drop for TranscriptionPanicGuard<'_> {
         if thread::panicking() {
             // Reap the child before temporary handles/directories unwind, also
             // releasing Windows file locks if a logging callback panics.
-            stop_processes(self.0);
+            process::stop_single_process(self.0);
             if let Ok(mut slot) = self.0.current_child.lock() {
                 if let Some(child) = slot.take() {
                     if let Ok(mut child) = child.lock() {

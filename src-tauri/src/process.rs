@@ -81,6 +81,19 @@ pub(crate) fn clear_current_child(state: &ProcessState, child: &Arc<Mutex<Child>
     }
 }
 
+// Stop one independently owned context; registry and worker lifetimes belong
+// to the caller. This does not walk global utility or OCR child registries.
+pub(crate) fn stop_single_process(processes: &ProcessState) {
+    processes.shutting_down.store(true, Ordering::SeqCst);
+    if let Ok(child) = processes.current_child.lock() {
+        if let Some(child) = child.as_ref() {
+            if let Ok(mut child) = child.lock() {
+                let _ = terminate_child_process_tree(&mut child);
+            }
+        }
+    }
+}
+
 pub(crate) fn configure_child_process_group(command: &mut Command) {
     #[cfg(unix)]
     command.process_group(0);

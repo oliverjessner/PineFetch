@@ -76,7 +76,7 @@ WO: `src-tauri/src/runtime.rs:96–113`, `ffmpeg_tool_is_usable()`; Aufrufe übe
 
 Problem: Der `-version`-Aufruf verwendet direkt `Command::status()` ohne Timeout oder Registrierung im `ProcessState`. Ein hängendes konfiguriertes oder gefundenes Tool blockiert damit schon die Auflösung, bevor die zeitbegrenzte eigentliche Verarbeitung startet. Cancel/App-Cleanup kennen diesen Prozess nicht.
 
-Lösung: Den vorhandenen verwalteten Prozessrunner mit kurzer Deadline für die Prüfung verwenden und den betroffenen Prozesskontext übergeben. Einen hängenden Versionsprobe-Fixtureprozess prüfen; reguläre Exitfehler weiterhin als nicht benutzbares Tool behandeln.
+Lösung: Umgesetzt mit dem vorhandenen verwalteten Prozessrunner, drei Sekunden Deadline und 64 KiB Ausgabelimit je Versionsprobe. Alle Auflöser benötigen einen Utility-Prozesskontext für Shutdown; Downloads und die Vorbereitung lokaler Importjobs registrieren die Probe zusätzlich beim jeweils abbrechbaren Job. Die gemeinsame Jobtoken-Prüfung beendet nach Einzeljob-Cancel auch weitere Fallbackproben, ohne globalen Shutdown zu setzen; unabhängige Utilityanfragen bleiben möglich. Auch die internen OCR-/Transkriptionsstarts reichen den Importkontext weiter, und Konfigurationssperren werden vor der Probe freigegeben. Priorität und Toolfallback bleiben erhalten. Isolierte ausführbare Fixtures prüfen hängende und reguläre Proben, Exit-/Ausgabelimitfehler, Verzeichnisvalidierung, Jobabbruch ohne erneuten Fallbackstart, Shutdown und die anschließende Entfernung aus beiden Registern.
 
 # Erlaubter IPv6-Loopback erzeugt eine ungültige Import-URL
 

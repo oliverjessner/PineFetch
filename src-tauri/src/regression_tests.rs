@@ -136,15 +136,16 @@ fn normalizes_only_usable_ffmpeg_locations() {
     fs::create_dir_all(&dir).unwrap();
     write_fake_ffmpeg_tool(&dir.join(ffmpeg_tool_name()), 0);
     write_fake_ffmpeg_tool(&dir.join(ffprobe_tool_name()), 0);
+    let processes = crate::process::ProcessState::default();
 
     assert_eq!(
-        normalize_ffmpeg_location(&dir).as_deref(),
+        normalize_ffmpeg_location(&dir, None, &processes).as_deref(),
         Some(dir.to_string_lossy().as_ref())
     );
 
     write_fake_ffmpeg_tool(&dir.join(ffprobe_tool_name()), 1);
 
-    assert!(normalize_ffmpeg_location(&dir).is_none());
+    assert!(normalize_ffmpeg_location(&dir, None, &processes).is_none());
 
     let _ = fs::remove_dir_all(&dir);
 }

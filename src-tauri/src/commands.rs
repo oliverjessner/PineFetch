@@ -556,9 +556,13 @@ pub(crate) async fn get_history_media(
             .map_err(|_| "Config lock poisoned")?
             .yt_dlp_path
             .clone();
-        let tools =
-            crate::runtime::resolve_ffmpeg_location(&app, configured.as_deref().unwrap_or(""))
-                .ok_or("FFmpeg is required to prepare this video for local playback.")?;
+        let tools = crate::runtime::resolve_ffmpeg_location(
+            &app,
+            configured.as_deref().unwrap_or(""),
+            None,
+            &state.processes,
+        )
+        .ok_or("FFmpeg is required to prepare this video for local playback.")?;
         let prepared = crate::history_media::prepare(
             &directory,
             &source,
@@ -650,14 +654,17 @@ pub(crate) async fn start_history_transcription(
     app: AppHandle,
     id: String,
 ) -> Result<crate::history_transcription::TranscriptionProgress, String> {
-    tauri::async_runtime::spawn_blocking(move || start_history_transcription_internal(app, id))
-        .await
-        .map_err(|_| "Local transcription could not start. Try again.".to_owned())?
+    tauri::async_runtime::spawn_blocking(move || {
+        start_history_transcription_internal(app, id, None)
+    })
+    .await
+    .map_err(|_| "Local transcription could not start. Try again.".to_owned())?
 }
 
 pub(crate) fn start_history_transcription_internal(
     app: AppHandle,
     id: String,
+    preparation_processes: Option<&crate::process::ProcessState>,
 ) -> Result<crate::history_transcription::TranscriptionProgress, String> {
     use tauri::Emitter;
     let state = app.state::<AppState>();
@@ -678,9 +685,13 @@ pub(crate) fn start_history_transcription_internal(
     };
     let python = crate::runtime::resolve_python_executable(&app)
         .ok_or("No Python runtime is available. Check the Whisper runtime in Settings.")?;
-    let directory =
-        crate::runtime::resolve_ffmpeg_location(&app, configured.as_deref().unwrap_or(""))
-            .ok_or("FFmpeg is unavailable. Check the local media tools in Settings.")?;
+    let directory = crate::runtime::resolve_ffmpeg_location(
+        &app,
+        configured.as_deref().unwrap_or(""),
+        preparation_processes,
+        &state.processes,
+    )
+    .ok_or("FFmpeg is unavailable. Check the local media tools in Settings.")?;
     let tools = crate::history_transcription::TranscriptionTools {
         python: std::path::PathBuf::from(python),
         ffmpeg: std::path::Path::new(&directory).join(crate::runtime::ffmpeg_tool_name()),
@@ -839,9 +850,13 @@ pub(crate) async fn get_history_ocr_frame(
             .map_err(|_| "Config lock poisoned")?
             .yt_dlp_path
             .clone();
-        let directory =
-            crate::runtime::resolve_ffmpeg_location(&app, configured.as_deref().unwrap_or(""))
-                .ok_or("FFmpeg and ffprobe are required for frame previews.")?;
+        let directory = crate::runtime::resolve_ffmpeg_location(
+            &app,
+            configured.as_deref().unwrap_or(""),
+            None,
+            &state.processes,
+        )
+        .ok_or("FFmpeg and ffprobe are required for frame previews.")?;
         let directory = std::path::Path::new(&directory);
         state.ocr_preview.frame(
             &state.db,
@@ -905,13 +920,14 @@ pub(crate) fn start_history_ocr(
     state: State<AppState>,
     id: String,
 ) -> Result<crate::models::OcrProgress, String> {
-    start_history_ocr_internal(app, &state, id)
+    start_history_ocr_internal(app, &state, id, None)
 }
 
 pub(crate) fn start_history_ocr_internal(
     app: AppHandle,
     state: &AppState,
     id: String,
+    preparation_processes: Option<&crate::process::ProcessState>,
 ) -> Result<crate::models::OcrProgress, String> {
     use tauri::Emitter;
     let helper = crate::runtime::resolve_ocr_helper(&app)?;
@@ -921,9 +937,13 @@ pub(crate) fn start_history_ocr_internal(
         .map_err(|_| "Config lock poisoned")?
         .yt_dlp_path
         .clone();
-    let directory =
-        crate::runtime::resolve_ffmpeg_location(&app, configured.as_deref().unwrap_or(""))
-            .ok_or("FFmpeg and ffprobe are required for OCR.")?;
+    let directory = crate::runtime::resolve_ffmpeg_location(
+        &app,
+        configured.as_deref().unwrap_or(""),
+        preparation_processes,
+        &state.processes,
+    )
+    .ok_or("FFmpeg and ffprobe are required for OCR.")?;
     let tools = crate::ocr::OcrTools {
         helper,
         ffmpeg: std::path::Path::new(&directory).join(crate::runtime::ffmpeg_tool_name()),

@@ -242,7 +242,6 @@ const els = Object.seal({
     historyDetailsRevealBtn: document.getElementById('historyDetailsRevealBtn'),
     historyDetailsLocateBtn: document.getElementById('historyDetailsLocateBtn'),
     historyLocalMediaPreview: document.getElementById('historyLocalMediaPreview'),
-    historyImportFilesBtn: document.getElementById('historyImportFilesBtn'),
     historyDetailsTitle: document.getElementById('historyDetailsTitle'),
     historyDetailsSubtitle: document.getElementById('historyDetailsSubtitle'),
     historyDetailsHistoryBtn: document.getElementById('historyDetailsHistoryBtn'),
@@ -1684,11 +1683,6 @@ const historyView = createHistoryView({
     isActive: () => state.activeView === 'history',
     activeSection: () => state.activeView,
     navigate: setActiveView,
-    prepareLocalImport: () => {
-        localImport.setSource('local');
-        setActiveView('download');
-        localImport.setSource('local', { focus: true });
-    },
     prepareDownload: url => {
         clearDownloadActionStatus();
         setActiveView('download');

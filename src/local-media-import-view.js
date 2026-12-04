@@ -296,7 +296,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
         for (const control of [elements.outputDir, elements.pickDirBtn, elements.openFolderBtn])
             control.disabled = reference;
     };
-    const setSource = (next, { focus = false } = {}) => {
+    const setSource = next => {
         source = next === 'local' ? 'local' : 'online';
         const local = source === 'local';
         elements.sourceLocal.checked = local;
@@ -310,7 +310,6 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
             elements.infoBadge.style.display = local ? 'none' : 'inline-flex';
             elements.queueBadge.style.display = local ? 'none' : 'inline-flex';
         }
-        if (focus) (local ? elements.localMediaBrowseBtn : byId('urlInput')).focus({ preventScroll: true });
     };
     const bindEvents = () => {
         for (const option of root.querySelectorAll('input[name="localStorage"]'))

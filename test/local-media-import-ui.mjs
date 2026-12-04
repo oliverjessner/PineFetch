@@ -588,9 +588,9 @@ try {
                 await page.locator('#historyDetailsLocateBtn').waitFor({ state: 'hidden' });
                 assert.equal(await page.locator('#historyDetailsOpenFileBtn').isDisabled(), false);
                 await page.locator('#historyDetailsHistoryBtn').click();
-                await page.locator('#historyImportFilesBtn').click();
+                await page.locator('#viewDownloadBtn').click();
+                await page.locator('label:has(#sourceLocal)').click();
                 assert(await page.locator('#sourceLocal').isChecked());
-                assert.equal(await page.evaluate(() => globalThis.document.activeElement.id), 'localMediaBrowseBtn');
                 await page.locator('label:has(#sourceOnline)').click();
                 await page.locator('#urlInput').fill('');
                 await page.evaluate(() => globalThis.dispatchEvent(new Event('focus')));

@@ -22,7 +22,6 @@ export const createHistoryView = ({
     activeSection,
     navigate,
     prepareDownload,
-    prepareLocalImport,
 }) => {
     const state = Object.seal({
         historyOffset: 0,
@@ -785,7 +784,6 @@ export const createHistoryView = ({
         } else els.historyList.scrollTop = state.scrollTop;
     };
     const bindEvents = () => {
-        els.historyImportFilesBtn.addEventListener('click', prepareLocalImport);
         void refreshTagOptions();
         els.historyTagFilter.addEventListener('change', () => {
             state.historyTagId = els.historyTagFilter.value || null;

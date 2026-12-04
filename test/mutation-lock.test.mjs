@@ -62,6 +62,7 @@ const fixture = t => {
     write(root, 'package.json', '{"name":"pinefetch"}');
     write(root, 'src-tauri/Cargo.toml', '[package]\nname="pinefetch"\n');
     copy(root, 'scripts/mutation-lock.mjs');
+    copy(root, 'scripts/tool-runtime-stage.mjs');
     copy(root, 'scripts/cleanup.mjs');
     execFileSync('git', ['init', '--quiet', root], { env: env() });
     execFileSync('git', ['-C', root, 'add', '--', 'package.json', 'src-tauri/Cargo.toml'], { env: env() });
@@ -244,7 +245,8 @@ test(
         onCleanup(t, () => writeFileSync(release, 'release'));
         await waitForFile(ready, running);
         assert.throws(() => runCleanup({ directory: root }), { code: 'EEXIST' });
-        assert(existsSync(join(root, 'src-tauri/resources/deno-runtime/bin/deno')));
+        assert(existsSync(join(root, 'src-tauri/resources/deno-runtime.staging/bin/deno')));
+        assert(!existsSync(join(root, 'src-tauri/resources/deno-runtime/bin/deno')));
         assert(!existsSync(join(root, '.pinefetch-publish.lock')));
         writeFileSync(release, 'release');
         const result = await running.done;

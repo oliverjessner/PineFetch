@@ -108,7 +108,7 @@ WO: `src/tags.js:132–138`, `removeDefinition()`.
 
 Problem: `confirmDialog({ danger: true })` ist kein öffentlicher Vertrag von oj-designsystem 0.3.0. Die Bibliothek liest `variant`, weshalb Delete Tag als primärer statt destruktiver Button erscheint. Mit der eingebundenen Distribution in Chromium und WebKit bestätigt. Die übrigen PineFetch-Löschdialoge verwenden bereits die richtige Option.
 
-Lösung: `variant: 'danger'` übergeben und den Danger-Modifier im bestehenden Dialogtest prüfen. Öffentliche API und Quelle, bereits in 0.3.0 vorhanden: [JS-API / Native dialogs](https://github.com/oliverjessner/oj-designsystem/blob/acb70cadfe925f35944db0386fdfc829ccde9263/docs/JS-API.md#native-dialogs), außerdem `dist/index.d.ts` (`ConfirmOptions`). Kein Update nötig.
+Lösung: **Erledigt** auf `fix/review-14-tag-delete-dialog`: Der Tag-Löschdialog verwendet die öffentliche OJ-Option `variant: 'danger'`. Die vorhandene Tag-Browsersuite prüft ausdrücklich den destruktiven Buttonmodifier. Geprüft: vollständige Tags-Suite in Chromium/WebKit, ESLint, Prettier und Diffprüfung bestanden.
 
 # Nicht vorhandener Radius-Token überschreibt den OJ-Dialog
 

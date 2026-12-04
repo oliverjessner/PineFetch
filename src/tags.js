@@ -134,7 +134,7 @@ export const createTagController = ({ api, appendLog, onChange = () => {}, openT
                 title: 'Delete tag?',
                 message: `Delete “${current.name}” and remove its assignments from ${current.content_count.toLocaleString()} saved items? Saved content, media and texts will remain.`,
                 confirmLabel: 'Delete Tag',
-                danger: true,
+                variant: 'danger',
             }))
         )
             return false;

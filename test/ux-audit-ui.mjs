@@ -103,6 +103,145 @@ const openDetails = async (page, id = 'history-1') => {
     await page.locator('#historyDetailsContent').waitFor({ state: 'visible' });
 };
 const cases = {
+    'history-stats-order': async page => {
+        await page.evaluate(async () => {
+            const ui = globalThis.__ux;
+            const history = await globalThis.__TAURI__.core.invoke('get_history', { offset: 0, limit: 20 });
+            ui.statsEntries = history.entries.map((entry, index) =>
+                index === 0
+                    ? entry
+                    : {
+                          ...entry,
+                          url: 'https://www.tiktok.com/@fixture/video/7421234567890123456',
+                          source: 'tiktok',
+                          platform: 'tiktok',
+                      }
+            );
+            ui.statsSnapshot = {
+                video_count: 1,
+                total_file_size_bytes: 1024,
+                total_duration_seconds: 10,
+                source_counts: [{ source: 'youtube', count: 1 }],
+            };
+            ui.holdStats = true;
+            ui.statsReplies = [];
+            ui.responses.get_history = ({ source }) => {
+                const entries = ui.statsEntries.filter(entry => !source || entry.source === source);
+                return { entries, total_count: entries.length, has_more: false };
+            };
+            ui.responses.get_history_stats = () => {
+                // Each pending reply owns its snapshot from invocation time.
+                const snapshot = structuredClone(ui.statsSnapshot);
+                if (!ui.holdStats) return snapshot;
+                return new Promise(resolve => ui.statsReplies.push(() => resolve(snapshot)));
+            };
+        });
+        const historyCalls = () =>
+            page.evaluate(() => globalThis.__ux.calls.filter(call => call.command === 'get_history').length);
+        const summary = () =>
+            page.evaluate(() =>
+                ['historyVideoCount', 'historyTotalSize', 'historyTotalDuration', 'historySourcesList'].map(
+                    id => globalThis.document.getElementById(id).textContent
+                )
+            );
+        const waitList = () =>
+            page.waitForFunction(() => !globalThis.document.getElementById('loadMoreHistoryBtn').disabled);
+        await page.locator('#viewHistoryBtn').click();
+        await page.waitForFunction(() => globalThis.__ux.statsReplies.length === 1);
+        await waitList();
+        await page.evaluate(() => {
+            globalThis.__ux.statsSnapshot = {
+                video_count: 2,
+                total_file_size_bytes: 2048,
+                total_duration_seconds: 20,
+                source_counts: [
+                    { source: 'youtube', count: 1 },
+                    { source: 'tiktok', count: 1 },
+                ],
+            };
+            globalThis.__ux.emit('history:changed', {});
+        });
+        await page.waitForFunction(() => globalThis.__ux.statsReplies.length === 2);
+        await page.evaluate(() => {
+            globalThis.__ux.holdStats = false;
+            globalThis.__ux.statsReplies[1]();
+        });
+        await page.waitForFunction(() => globalThis.document.getElementById('historyVideoCount').textContent === '2');
+        await page.locator('#historyFiltersBtn').click();
+        await page.locator('#historySourceTrigger').click();
+        await page.locator('#historySourceMenu [data-oj-value="tiktok"]').click();
+        await page.waitForFunction(
+            () => globalThis.__ux.calls.findLast(call => call.command === 'get_history')?.args.source === 'tiktok'
+        );
+        await waitList();
+        const currentSummary = await summary();
+        const filteredCalls = await historyCalls();
+        await page.evaluate(() => globalThis.__ux.statsReplies[0]());
+        await settle(page);
+        assert.equal(await page.locator('#historySourceValue').textContent(), 'TikTok');
+        assert.equal(await page.locator('#historyFiltersValue').textContent(), 'Filters · 1');
+        assert.equal(await page.locator('#historySourceMenu [data-oj-value="tiktok"]').count(), 1);
+        assert.deepEqual(await summary(), currentSummary, 'An older reply must not replace any statistic');
+        assert.equal(await historyCalls(), filteredCalls, 'An older reply must not reload the filtered list');
+        assert.equal(await page.locator('#historyList [data-history-id]').count(), 1);
+        assert.equal(await page.locator('#historyList [data-history-id]').getAttribute('data-history-id'), 'history-2');
+
+        // The latest request also becomes stale when History changes while its
+        // view is inactive, even though no replacement request has started yet.
+        await page.evaluate(() => {
+            globalThis.__ux.holdStats = true;
+            globalThis.__ux.statsSnapshot = {
+                video_count: 99,
+                total_file_size_bytes: 99999,
+                total_duration_seconds: 999,
+                source_counts: [{ source: 'youtube', count: 99 }],
+            };
+            globalThis.__ux.emit('history:changed', {});
+        });
+        await page.waitForFunction(() => globalThis.__ux.statsReplies.length === 3);
+        await waitList();
+        await page.locator('#viewDownloadBtn').click();
+        const statsCalls = await page.evaluate(
+            () => globalThis.__ux.calls.filter(call => call.command === 'get_history_stats').length
+        );
+        await page.evaluate(() => {
+            globalThis.__ux.emit('history:changed', {});
+            globalThis.__ux.statsReplies[2]();
+        });
+        await settle(page);
+        assert.deepEqual(await summary(), currentSummary, 'An invalidated History revision must reject its reply');
+        assert.equal(await page.locator('#historySourceValue').textContent(), 'TikTok');
+        assert.equal(
+            await page.evaluate(
+                () => globalThis.__ux.calls.filter(call => call.command === 'get_history_stats').length
+            ),
+            statsCalls
+        );
+
+        // A current response can still remove a source that actually vanished.
+        await page.evaluate(() => {
+            globalThis.__ux.holdStats = false;
+            globalThis.__ux.statsEntries = globalThis.__ux.statsEntries.slice(0, 1);
+            globalThis.__ux.statsSnapshot = {
+                video_count: 1,
+                total_file_size_bytes: 1024,
+                total_duration_seconds: 10,
+                source_counts: [{ source: 'youtube', count: 1 }],
+            };
+        });
+        await page.locator('#viewHistoryBtn').click();
+        await page.waitForFunction(
+            () =>
+                globalThis.document.getElementById('historySourceValue').textContent === 'All sources' &&
+                globalThis.document.getElementById('historyVideoCount').textContent === '1' &&
+                !globalThis.__ux.calls.findLast(call => call.command === 'get_history')?.args.source
+        );
+        await waitList();
+        assert.equal(await page.locator('#historyFiltersValue').textContent(), 'Filters');
+        assert.equal(await page.locator('#historySourceMenu [data-oj-value="tiktok"]').count(), 0);
+        assert.equal(await page.locator('#historyList [data-history-id]').count(), 1);
+        assert.equal(await page.locator('#historyList [data-history-id]').getAttribute('data-history-id'), 'history-1');
+    },
     'json3-keyword-evidence': async page => {
         const text = String.raw`{"events":[{"segs":[{"utf8":"🌲 \uD83C\uDF32 M\u00fcnchen \"M\u00fcnchen\" \\München Mu\u0308nchen M\u00fcnchen"}]}]}`;
         const rawWord = String.raw`M\u00fcnchen`;

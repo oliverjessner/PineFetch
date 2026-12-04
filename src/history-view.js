@@ -53,6 +53,7 @@ export const createHistoryView = ({
     const historySearchDelayMs = 250;
     let historySearchTimer = null;
     let historySources = [];
+    let historyStatsRequest = 0;
     const jobs = createHistoryOcrJobs({ api, appendLog });
     const transcriptionJobs = createHistoryTranscriptionJobs({ api, appendLog });
     const searchFieldChoice = createDropdownChoice({
@@ -386,9 +387,12 @@ export const createHistoryView = ({
 
     const renderHistoryStats = async () => {
         if (!api.available) return;
+        const request = ++historyStatsRequest;
+        const requestedRevision = state.historyRevision;
 
         try {
             const stats = await api.getHistoryStats();
+            if (request !== historyStatsRequest || requestedRevision !== state.historyRevision) return;
             els.historyVideoCount.textContent = Number(stats?.video_count || 0).toLocaleString();
             els.historyTotalSize.textContent = formatFileSize(stats?.total_file_size_bytes);
             els.historyTotalDuration.textContent = formatDuration(Number(stats?.total_duration_seconds || 0));

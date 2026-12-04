@@ -36,7 +36,7 @@ WO: `src/history-view.js:369–399`, `renderHistorySourceOptions()` und `renderH
 
 Problem: Überlappende Statistikabfragen haben keine Request- oder History-Revisionsprüfung, verändern über die Quellenoptionen aber `state.historySource`. Eine alte Antwort ohne TikTok kann nach einer neueren Antwort mit TikTok eintreffen und einen inzwischen ausgewählten TikTok-Filter wieder auf All sources setzen. Laufende Downloads oder History-Änderungen können diese Abfragen auslösen.
 
-Lösung: Metriken und Quellenoptionen nur aus der aktuellsten, zur History-Revision passenden Statistikantwort übernehmen. Zwei umgekehrt beantwortete Abfragen mit zwischenzeitlich ausgewähltem neuem Quellenfilter testen.
+Lösung: **Erledigt** auf `fix/review-05-history-stats-revision`: Statistikantworten dürfen Metriken und Quellenfilter nur verändern, wenn sowohl Requestnummer als auch die beim Aufruf erfasste Historyrevision aktuell sind. Geprüft: zuerst rot reproduzierte Snapshot-Umordnung, Revision ohne Folgeabfrage und echter Quellenwegfall in Chromium/WebKit; JSON3-Regression, vollständige Tags-Suite, ESLint, Prettier und Diffprüfung bestanden.
 
 # OCR-Startantwort setzt neueren Fortschritt zurück
 

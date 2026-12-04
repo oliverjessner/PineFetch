@@ -313,7 +313,6 @@ export const createTagController = ({ api, appendLog, onChange = () => {}, openT
         batch,
         chips,
         manage,
-        assigned: id => assigned.get(id) || [],
         choices,
         changed,
     });

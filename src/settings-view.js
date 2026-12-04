@@ -447,7 +447,6 @@ export const createSettingsView = ({
         openBrowserImport: () => els.settingsView.querySelector('#settingsImportTab').click(),
         persistSelectedPresetKey,
         refreshYtDlpVersionsOnce,
-        save: saveSettings,
         sync: syncConfig,
         waitForPendingSave: () => configSaveQueue,
     });

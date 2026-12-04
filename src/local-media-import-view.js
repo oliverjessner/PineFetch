@@ -411,6 +411,5 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
         setSource,
         activate: () => setSource(source),
         isOnline: () => source === 'online',
-        addPaths,
     });
 };

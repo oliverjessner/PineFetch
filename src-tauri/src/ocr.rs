@@ -140,6 +140,7 @@ impl OcrState {
         // completion prevents both replacement and a completed event.
         self.processes.shutting_down.store(true, Ordering::SeqCst);
         current.status = "cancelled".into();
+        current.revision += 1;
         terminate_children(&self.processes);
         ocr_store::fail(db, id, attempt, "cancelled", "OCR was cancelled.")
     }
@@ -211,6 +212,7 @@ pub(crate) fn start(
         history_id: id,
         attempt_id: uuid::Uuid::new_v4().to_string(),
         attempt_at: crate::files::current_timestamp_millis(),
+        revision: 0,
         status: "running".into(),
         frames_checked: 0,
         observed_at_ms: None,
@@ -252,6 +254,7 @@ pub(crate) fn start(
                                 p.total_frames_is_estimate = false;
                             }
                         }
+                        p.revision += 1;
                         emit(p.clone());
                     }
                 }
@@ -343,6 +346,7 @@ pub(super) fn finalize(
             });
         }
     }
+    current.revision += 1;
     // Publish the terminal outcome and release the active slot under one lock.
     // Import polling must never see a gap, including after a storage failure.
     let progress = registry.active.take()?;

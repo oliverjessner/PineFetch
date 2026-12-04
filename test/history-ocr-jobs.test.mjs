@@ -89,6 +89,74 @@ test('queued start requests deduplicate and native acknowledgement adopts the or
     assert.equal(starts(), 1);
 });
 
+test('a late start acknowledgement cannot replace newer running progress from the same attempt', async () => {
+    const { jobs, reply, emit } = fixture();
+    const started = jobs.start('video-a');
+    await Promise.resolve();
+    emit(progress('running', { revision: 2 }));
+    const beforeAck = jobs.revision('video-a');
+    reply.resolve(progress('running', { revision: 0, frames_checked: 0, observed_at_ms: null }));
+    await started;
+    assert.equal(jobs.get('video-a').frames_checked, 12);
+    assert.equal(jobs.get('video-a').observed_at_ms, 11000);
+    assert.equal(jobs.get('video-a').revision, 2);
+    assert.equal(jobs.revision('video-a'), beforeAck);
+});
+
+test('OCR revisions reject older and duplicate progress and accept newer progress and terminal states', () => {
+    for (const terminal of ['completed', 'error', 'cancelled', 'interrupted']) {
+        const { jobs, emit } = fixture();
+        emit(progress('running', { revision: 2 }));
+        const beforeStale = jobs.revision('video-a');
+        for (const revision of [0, 1, 2]) {
+            emit(progress('running', { revision, frames_checked: 0 }));
+            emit(progress(terminal, { revision }));
+            assert.equal(jobs.get('video-a').status, 'running');
+            assert.equal(jobs.get('video-a').frames_checked, 12);
+            assert.equal(jobs.revision('video-a'), beforeStale);
+        }
+        emit(progress('running', { revision: 3, frames_checked: 13, observed_at_ms: 10000 }));
+        assert.equal(jobs.get('video-a').frames_checked, 13);
+        assert.equal(jobs.get('video-a').observed_at_ms, 10000, 'Media time is not an event revision');
+        emit(progress(terminal, { revision: 4 }));
+        assert.equal(jobs.get('video-a').status, ocrStatus(terminal));
+        const afterTerminal = jobs.revision('video-a');
+        emit(progress(terminal, { revision: 4 }));
+        emit(progress('running', { revision: 5 }));
+        assert.equal(jobs.revision('video-a'), afterTerminal);
+        emit(progress('running', { attempt_id: 'new-attempt', attempt_at: 200, revision: 0 }));
+        assert.equal(jobs.get('video-a').attempt_id, 'new-attempt');
+        assert.equal(jobs.get('video-a').revision, 0, 'Revisions start again for each attempt');
+        emit(progress('completed', { revision: 99 }));
+        assert.equal(jobs.get('video-a').attempt_id, 'new-attempt');
+    }
+});
+
+test('unversioned saved summaries still hydrate and enrich versioned attempts', () => {
+    const { jobs, emit } = fixture();
+    jobs.adoptSummaries([progress('completed', { result_created_at: 90 })]);
+    assert.equal(jobs.get('video-a').result_created_at, 90);
+    assert.equal(jobs.get('video-a').revision, undefined);
+    emit(progress('running', { attempt_id: 'new-attempt', attempt_at: 200, revision: 2 }));
+    assert.equal(
+        jobs.snapshot(
+            'video-a',
+            {
+                last_attempt_id: 'new-attempt',
+                last_attempt_at: 200,
+                last_attempt_status: 'completed',
+                result_created_at: 250,
+            },
+            null,
+            jobs.revision('video-a')
+        ),
+        true
+    );
+    assert.equal(jobs.get('video-a').status, 'completed');
+    assert.equal(jobs.get('video-a').result_created_at, 250);
+    assert.equal(jobs.get('video-a').revision, 2);
+});
+
 test('events remain active after detail subscribers leave and stale replies cannot regress completion', async () => {
     const { jobs, reply, emit, unsubscribed } = fixture();
     const displayed = [];

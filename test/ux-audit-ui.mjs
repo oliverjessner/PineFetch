@@ -506,23 +506,107 @@ const cases = {
         assert.deepEqual(request.args, { id: 'history-1', sourceKey: item.source_key, revision: item.revision });
     },
     'source-headers': async page => {
+        const source = page.locator('.pinefetch-source-selector');
+        assert(await source.evaluate(element => element.matches('fieldset.oj-segmented')));
+        assert.equal(await source.locator('legend').textContent(), 'Media source');
+        assert.deepEqual(
+            await source
+                .locator('input')
+                .evaluateAll(inputs =>
+                    inputs.map(input => ({ id: input.id, name: input.name, value: input.value, type: input.type }))
+                ),
+            [
+                { id: 'sourceOnline', name: 'mediaSource', value: 'online', type: 'radio' },
+                { id: 'sourceLocal', name: 'mediaSource', value: 'local', type: 'radio' },
+            ]
+        );
         const measurements = [];
-        for (const width of [1000, 1400]) {
-            await page.setViewportSize({ width, height: 960 });
-            await page.locator('#sourceOnline').check();
-            await settle(page);
-            const online = await layout(page);
-            await page.locator('#sourceLocal').check();
-            await settle(page);
-            assert(await page.locator('#infoBadge').isHidden());
-            assert(await page.locator('#queueBadge').isHidden());
-            const local = await layout(page);
-            await page.locator('#sourceOnline').check();
-            await settle(page);
-            assert(await page.locator('#infoBadge').isVisible());
-            assert(await page.locator('#queueBadge').isVisible());
-            measurements.push({ width, online, local, restored: await layout(page) });
-        }
+        for (const colorScheme of ['light', 'dark'])
+            for (const width of [1000, 1400]) {
+                await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+                await page.setViewportSize({ width, height: 960 });
+                await page.locator('#sourceOnline').check();
+                await settle(page);
+                const online = await layout(page);
+                await page.locator('#viewSettingsBtn').focus();
+                await page.keyboard.press(
+                    page.context().browser().browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab'
+                );
+                assert.equal(await page.evaluate(() => globalThis.document.activeElement.id), 'sourceOnline');
+                await page.keyboard.press('ArrowRight');
+                assert(await page.locator('#sourceLocal').isChecked());
+                assert(await page.locator('#onlineSourceControls').isHidden());
+                assert(await page.locator('#localSourceControls').isVisible());
+                assert.equal(await page.evaluate(() => globalThis.document.activeElement.id), 'sourceLocal');
+                const styling = await source.evaluate(group => {
+                    const input = group.querySelector('#sourceLocal');
+                    const span = input.nextElementSibling;
+                    const style = globalThis.getComputedStyle(span);
+                    const probe = globalThis.document.createElement('span');
+                    globalThis.document.body.append(probe);
+                    probe.style.color = 'var(--oj-accent-text)';
+                    const accent = globalThis.getComputedStyle(probe).color;
+                    probe.style.color = 'var(--oj-focus-color)';
+                    const focus = globalThis.getComputedStyle(probe).color;
+                    probe.remove();
+                    const bounds = group.getBoundingClientRect();
+                    const parent = group.parentElement.getBoundingClientRect();
+                    const padding = Number.parseFloat(globalThis.getComputedStyle(group.parentElement).paddingRight);
+                    const labels = [...group.querySelectorAll('label')].map(label => label.getBoundingClientRect());
+                    return {
+                        focus:
+                            input.matches(':focus') &&
+                            (!input.matches(':focus-visible') ||
+                                (style.outlineStyle === 'solid' && style.outlineColor === focus)),
+                        color: style.color === accent,
+                        fullWidth:
+                            Math.abs(bounds.left - parent.left) < 0.5 &&
+                            Math.abs(bounds.width - (parent.width - padding)) < 0.5,
+                        equalSegments: Math.abs(labels[0].width - labels[1].width) < 0.5,
+                        contained: labels[0].left >= bounds.left && labels[1].right <= bounds.right,
+                        details: {
+                            bounds: bounds.toJSON(),
+                            parent: parent.toJSON(),
+                            focusVisible: input.matches(':focus-visible'),
+                            outline: style.outline,
+                            focus,
+                            accent,
+                        },
+                    };
+                });
+                assert(
+                    Object.entries(styling).every(([key, value]) => key === 'details' || value),
+                    JSON.stringify({ width, colorScheme, styling })
+                );
+                await settle(page);
+                assert(await page.locator('#infoBadge').isHidden());
+                assert(await page.locator('#queueBadge').isHidden());
+                const local = await layout(page);
+                const screenshot = async state => {
+                    if (
+                        artifacts &&
+                        ((width === 1000 && colorScheme === 'light') || (width === 1400 && colorScheme === 'dark'))
+                    )
+                        await page.screenshot({
+                            path: join(
+                                artifacts,
+                                `${page.context().browser().browserType().name()}-source-${colorScheme}-${width}-${state}.png`
+                            ),
+                        });
+                };
+                await screenshot('local');
+                await page.keyboard.press('ArrowLeft');
+                assert(await page.locator('#sourceOnline').isChecked());
+                assert.equal(await page.evaluate(() => globalThis.document.activeElement.id), 'sourceOnline');
+                assert(await page.locator('#onlineSourceControls').isVisible());
+                assert(await page.locator('#localSourceControls').isHidden());
+                await settle(page);
+                assert.equal(await page.locator('#infoBadge').textContent(), 'Idle');
+                assert(await page.locator('#infoBadge').isVisible());
+                assert(await page.locator('#queueBadge').isVisible());
+                await screenshot('online');
+                measurements.push({ width, colorScheme, online, local, restored: await layout(page) });
+            }
         console.log(JSON.stringify({ case: 'source-headers', measurements }));
         for (const { width, online, local, restored } of measurements)
             for (const key of Object.keys(online))

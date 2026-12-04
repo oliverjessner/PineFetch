@@ -2678,38 +2678,13 @@ button.pinefetch-tag-name,
 
 /* Local media stays within the existing Download workspace. */
 .pinefetch-source-selector {
-    display: flex;
-    gap: 0.25rem;
-    padding: 0.25rem;
+    inline-size: 100%;
+    min-inline-size: 0;
     margin: 0;
-    border: 1px solid var(--oj-border);
-    border-radius: var(--oj-radius-md, 0.5rem);
 }
-.pinefetch-source-selector label {
-    position: relative;
-    flex: 1;
-    cursor: pointer;
-    text-align: center;
-}
-.pinefetch-source-selector input {
-    position: absolute;
-    opacity: 0;
-    width: 1px;
-    height: 1px;
-}
+.pinefetch-source-selector label,
 .pinefetch-source-selector span {
-    display: block;
-    padding: 0.6rem 0.8rem;
-    border-radius: var(--oj-radius-sm, 0.35rem);
-}
-.pinefetch-source-selector input:checked + span {
-    color: var(--oj-accent);
-    background: var(--oj-surface-active);
-    font-weight: 700;
-}
-.pinefetch-source-selector input:focus-visible + span {
-    outline: 2px solid var(--oj-accent);
-    outline-offset: 2px;
+    flex: 1;
 }
 .pinefetch-local-dropzone {
     align-items: center;

@@ -74,11 +74,11 @@ pub(crate) fn medium_for_job(job: &DownloadJob) -> &'static str {
 pub(crate) fn source_from_url(url: &str) -> Option<String> {
     let parsed = url::Url::parse(url).ok()?;
     let host = parsed.domain()?.trim_end_matches('.').to_ascii_lowercase();
+    if let Some(platform) = crate::platform::Platform::from_host(&host) {
+        return Some(platform.as_str().to_string());
+    }
 
     let canonical_short_domain = match host.as_str() {
-        "youtu.be" => Some("youtube"),
-        "fb.watch" => Some("facebook"),
-        "instagr.am" => Some("instagram"),
         "lnkd.in" => Some("linkedin"),
         "t.co" => Some("x"),
         _ => None,

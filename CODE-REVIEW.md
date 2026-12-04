@@ -60,7 +60,7 @@ WO: `src-tauri/src/history_rules.rs:74–114`, `source_from_url()`; vorhandene P
 
 Problem: Die separate History-Domainheuristik speichert unterstützte `redd.it`-Links als Quelle `redd` und `redditmedia.com` als `redditmedia`. Native Plattformzuordnung und Frontend erkennen beide als Reddit. Manuell eingereihte entsprechende Downloads erscheinen dadurch unter abweichenden History-Quellen mit inkonsistenten Statistiken, Filtern und Icons. Die bestehende Kurzlinkabdeckung prüft andere Normalisierungspfade.
 
-Lösung: Für bekannte Plattformen die vorhandene native `Platform`-Zuordnung wiederverwenden; die Domainheuristik für unbekannte Seiten erhalten. Frontendvalidierung und Backend-Vertrauensgrenze beibehalten. Kurzlinks speziell über Completion/History-Quellenableitung testen.
+Lösung: Umgesetzt mit der vorhandenen nativen `Platform`-Zuordnung und ihrem kanonischen Namen vor der Domainheuristik. Die bisherigen LinkedIn-/t.co-Kurzlinkfälle und unbekannte Domains bleiben erhalten; Frontendvalidierung, native Vertrauensgrenzen und historische Datensätze bleiben unverändert. Ein echter Completion-/History-Persistenztest prüft Reddit-Kurz-/Medialinks einschließlich Subdomain, Großschreibung und abschließendem Punkt, weitere bekannte Plattformen, unbekannte Domains, Lookalikehosts und einen vorhandenen Legacywert.
 
 # Fehlender Transcript-Sidecar wird als fehlendes Medium bezeichnet
 

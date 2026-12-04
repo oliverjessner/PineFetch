@@ -13,6 +13,7 @@ use crate::models::HistoryPage;
 use crate::models::HistorySourceCount;
 use crate::models::HistoryStats;
 use crate::models::HistoryTranscriptContent;
+use crate::models::HistoryTranscriptFileUnavailableReason;
 use crate::models::HistoryTranscriptSummary;
 use crate::models::SavedCaption;
 use rusqlite::params;
@@ -20,6 +21,7 @@ use rusqlite::Connection;
 use rusqlite::OptionalExtension;
 use std::collections::BTreeMap;
 use std::collections::HashSet;
+use std::fs;
 use std::path::Path;
 use uuid::Uuid;
 
@@ -139,6 +141,20 @@ pub(crate) fn local_history_media_path_in_conn(
     crate::ocr_store::saved_path_in_conn(conn, id)
 }
 
+fn transcript_file_unavailable_reason(
+    path: Option<&str>,
+    medium: Option<&str>,
+) -> HistoryTranscriptFileUnavailableReason {
+    let missing = path.is_some_and(|path| {
+        fs::metadata(path).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+    });
+    match (missing, medium) {
+        (true, Some("transcript")) => HistoryTranscriptFileUnavailableReason::TranscriptFileMissing,
+        (true, Some("video" | "audio")) => HistoryTranscriptFileUnavailableReason::MediaFileMissing,
+        _ => HistoryTranscriptFileUnavailableReason::FileUnavailable,
+    }
+}
+
 pub(super) fn get_history_details_from_db(
     state: &crate::database::Database,
     id: &str,
@@ -181,6 +197,12 @@ pub(super) fn get_history_details_from_db(
                     transcription_type: row.get(0)?,
                     language: trim_optional_string(row.get(1)?),
                     file_available: output_file_available,
+                    file_unavailable_reason: (!output_file_available).then(|| {
+                        transcript_file_unavailable_reason(
+                            entry.output_path.as_deref(),
+                            entry.medium.as_deref(),
+                        )
+                    }),
                 })
             },
         )
@@ -236,20 +258,25 @@ pub(crate) fn get_history_transcript_in_conn(
     id: &str,
 ) -> Result<Option<HistoryTranscriptContent>, String> {
     conn.query_row(
-        "SELECT transcription.text, transcription.\"type\", transcription.language, history.output_path
+        "SELECT transcription.text, transcription.\"type\", transcription.language, history.output_path, history.medium
          FROM transcriptions AS transcription
          JOIN history_entries AS history ON history.id = transcription.history_entry_id
          WHERE transcription.history_entry_id = ?1",
         params![id],
         |row| {
             let output_path: Option<String> = row.get(3)?;
+            let medium: Option<String> = row.get(4)?;
+            let file_available = output_path
+                .as_deref()
+                .is_some_and(|path| Path::new(path).is_file());
             Ok(HistoryTranscriptContent {
                 text: row.get(0)?,
                 transcription_type: row.get(1)?,
                 language: trim_optional_string(row.get(2)?),
-                file_available: output_path
-                    .as_deref()
-                    .is_some_and(|path| Path::new(path).is_file()),
+                file_available,
+                file_unavailable_reason: (!file_available).then(|| {
+                    transcript_file_unavailable_reason(output_path.as_deref(), medium.as_deref())
+                }),
             })
         },
     )

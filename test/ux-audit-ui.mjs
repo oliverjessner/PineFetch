@@ -292,6 +292,104 @@ const cases = {
         await assertStable(1, 'third-attempt', 400);
         await assertStable(2, 'third-attempt', 400);
     },
+    'transcript-file-reason': async page => {
+        const media = await readFile(new URL('./fixtures/history-preview.mp4', import.meta.url));
+        await page.route('**/__retained-transcript-video.mp4', route =>
+            route.fulfill({ contentType: 'video/mp4', body: media })
+        );
+        await page.evaluate(async () => {
+            const ui = globalThis.__ux;
+            globalThis.__TAURI__.core.convertFileSrc = path => path;
+            ui.transcriptDetails = await globalThis.__TAURI__.core.invoke('get_history_details', { id: 'history-1' });
+            Object.defineProperty(globalThis.navigator, 'clipboard', {
+                configurable: true,
+                value: {
+                    writeText: async text => {
+                        ui.copied = text;
+                    },
+                },
+            });
+        });
+        for (const [reason, available, label, message] of [
+            [
+                'transcript_file_missing',
+                false,
+                'transcript file missing',
+                'The transcript file is missing. The saved text is still available.',
+            ],
+            [
+                'file_unavailable',
+                false,
+                'saved file unavailable',
+                'The saved file is unavailable. The saved text is still available.',
+            ],
+            [
+                null,
+                false,
+                'saved file unavailable',
+                'The saved file is unavailable. The saved text is still available.',
+            ],
+            [
+                'media_file_missing',
+                false,
+                'media file missing',
+                'The media file is missing. The saved AI transcript is still available.',
+            ],
+            [null, true, null, null],
+        ]) {
+            await page.evaluate(
+                ({ reason, available }) => {
+                    const ui = globalThis.__ux;
+                    const transcript = {
+                        language: 'de',
+                        transcription_type: 'text',
+                        file_available: available,
+                        file_unavailable_reason: reason,
+                    };
+                    ui.responses.get_history_details = {
+                        ...ui.transcriptDetails,
+                        entry: {
+                            ...ui.transcriptDetails.entry,
+                            medium: reason === 'media_file_missing' ? 'video' : 'transcript',
+                            output_path: '/fixture/transcript.txt',
+                        },
+                        output_file_available: available,
+                        transcript,
+                    };
+                    ui.responses.get_history_transcript = { ...transcript, text: 'Saved transcript Grüße 🌲' };
+                    ui.responses.get_history_media = {
+                        path: reason === 'media_file_missing' ? null : '/__retained-transcript-video.mp4',
+                        lease_id: null,
+                    };
+                },
+                { reason, available }
+            );
+            await openDetails(page);
+            const overview = await page.locator('#historyOverviewList').innerText();
+            if (label) assert(overview.includes(label));
+            else assert.doesNotMatch(overview, /file missing|file unavailable/);
+            if (reason !== 'media_file_missing') assert.doesNotMatch(overview, /media file missing/);
+            await page.locator('#historyTranscriptTab').click();
+            await page.waitForFunction(() =>
+                globalThis.document
+                    .querySelector('#historyTranscriptText')
+                    .textContent.includes('Saved transcript Grüße 🌲')
+            );
+            const notice = page.locator('#historyTranscriptNotice');
+            if (message) {
+                assert(await notice.isVisible());
+                assert.equal(await notice.textContent(), message);
+            } else assert(await notice.isHidden());
+            if (reason !== 'media_file_missing') {
+                await page.waitForFunction(
+                    () => globalThis.document.querySelector('#historyTranscriptVideo').readyState >= 1
+                );
+                assert(await page.locator('#historyTranscriptVideo').isVisible());
+            }
+            await page.locator('#historyTranscriptCopyBtn').click();
+            assert.equal(await page.evaluate(() => globalThis.__ux.copied), 'Saved transcript Grüße 🌲');
+        }
+    },
     'history-stats-order': async page => {
         await page.evaluate(async () => {
             const ui = globalThis.__ux;

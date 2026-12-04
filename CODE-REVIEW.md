@@ -68,7 +68,7 @@ WO: `src-tauri/src/history.rs:174–181,244–252`; `src/history-details-view.js
 
 Problem: `transcript.file_available` wird aus `history.output_path` abgeleitet. Bei Download-Transkriptionen ist dies die TXT-Ausgabe, während das behaltene Video über `transcriptions.media_path` erreichbar ist. Wird nur die TXT-Datei gelöscht, meldet die Oberfläche trotzdem „media file missing“, obwohl das Video abspielbar und der Transkripttext in SQLite vorhanden ist.
 
-Lösung: Die Verfügbarkeit der TXT-Ausgabe korrekt benennen. Soll tatsächlich die Medienverfügbarkeit beschrieben werden, den bereits gespeicherten `media_path` getrennt prüfen. Einen entfernten TXT-Sidecar bei weiterhin vorhandenem Video als Vertragsfall ergänzen.
+Lösung: Umgesetzt mit einem expliziten Unverfügbarkeitscode in Transcript-Summary und -Content. Nur ein nativer `NotFound`-Fehler am Output einer Transkriptdatei ergibt `transcript_file_missing`; fehlende Video-/Audiooutputs und sonstige Fehler bleiben davon getrennt. Die bestehenden Verfügbarkeitsprüfungen bleiben erhalten. Overview und Transcriptwarnung benennen den fehlenden Sidecar korrekt; Berechtigungsfehler, Verzeichnis, fehlender Pfad und alte Antworten ohne Code erhalten eine generische Unverfügbarkeitsmeldung. Native Regressionen prüfen echte Completion mit entferntem TXT und weiterhin zugänglichem Video, die Wirecodes sowie Fehler-/Berechtigungsfälle. Der UI-Vertrag prüft beide Anzeigen, erhaltene Videowiedergabe, Kopieren und die verfügbare Datei.
 
 # FFmpeg-Verfügbarkeitsprüfung besitzt keine Zeitgrenze
 

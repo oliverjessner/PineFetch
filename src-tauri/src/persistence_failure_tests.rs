@@ -10,7 +10,10 @@ use crate::history::{
     get_history_caption_from_db, get_history_details_from_db, get_history_transcript_from_db,
     list_history_page_from_db,
 };
-use crate::models::{DownloadJob, DownloadState, DownloadStateEvent, SavedCaption};
+use crate::models::{
+    DownloadJob, DownloadState, DownloadStateEvent, HistoryTranscriptFileUnavailableReason,
+    SavedCaption,
+};
 use crate::state::AppState;
 use crate::test_support::{FakeProcess, TempRoot};
 use rusqlite::{params, Connection};
@@ -85,6 +88,162 @@ fn failed_completion_is_an_error(
     assert_eq!(event.state, DownloadState::Error);
     assert!(event.error.is_some());
     assert_eq!(event.output_path.as_deref(), path);
+}
+
+#[test]
+fn integration_transcript_file_reason_preserves_text_and_retained_media_without_a_sidecar() {
+    use HistoryTranscriptFileUnavailableReason::{FileUnavailable, TranscriptFileMissing};
+    let root = TempRoot::new("transcript-file-reason");
+    let state = state(&root);
+    let mut job = job(&root, "retained-transcript", true);
+    job.download_video_with_transcript = true;
+    let output = root.path("transcript.txt");
+    let media = root.path("retained.mp4");
+    let text = "Saved transcript Grüße 🌲";
+    fs::write(&output, text).unwrap();
+    fs::write(&media, b"retained synthetic video").unwrap();
+    completion::begin(&state.db, &job).unwrap();
+    completion::complete_files_with_hook(
+        &state.db,
+        &job,
+        completion::CompletionFiles {
+            path: output.to_str(),
+            retained_media_path: media.to_str(),
+            info: None,
+            captions: &[],
+            subtitles: &[],
+            language: Some("de"),
+        },
+        |_| Ok(()),
+    )
+    .unwrap();
+    fs::remove_file(&output).unwrap();
+    assert_transcript_file_reason(&state, &job.id, TranscriptFileMissing);
+    let content = get_history_transcript_from_db(&state.db, &job.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(content.text, text);
+    assert_eq!(
+        serde_json::to_value(&content).unwrap()["file_unavailable_reason"],
+        "transcript_file_missing"
+    );
+    assert_eq!(
+        crate::history::local_history_media_path(&state.db, &job.id).unwrap(),
+        fs::canonicalize(&media).unwrap()
+    );
+    fs::write(&output, text).unwrap();
+    let restored = get_history_details_from_db(&state.db, &job.id)
+        .unwrap()
+        .unwrap()
+        .transcript
+        .unwrap();
+    assert!(restored.file_available);
+    assert!(restored.file_unavailable_reason.is_none());
+    assert!(serde_json::to_value(restored)
+        .unwrap()
+        .get("file_unavailable_reason")
+        .is_none());
+    fs::remove_file(&output).unwrap();
+    fs::create_dir(&output).unwrap();
+    assert_transcript_file_reason(&state, &job.id, FileUnavailable);
+    state
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE history_entries SET output_path=NULL WHERE id=?1",
+            [&job.id],
+        )
+        .unwrap();
+    assert_transcript_file_reason(&state, &job.id, FileUnavailable);
+    assert_eq!(fs::read(media).unwrap(), b"retained synthetic video");
+}
+
+fn assert_transcript_file_reason(
+    state: &AppState,
+    id: &str,
+    reason: HistoryTranscriptFileUnavailableReason,
+) {
+    let summary = get_history_details_from_db(&state.db, id)
+        .unwrap()
+        .unwrap()
+        .transcript
+        .unwrap();
+    let content = get_history_transcript_from_db(&state.db, id)
+        .unwrap()
+        .unwrap();
+    assert!(!summary.file_available);
+    assert!(!content.file_available);
+    assert_eq!(summary.file_unavailable_reason, Some(reason.clone()));
+    assert_eq!(content.file_unavailable_reason, Some(reason));
+}
+
+#[test]
+fn integration_transcript_file_reason_reports_media_only_for_missing_video_or_audio() {
+    use HistoryTranscriptFileUnavailableReason::{FileUnavailable, MediaFileMissing};
+    let root = TempRoot::new("transcript-media-reason");
+    let state = state(&root);
+    let job = job(&root, "video-transcript", false);
+    let media = root.path("video.mp4");
+    fs::write(&media, b"synthetic video").unwrap();
+    completion::begin(&state.db, &job).unwrap();
+    completion::complete(&state.db, &job, media.to_str(), None, &[], None).unwrap();
+    crate::history::insert_transcription_in_db(&state.db, &job.id, "Saved speech", "text", "de")
+        .unwrap();
+    fs::remove_file(media).unwrap();
+    assert_transcript_file_reason(&state, &job.id, MediaFileMissing);
+    state
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE history_entries SET medium=NULL WHERE id=?1",
+            [&job.id],
+        )
+        .unwrap();
+    assert_transcript_file_reason(&state, &job.id, FileUnavailable);
+}
+
+#[cfg(unix)]
+#[test]
+fn integration_transcript_file_reason_does_not_report_permission_denied_as_missing() {
+    use std::os::unix::fs::PermissionsExt;
+    assert_ne!(
+        unsafe { libc::geteuid() },
+        0,
+        "permission fixture needs an unprivileged user"
+    );
+    struct RestorePermissions(std::path::PathBuf, fs::Permissions);
+    impl Drop for RestorePermissions {
+        fn drop(&mut self) {
+            fs::set_permissions(&self.0, self.1.clone()).unwrap();
+        }
+    }
+    let root = TempRoot::new("transcript-permission-reason");
+    let state = state(&root);
+    let job = job(&root, "permission-transcript", true);
+    let directory = root.path("protected");
+    fs::create_dir(&directory).unwrap();
+    let output = directory.join("transcript.txt");
+    fs::write(&output, "Readable saved text").unwrap();
+    completion::begin(&state.db, &job).unwrap();
+    completion::complete(&state.db, &job, output.to_str(), None, &[], Some("de")).unwrap();
+    let restore = RestorePermissions(
+        directory.clone(),
+        fs::metadata(&directory).unwrap().permissions(),
+    );
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o0)).unwrap();
+    assert_eq!(
+        fs::metadata(&output).unwrap_err().kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+    assert_transcript_file_reason(
+        &state,
+        &job.id,
+        HistoryTranscriptFileUnavailableReason::FileUnavailable,
+    );
+    drop(restore);
+    assert_eq!(fs::read_to_string(output).unwrap(), "Readable saved text");
 }
 
 #[test]

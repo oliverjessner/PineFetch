@@ -92,7 +92,7 @@ WO: `src-tauri/src/codex.rs:588–597`, `parse_summary()`.
 
 Problem: Die Prüfung auf drei bis fünf Sätze zählt jedes `.`, `!` oder `?` vor Whitespace als Satzende. Fünf vollständige Sätze mit „Dr. Meyer“ ergeben sechs Treffer und werden als `InvalidOutput` verworfen. Entsprechende Abkürzungen führen nach einem bereits ausgeführten KI-Aufruf zu unnötigen Fehlern.
 
-Lösung: Häufige Abkürzungen bei der Satzgrenzenprüfung berücksichtigen und die vorhandenen Größen-, Text- und Evidenzprüfungen erhalten. Fünf echte Sätze mit zusätzlichem „Dr.“ sowie deutschsprachige Abkürzungen als Parserfälle ergänzen.
+Lösung: **Erledigt** auf `fix/review-12-summary-sentence-boundaries`: Ein privater begrenzter Satzgrenzenhelper berücksichtigt häufige englische/deutsche Abkürzungen, Interpunktionsläufe sowie Quotes/Klammern und Folgekontext. Die bestehenden Satzanzahl-, Größen-, Takeaway- und Evidenzgrenzen bleiben erhalten; die Erkennung ist ausdrücklich eine Abkürzungsheuristik. Geprüft: alle 24 Codex-Tests mit drei neuen Regressionstests, unabhängiger Gegencheck, Clippy, Rustformat und Diffprüfung bestanden.
 
 # Fetchary-Versionsprüfungen verwechseln Bereich und Version
 

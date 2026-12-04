@@ -10,6 +10,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::Ordering;
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 const DIAGNOSTIC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -579,6 +580,73 @@ fn evidence(value: &Value, transcript: &str, required: bool) -> Result<Vec<Strin
         .collect()
 }
 
+fn summary_sentence_count(text: &str) -> usize {
+    static END: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r#"[.!?]+["'’‘“”»«›‹)\]}]*(?:\s|$)"#)
+            .expect("constant sentence boundary regex")
+    });
+    static ABBREVIATION: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?ix)\b(?:
+                dr|prof|mr|mrs|ms|bzw|ca|vgl|nr|vs
+                |z\.\s*b|d\.\s*h|u\.\s*[aä]|i\.\s*d\.\s*r|e\.\s*g|i\.\s*e
+                |(?P<context>etc|usw|evtl|ggf)
+            )\.",
+        )
+        .expect("constant abbreviation regex")
+    });
+    let mut abbreviations = ABBREVIATION
+        .captures_iter(text)
+        .map(|capture| {
+            let span = capture.get(0).unwrap();
+            let after = &text[span.end()..];
+            let after_closers = after.trim_start_matches([
+                '"', '\'', '’', '‘', '“', '”', '»', '«', '›', '‹', ')', ']', '}',
+            ]);
+            let has_closers = after_closers.len() != after.len();
+            // Common continuation abbreviations are not sentence ends. An
+            // ambiguous or quoted abbreviation before a new capitalized
+            // sentence still is; closing typography alone is not an end.
+            let continues = after_closers
+                .trim_start()
+                .chars()
+                .next()
+                .is_some_and(|next| {
+                    (!has_closers && capture.name("context").is_none())
+                        || next.is_lowercase()
+                        || next.is_numeric()
+                });
+            (span.start(), span.end(), !continues)
+        })
+        .peekable();
+    END.find_iter(text)
+        .filter(|boundary| {
+            // A punctuation run is one end; !/? and ellipses cannot be hidden
+            // by recognizing the preceding word as an abbreviation.
+            let punctuation = boundary
+                .as_str()
+                .bytes()
+                .take_while(|byte| matches!(byte, b'.' | b'!' | b'?'))
+                .count();
+            if punctuation != 1 || !boundary.as_str().starts_with('.') {
+                return true;
+            }
+            while abbreviations
+                .peek()
+                .is_some_and(|(_, end, _)| *end <= boundary.start())
+            {
+                abbreviations.next();
+            }
+            match abbreviations.peek() {
+                Some((start, end, terminal)) if *start <= boundary.start() => {
+                    boundary.start() + 1 == *end && *terminal
+                }
+                _ => true,
+            }
+        })
+        .count()
+}
+
 fn parse_summary(value: Value, transcript: &str) -> Result<(Summary, Vec<String>), CodexError> {
     let quotes = evidence(&value, transcript, true)?;
     let mut fields = value.as_object().ok_or(CodexError::InvalidOutput)?.clone();
@@ -586,13 +654,9 @@ fn parse_summary(value: Value, transcript: &str) -> Result<(Summary, Vec<String>
     let mut summary: Summary =
         serde_json::from_value(Value::Object(fields)).map_err(|_| CodexError::InvalidOutput)?;
     summary.quick_summary = summary.quick_summary.trim().to_owned();
-    let sentences = regex::Regex::new(r"[.!?](?:\s|$)")
-        .expect("constant sentence regex")
-        .find_iter(&summary.quick_summary)
-        .count();
-    if !(3..=5).contains(&sentences)
-        || summary.quick_summary.len() > 6000
+    if summary.quick_summary.len() > 6000
         || !(3..=8).contains(&summary.key_takeaways.len())
+        || !(3..=5).contains(&summary_sentence_count(&summary.quick_summary))
     {
         return Err(CodexError::InvalidOutput);
     }
@@ -1317,6 +1381,80 @@ mod tests {
             parse_summary(extra, transcript).unwrap_err(),
             CodexError::InvalidOutput
         );
+    }
+
+    #[test]
+    fn summary_sentence_boundaries_ignore_common_english_and_german_abbreviations() {
+        for (text, expected) in [
+            ("Dr. Meyer explains the launch. The rocket is ready. Engineers checked the capsule. Weather is stable. Launch remains scheduled.", 5),
+            ("Prof. Dr. Meyer erklärt z. B. den Start. Die Rakete ist bereit. Ingenieure prüfen u. a. die Kapsel. Das Wetter ist stabil. Der Start bleibt geplant.", 5),
+            ("Mr. Smith explains, i.e. clarifies, the task. Ms. Jones lists examples, e.g. rockets. Mrs. Brown reports.", 3),
+            ("Der Start ist ca. drei Tage entfernt. Die Crew prüft ggf. weitere Daten, d. h. die Messwerte. Die Liste nennt z.B. Äpfel bzw. Birnen.", 3),
+            ("Die Abkürzung „bzw.“ steht im Text. Die Angabe (ca.) bleibt unklar. Dr. Meyer erklärt den Start. Die Crew ist bereit. Der Bericht endet.", 5),
+        ] {
+            assert_eq!(summary_sentence_count(text), expected, "{text}");
+            let mut value = valid_summary();
+            value["quick_summary"] = json!(text);
+            value["evidence"] = json!([text]);
+            assert!(parse_summary(value, text).is_ok(), "{text}");
+        }
+    }
+
+    #[test]
+    fn summary_sentence_boundaries_preserve_real_ends_quotes_and_punctuation_runs() {
+        for (text, expected) in [
+            ("Go. It. We. Up. No.", 5),
+            ("She bought a fig. Art. Is it ready? Yes!", 4),
+            (
+                "It lists apples etc. Then it ends. Apples etc. remain available.",
+                3,
+            ),
+            (
+                "Er nennt Äpfel usw. Danach endet der Bericht. Äpfel usw. bleiben verfügbar.",
+                3,
+            ),
+            ("Ready?! Yes!! Waiting... Done.", 4),
+            ("He said, \"Ready.\" She asked, ‘Why?’ (It ended.)", 3),
+            (
+                "Er sagte: „Fertig.“ Dann ging er. Der Schluss lautet »Ende!«",
+                3,
+            ),
+            ("He is called \"Dr.\" Then he leaves. He met Dr. Meyer.", 3),
+            ("Die Abkürzung „z. B.“ steht im Text. Die Angabe (ca.) gehört dazu. Der Bericht endet.", 3),
+            ("The release is v1.2.3. The value is 3.14. It is final.", 3),
+            ("A final abbreviation: etc.", 1),
+            ("Ein letzter Hinweis, z. B.", 1),
+            ("Dr.", 1),
+            ("No punctuation", 0),
+        ] {
+            assert_eq!(summary_sentence_count(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn summary_sentence_and_byte_limits_still_reject_short_long_and_oversized_results() {
+        for count in 0..=6 {
+            let text = "Dr. Meyer explains the launch. ".repeat(count);
+            let mut value = valid_summary();
+            value["quick_summary"] = json!(text);
+            assert_eq!(
+                parse_summary(value, MISSION_TRANSCRIPT).is_ok(),
+                (3..=5).contains(&count),
+                "{count} sentences"
+            );
+        }
+        let suffix = ". The launch is ready. Engineers checked the capsule.";
+        for length in [6000, 6001] {
+            let text = format!("{}{suffix}", "A".repeat(length - suffix.len()));
+            assert_eq!(text.len(), length);
+            assert_eq!(summary_sentence_count(&text), 3);
+            let mut value = valid_summary();
+            value["quick_summary"] = json!(text);
+            assert_eq!(
+                parse_summary(value, MISSION_TRANSCRIPT).is_ok(),
+                length == 6000
+            );
+        }
     }
 
     #[test]

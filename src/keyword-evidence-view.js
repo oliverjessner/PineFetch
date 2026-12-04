@@ -63,7 +63,8 @@ export const createKeywordEvidenceView = ({ root, api, appendLog }) => {
                     ? `Original source timing is preserved. The saved video starts at ${source.source_start_seconds}s.`
                     : 'Original saved text. Search highlights and copying preserve the source.';
             reader.set(source.text, { raw: true });
-            reader.reveal({ query: term, offset: item.offset_utf16 });
+            const query = source.format === 'json3' ? source.text.slice(item.offset_utf16, item.end_utf16) : term;
+            reader.reveal({ query, offset: item.offset_utf16 });
             const seconds = item.timestamp_ms == null ? null : item.timestamp_ms / 1000 - source.source_start_seconds;
             playback = seconds !== null && seconds >= 0 ? seconds : null;
             element('source-play').hidden = playback === null;

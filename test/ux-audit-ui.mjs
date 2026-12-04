@@ -103,6 +103,80 @@ const openDetails = async (page, id = 'history-1') => {
     await page.locator('#historyDetailsContent').waitFor({ state: 'visible' });
 };
 const cases = {
+    'json3-keyword-evidence': async page => {
+        const text = String.raw`{"events":[{"segs":[{"utf8":"🌲 \uD83C\uDF32 M\u00fcnchen \"M\u00fcnchen\" \\München Mu\u0308nchen M\u00fcnchen"}]}]}`;
+        const rawWord = String.raw`M\u00fcnchen`;
+        const item = {
+            source: 'subtitles',
+            source_key: '1'.repeat(64),
+            revision: '2'.repeat(64),
+            language: 'de',
+            timestamp_ms: null,
+            source_start_seconds: 0,
+            offset_utf16: text.indexOf(rawWord),
+            end_utf16: text.indexOf(rawWord) + rawWord.length,
+            snippet: text,
+        };
+        await page.evaluate(
+            ({ text, item }) => {
+                Object.defineProperty(globalThis.navigator, 'clipboard', {
+                    configurable: true,
+                    value: {
+                        writeText: async value => {
+                            globalThis.__ux.copied = value;
+                        },
+                    },
+                });
+                const responses = globalThis.__ux.responses;
+                responses.get_history_keywords = {
+                    history_entry_id: 'history-1',
+                    sources: {
+                        transcript: false,
+                        ocr_frames: 0,
+                        ocr_legacy: false,
+                        captions: 0,
+                        subtitle_languages: { de: 1 },
+                    },
+                    terms: [
+                        {
+                            term: 'München',
+                            transcript: 0,
+                            ocr: 0,
+                            captions: 0,
+                            subtitles: 5,
+                            subtitle_languages: { de: 5 },
+                            total: 5,
+                            sources: 1,
+                        },
+                    ],
+                };
+                responses.get_history_keyword_occurrences = {
+                    entries: [item],
+                    total: 5,
+                    next_offset: 1,
+                    has_more: false,
+                };
+                responses.get_history_keyword_source = { text, format: 'json3', source_start_seconds: 0 };
+            },
+            { text, item }
+        );
+        await openDetails(page);
+        await page.locator('#historyKeywordsTab').click();
+        await page.locator('#historyKeywordsRows th button').click();
+        const evidence = page.locator('[aria-label="Keyword occurrences"]');
+        await evidence.locator('[data-evidence-list] button').click();
+        await page.waitForFunction(() => globalThis.document.activeElement.tagName === 'MARK');
+        assert.equal(await page.evaluate(() => globalThis.document.activeElement.textContent), rawWord);
+        assert(await evidence.locator('[data-evidence-context]').isVisible());
+        assert.equal(await evidence.locator('[data-source-search]').inputValue(), rawWord);
+        assert.equal(await evidence.locator('[data-source-list] .oj-text').textContent(), text);
+        await evidence.locator('[data-source-copy]').click();
+        assert.equal(await page.evaluate(() => globalThis.__ux.copied), text);
+        const request = await page.evaluate(() =>
+            globalThis.__ux.calls.findLast(call => call.command === 'get_history_keyword_source')
+        );
+        assert.deepEqual(request.args, { id: 'history-1', sourceKey: item.source_key, revision: item.revision });
+    },
     'source-headers': async page => {
         const measurements = [];
         for (const width of [1000, 1400]) {

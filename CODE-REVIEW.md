@@ -236,7 +236,7 @@ WO: `test/tauri-client.test.mjs:5–107`; `src/tauri-client.js:35–47,56–57,7
 
 Problem: Der Test „every command forwards …“ prüft 72 von 87 Invoke-Wrappern. Alle zwölf Tag-Methoden, beide Keyword-Evidence-Methoden und `retryInterruptedDownload` fehlen in seiner handgepflegten Tabelle. Falsche Commandnamen oder Payloadweitergabe in diesen Methoden würden vom behaupteten vollständigen Vertragstest nicht erkannt. Aktuell wurde dort kein Produktionsfehler festgestellt.
 
-Lösung: Die fünfzehn vorhandenen Wrapper ergänzen und die Vollständigkeit der Tabelle gegenüber der Clientoberfläche prüfen. Zustandsfelder, Eventabonnements, `fileSource` und `readClipboardPlugin` ausdrücklich ausnehmen; kein Produktions-API-Refactor nötig.
+Lösung: **Erledigt** auf `test/review-30-tauri-command-contract`: Alle 87 Invoke-Wrapper stehen in der Transporttabelle. Ein zusätzlicher Vollständigkeitsvergleich mit der tatsächlichen Clientoberfläche verhindert unbemerkt fehlende neue Wrapper; Eventabonnements, Dateiquellen- und Clipboardhelper bleiben ausdrücklich getrennt. Geprüft: alle vier Transportvertragstests, ESLint, Prettier und Diffprüfung bestanden.
 
 # Local-Import-Test liefert falsche History-Zeitstempeltypen
 

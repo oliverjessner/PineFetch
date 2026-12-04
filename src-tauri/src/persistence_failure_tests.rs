@@ -2,13 +2,17 @@
 use crate::completion;
 use crate::config::{load_config_from_db, update_config};
 use crate::database;
+use crate::download::{
+    build_timestamp_cut_output_path, resolve_existing_output_path_fallback,
+    select_existing_output_fallback, select_existing_output_path,
+};
 use crate::history::{
     get_history_caption_from_db, get_history_details_from_db, get_history_transcript_from_db,
     list_history_page_from_db,
 };
 use crate::models::{DownloadJob, DownloadState, DownloadStateEvent, SavedCaption};
 use crate::state::AppState;
-use crate::test_support::TempRoot;
+use crate::test_support::{FakeProcess, TempRoot};
 use rusqlite::{params, Connection};
 use std::fs;
 
@@ -81,6 +85,169 @@ fn failed_completion_is_an_error(
     assert_eq!(event.state, DownloadState::Error);
     assert!(event.error.is_some());
     assert_eq!(event.output_path.as_deref(), path);
+}
+
+#[test]
+fn integration_media_output_fallback_streams_probes_and_commits_the_medium_without_a_path_line() {
+    let root = TempRoot::new("media-output-fallback-streaming");
+    let state = state(&root);
+    let job = job(&root, "fallback-download", false);
+    let media = root.path("Grüße 🌲 clip.mp4");
+    let fake = FakeProcess::new("success-without-path");
+    let mut command = fake.command();
+    let executable = command.get_program().to_string_lossy().into_owned();
+    command.arg("--output").arg(&media);
+    let mut output_paths = Vec::new();
+    completion::begin(&state.db, &job).unwrap();
+    let status = crate::process::run_command_streaming(
+        command,
+        &state.processes,
+        |line| {
+            if let Some(path) = crate::yt_dlp::parse_yt_dlp_filepath(line) {
+                output_paths.push(path);
+            }
+        },
+        |_| {},
+    )
+    .unwrap();
+    assert!(status.success());
+    assert!(output_paths.is_empty());
+    let output = select_existing_output_path(&output_paths).or_else(|| {
+        resolve_existing_output_path_fallback(
+            &state,
+            &job,
+            &executable,
+            None,
+            media.to_str().unwrap(),
+        )
+    });
+    assert_eq!(output.as_deref(), media.to_str());
+    completion::output_ready(&state.db, &job, output.as_deref()).unwrap();
+    completion::complete(&state.db, &job, output.as_deref(), None, &[], None).unwrap();
+    let details = get_history_details_from_db(&state.db, &job.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(details.entry.output_path, output);
+    assert_eq!(details.entry.medium.as_deref(), Some("video"));
+    assert_eq!(
+        details.entry.sha256.as_deref(),
+        Some(crate::hashing::sha256_hex(b"PineFetch synthetic media\n").as_str())
+    );
+    assert!(details.output_file_available);
+    assert_eq!(
+        fs::read(media.with_extension("txt")).unwrap(),
+        b"Existing transcript preserved\n"
+    );
+    assert_eq!(
+        fs::read(media.with_extension("srt")).unwrap(),
+        b"Existing subtitles preserved\n"
+    );
+    let receipt: String = state
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT state FROM job_completions WHERE job_id=?1",
+            [&job.id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(receipt, "complete");
+    assert!(state.processes.current_child.lock().unwrap().is_none());
+    assert!(state.processes.utility_children.lock().unwrap().is_empty());
+}
+
+#[test]
+fn integration_media_output_fallback_prefers_expected_media_and_rejects_sidecars() {
+    let root = TempRoot::new("media-output-fallback-sidecars");
+    let job = job(&root, "fallback-sidecars", false);
+    let media = root.path("clip.mp4");
+    let neighbour = root.path("clip.webm");
+    fs::write(&media, b"expected media").unwrap();
+    fs::write(&neighbour, b"larger neighbouring media").unwrap();
+    for extension in ["txt", "srt", "vtt", "json", "jpg", "part"] {
+        fs::write(media.with_extension(extension), vec![b'x'; 65536]).unwrap();
+    }
+    let select = || select_existing_output_fallback(media.to_str().unwrap(), &job);
+    assert_eq!(select().as_deref(), media.to_str());
+    fs::remove_file(&media).unwrap();
+    assert_eq!(select().as_deref(), neighbour.to_str());
+    fs::remove_file(&neighbour).unwrap();
+    assert!(select().is_none());
+    fs::create_dir(&media).unwrap();
+    assert!(select().is_none());
+}
+
+#[test]
+fn integration_media_output_fallback_preserves_audio_and_timestamp_cut_priorities() {
+    for format in ["mp3", "opus"] {
+        let root = TempRoot::new("media-output-fallback-audio-cut");
+        let mut job = job(&root, "fallback-audio-cut", false);
+        job.extract_audio = true;
+        job.audio_format = Some(format.into());
+        job.cut_start_time = Some(42.5);
+        let original = root.path("clip.webm");
+        let audio = original.with_extension(format);
+        let audio_cut = build_timestamp_cut_output_path(&audio, 42.5).unwrap();
+        let original_cut = build_timestamp_cut_output_path(&original, 42.5).unwrap();
+        for path in [&original, &audio, &audio_cut, &original_cut] {
+            fs::write(path, b"synthetic media").unwrap();
+        }
+        fs::write(original.with_extension("txt"), b"saved transcript").unwrap();
+        let select = || select_existing_output_fallback(original.to_str().unwrap(), &job);
+        assert_eq!(select().as_deref(), audio.to_str());
+        fs::remove_file(&audio).unwrap();
+        assert_eq!(select().as_deref(), original.to_str());
+        fs::remove_file(&original).unwrap();
+        assert_eq!(select().as_deref(), audio_cut.to_str());
+        fs::remove_file(&audio_cut).unwrap();
+        assert_eq!(select().as_deref(), original_cut.to_str());
+        fs::remove_file(&original_cut).unwrap();
+        assert!(select().is_none());
+    }
+}
+
+#[test]
+fn integration_media_output_fallback_uses_only_related_media_format_parts() {
+    let root = TempRoot::new("media-output-fallback-parts");
+    let job = job(&root, "fallback-parts", false);
+    let expected = root.path("clip.webm");
+    let audio = root.path("clip.f251.webm");
+    let video = root.path("clip.f398.MP4");
+    fs::write(&audio, b"audio").unwrap();
+    fs::write(&video, b"larger video").unwrap();
+    for name in [
+        "clip.f398.txt",
+        "clip.fnote.txt",
+        "clip.fnote.mp4",
+        "clip.fnote.f398.mp4",
+        "clip.f399.srt",
+        "clip.f400.mp4.part",
+        "another.mp4",
+    ] {
+        fs::write(root.path(name), vec![b'x'; 65536]).unwrap();
+    }
+    fs::create_dir(root.path("clip.mp4")).unwrap();
+    let select = || select_existing_output_fallback(expected.to_str().unwrap(), &job);
+    assert_eq!(select().as_deref(), video.to_str());
+    fs::remove_file(&video).unwrap();
+    assert_eq!(select().as_deref(), audio.to_str());
+    fs::remove_file(&audio).unwrap();
+    assert!(select().is_none());
+}
+
+#[test]
+fn integration_media_output_fallback_keeps_explicit_uncommon_formats() {
+    let root = TempRoot::new("media-output-fallback-uncommon");
+    let job = job(&root, "fallback-uncommon", false);
+    let expected = root.path("clip.uncommon-media");
+    fs::write(&expected, b"explicit expected media").unwrap();
+    fs::write(root.path("clip.mp4"), b"neighbouring media").unwrap();
+    fs::write(root.path("clip.txt"), b"neighbouring transcript").unwrap();
+    assert_eq!(
+        select_existing_output_fallback(expected.to_str().unwrap(), &job).as_deref(),
+        expected.to_str()
+    );
 }
 
 #[test]

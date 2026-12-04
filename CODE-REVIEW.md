@@ -212,7 +212,7 @@ WO: `scripts/sync-design-system.mjs:17–24`; Importseiteneffekt in `scripts/dev
 
 Problem: Jeder Devserver-/UI-Testimport entfernt zuerst `src/vendor/oj` und kopiert anschließend neu. Parallel laufende Devserver, Builds oder UI-Suites können dabei fehlende CSS-/ESM-/Fontdateien sehen oder gegenseitige Copy-/Remove-Fehler auslösen. Ein unterbrochener Kopiervorgang hinterlässt außerdem einen unvollständigen Vendorstand.
 
-Lösung: Unveränderte, vollständig geprüfte Distributionen wiederverwenden; Ersetzungen in ein Stagingverzeichnis kopieren und koordiniert veröffentlichen. Das Syncskript ändern, niemals die generierten Kopien direkt. Parallele Aufrufe und Kopierfehler im temporären Verzeichnis prüfen.
+Lösung: **Erledigt** auf `fix/review-27-staged-design-system`: Vollständige Distribution und Lizenzen werden byteweise geprüft und unverändert wiederverwendet. Ersetzungen erfolgen erst nach isolierter Kopie und Hashvalidierung; Rollback und Wiederanlauf erhalten den vorherigen Baum. Sync und Devserver-Leser verwenden denselben benannten Lock, damit auch das Rename-Intervall keine fehlenden Assets liefert. Sechs temporäre Dateisystemtests einschließlich fünf paralleler Prozesse, sicher ersetztem Symlink-Ziel und wartender echter HTTP-Anfrage sowie vollständige Komponenten-/History-Browsersuite und Review-Browserregressionen in Chromium/WebKit, ESLint, Prettier und Diffprüfung bestanden. Generierte Kopien werden ausschließlich vom Syncskript erzeugt.
 
 # Vorhandene Browserprüfungen laufen nicht in der CI
 

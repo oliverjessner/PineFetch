@@ -1,5 +1,8 @@
 node_modules
 src/vendor/oj/
+src/vendor/.oj-assets.lock/
+src/vendor/.oj-assets.previous/
+src/vendor/.oj-assets-stage-*/
 src-tauri/target
 src-tauri/gen/schemas/
 .DS_Store

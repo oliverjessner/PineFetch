@@ -12,6 +12,7 @@ test('Whisper preparation invoked through a symlink executes the CLI instead of 
     mkdirSync(scripts);
     for (const name of [
         'prepare-whisper-runtime.mjs',
+        'mutation-lock.mjs',
         'check-whisper-portability.mjs',
         'check-whisper-runtime.py',
         'whisper-runtime.version',

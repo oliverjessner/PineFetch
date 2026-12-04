@@ -45,6 +45,6 @@ Source directories, `docs/licenses`, icons, vendored source code, and `node_modu
 
 Before removing any files, the script verifies the PineFetch package identity and Git checkout root, checks every destination, and refuses tracked files or symlinks at cleanup targets or their parents. Symlinks inside a removable generated directory are removed as links without following their destinations.
 
-Publish and manual cleanup share `.pinefetch-publish.lock`. An existing, incomplete, or stale lock stops cleanup; it is never removed automatically. Check that no publish or cleanup is running before resolving a leftover lock. An existing `src-tauri/resources/.whisper-runtime.lock` also stops cleanup to protect runtime preparation.
+Publish and manual cleanup share `.pinefetch-publish.lock`. Runtime preparation and cleanup additionally hold `.pinefetch-runtime.lock` for their complete resource operation, including the Node, shell, Windows and OCR preparers. Existing, incomplete or stale locks are never removed automatically; check that their owner and children have finished before resolving a leftover lock. Whisper retains its separate `src-tauri/resources/.whisper-runtime.lock` for recovery and compatibility with earlier preparation scripts.
 
-The dry run uses the same checks, refuses existing locks, and creates no lock or other files.
+The dry run uses the same checks and briefly acquires the resource lock for a consistent plan. It releases that lock afterward and changes no build or runtime files.

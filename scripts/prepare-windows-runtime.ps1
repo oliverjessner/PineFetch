@@ -1,6 +1,15 @@
 $ErrorActionPreference = "Stop"
 
 $RootDir = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$nodeCommand = (Get-Command node.exe, node -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+if (-not $nodeCommand) { throw "Node.js is required for runtime preparation." }
+if (-not $env:PINEFETCH_MUTATION_LOCK) {
+    $shellCommand = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+    & $nodeCommand (Join-Path $PSScriptRoot "mutation-lock.mjs") run $RootDir -- $shellCommand -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath
+    exit $LASTEXITCODE
+}
+& $nodeCommand (Join-Path $PSScriptRoot "mutation-lock.mjs") verify $RootDir
+if ($LASTEXITCODE -ne 0) { throw "Runtime mutation lock verification failed." }
 $ResourcesDir = Join-Path $RootDir "src-tauri\resources"
 $FfmpegRuntimeDir = Join-Path $ResourcesDir "ffmpeg-runtime"
 $FfmpegRuntimeBinDir = Join-Path $FfmpegRuntimeDir "bin"

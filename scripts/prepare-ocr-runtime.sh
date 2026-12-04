@@ -7,6 +7,10 @@ OCR_RUNTIME="$OCR_ROOT/src-tauri/resources/ocr-runtime"
 if [[ "$(uname -s)" != Darwin ]]; then
   exit 0
 fi
+if [[ -z "${PINEFETCH_MUTATION_LOCK:-}" ]]; then
+  exec node "$OCR_ROOT/scripts/mutation-lock.mjs" run "$OCR_ROOT" -- bash "${BASH_SOURCE[0]}" "$@"
+fi
+node "$OCR_ROOT/scripts/mutation-lock.mjs" verify "$OCR_ROOT"
 OCR_MIN_VERSION="${MACOSX_DEPLOYMENT_TARGET:-10.13}"
 OCR_ARCH="${PINEFETCH_OCR_TARGET_ARCH:-$(uname -m)}"
 case "$OCR_ARCH" in

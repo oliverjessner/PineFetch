@@ -66,6 +66,49 @@ fn queued_job(root: &TempRoot, id: &str) -> crate::models::DownloadJob {
 }
 
 #[test]
+#[ignore = "Explicit synthetic queue update measurement; no timing threshold"]
+fn measure_queue_snapshot_update() {
+    let root = TempRoot::new("queue-update-measurement");
+    let state = startup::load_from_dirs(&root.path("data"), &root.path("config")).unwrap();
+    const JOBS: usize = 10_000;
+    let jobs = (0..JOBS)
+        .map(|index| {
+            let mut job = queued_job(&root, &format!("synthetic-job-{index:05}"));
+            job.title = Some(format!("Synthetic Grüße 🌲 queue item {index:05}"));
+            job.cut_start_time = Some(index as f64 + 0.25);
+            job
+        })
+        .collect();
+    queue::enqueue_jobs(&state.queue, jobs).unwrap();
+    let bytes = serde_json::to_string(&*state.queue.data.lock().unwrap())
+        .unwrap()
+        .len();
+    assert!(bytes > 1024 * 1024 && bytes < crate::queue_store::MAX_SNAPSHOT_BYTES);
+    let revision = state.queue.data.lock().unwrap().revision;
+    let mut paused = false;
+    let mut sample = || {
+        let started = std::time::Instant::now();
+        queue::set_queue_auto_start(&state.queue, true).unwrap();
+        let noop = started.elapsed();
+        paused = !paused;
+        let started = std::time::Instant::now();
+        queue::set_queue_paused(&state.queue, paused).unwrap();
+        (noop, started.elapsed())
+    };
+    sample();
+    let (mut noops, mut changes): (Vec<_>, Vec<_>) = (0..11).map(|_| sample()).unzip();
+    noops.sort();
+    changes.sort();
+    assert_eq!(state.queue.data.lock().unwrap().revision, revision + 12);
+    assert_eq!(state.queue.data.lock().unwrap().pending.len(), JOBS);
+    eprintln!(
+        "[queue-update] debug/file-backed SQLite, {JOBS} synthetic jobs, {bytes} snapshot bytes, 11 warm iterations: no-op median {:.3} ms; persisted pause change median {:.3} ms",
+        noops[noops.len() / 2].as_secs_f64() * 1000.,
+        changes[changes.len() / 2].as_secs_f64() * 1000.
+    );
+}
+
+#[test]
 fn integration_auto_start_and_removals_are_saved_before_acknowledgement() {
     let root = TempRoot::new("queue-modes");
     let data = root.path("data");

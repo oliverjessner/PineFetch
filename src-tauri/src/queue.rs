@@ -52,6 +52,74 @@ impl Default for QueueData {
         }
     }
 }
+fn same_persisted_job(left: &DownloadJob, right: &DownloadJob) -> bool {
+    if left == right {
+        return true;
+    }
+    if left.cut_start_time.is_none_or(f64::is_finite)
+        && right.cut_start_time.is_none_or(f64::is_finite)
+    {
+        return false;
+    }
+    // JSON represents absent and nonfinite f64 options as null. Ordinary f64
+    // equality already preserves the original equality of positive/negative 0.
+    let json_null = |value: Option<f64>| value.is_none_or(|value| !value.is_finite());
+    if !json_null(left.cut_start_time) || !json_null(right.cut_start_time) {
+        return false;
+    }
+    let (mut left, mut right) = (left.clone(), right.clone());
+    left.cut_start_time = None;
+    right.cut_start_time = None;
+    left == right
+}
+
+impl QueueData {
+    fn same_persisted_state(&self, other: &Self) -> bool {
+        // Keep this exhaustive: adding a QueueData field must explicitly decide
+        // whether it is persisted or runtime-only, just like serde above.
+        let Self {
+            format_version,
+            pending,
+            active,
+            interrupted,
+            auto_start,
+            paused,
+            revision: _,
+            worker_running: _,
+            stopping: _,
+            active_video_key: _,
+            active_state: _,
+        } = self;
+        *format_version == other.format_version
+            && *auto_start == other.auto_start
+            && *paused == other.paused
+            && pending.len() == other.pending.len()
+            && interrupted.len() == other.interrupted.len()
+            && pending
+                .iter()
+                .zip(&other.pending)
+                .all(|(left, right)| same_persisted_job(left, right))
+            && match (active, &other.active) {
+                (Some(left), Some(right)) => same_persisted_job(left, right),
+                (None, None) => true,
+                _ => false,
+            }
+            && interrupted
+                .iter()
+                .zip(&other.interrupted)
+                .all(|(left, right)| {
+                    let RecoveredDownload {
+                        job,
+                        output_path,
+                        error,
+                    } = left;
+                    output_path == &right.output_path
+                        && error == &right.error
+                        && same_persisted_job(job, &right.job)
+                })
+    }
+}
+
 #[derive(Clone, Serialize)]
 pub(crate) struct ActiveDownload {
     job: DownloadJob,
@@ -93,9 +161,7 @@ impl QueueState {
         let mut data = self.data.lock().map_err(|_| "Queue lock poisoned")?;
         let mut next = data.clone();
         let result = change(&mut next)?;
-        if serde_json::to_value(&next).map_err(|error| error.to_string())?
-            != serde_json::to_value(&*data).map_err(|error| error.to_string())?
-        {
+        if !data.same_persisted_state(&next) {
             self.persist(&mut next)?;
         }
         *data = next;
@@ -338,4 +404,241 @@ pub(crate) fn finalize_active_job_event(
         ));
     }
     event
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::download_rules::{prepare_download_job, request_from_preset, DownloadOptions};
+    use crate::models::AppConfig;
+    use crate::presets::download_preset_for_key;
+    use crate::state::AppState;
+    use crate::test_support::TempRoot;
+
+    fn job(root: &TempRoot) -> DownloadJob {
+        prepare_download_job(
+            request_from_preset(
+                download_preset_for_key(None),
+                "https://example.com/queue-job".into(),
+                false,
+            ),
+            DownloadOptions::from(&AppConfig::default()),
+            root.root().to_string_lossy().into_owned(),
+            "queue-job".into(),
+        )
+    }
+
+    fn saved(state: &AppState) -> (i64, String) {
+        state
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT revision,snapshot_json FROM queue_state WHERE id=1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn persisted_queue_comparison_matches_json_semantics_in_every_job_location() {
+        fn at(data: &mut QueueData, location: usize) -> &mut DownloadJob {
+            match location {
+                0 => data.pending.front_mut().unwrap(),
+                1 => data.active.as_mut().unwrap(),
+                _ => &mut data.interrupted[0].job,
+            }
+        }
+        let root = TempRoot::new("queue-comparison-contract");
+        let mut data = QueueData::default();
+        data.pending.push_back(job(&root));
+        data.active = Some(job(&root));
+        data.active.as_mut().unwrap().id = "active".into();
+        let mut interrupted = job(&root);
+        interrupted.id = "interrupted".into();
+        data.interrupted.push(RecoveredDownload {
+            job: interrupted,
+            output_path: None,
+            error: "Interrupted".into(),
+        });
+        let cuts = [
+            None,
+            Some(-0.0),
+            Some(0.0),
+            Some(1.25),
+            Some(f64::NAN),
+            Some(f64::INFINITY),
+            Some(f64::NEG_INFINITY),
+        ];
+        for location in 0..3 {
+            for before in cuts {
+                at(&mut data, location).cut_start_time = before;
+                for after in cuts {
+                    let mut next = data.clone();
+                    at(&mut next, location).cut_start_time = after;
+                    assert_eq!(
+                        data.same_persisted_state(&next),
+                        serde_json::to_value(&data).unwrap()
+                            == serde_json::to_value(&next).unwrap()
+                    );
+                    at(&mut next, location).title = Some("Changed Grüße 🌲 title".into());
+                    assert!(!data.same_persisted_state(&next));
+                }
+            }
+        }
+        for error_change in [false, true] {
+            let mut next = data.clone();
+            if error_change {
+                next.interrupted[0].error = "Different interruption".into();
+            } else {
+                next.interrupted[0].output_path = Some("/synthetic/retained.mp4".into());
+            }
+            assert!(!data.same_persisted_state(&next));
+        }
+    }
+
+    #[test]
+    fn serialized_queue_comparison_preserves_float_noops_and_exact_saved_payloads() {
+        for (before, after) in [
+            (Some(-0.0), Some(0.0)),
+            (Some(0.0), Some(-0.0)),
+            (None, Some(f64::NAN)),
+            (Some(f64::NAN), None),
+            (Some(f64::INFINITY), None),
+            (Some(f64::NEG_INFINITY), Some(f64::NAN)),
+        ] {
+            let root = TempRoot::new("queue-json-noop");
+            let state =
+                crate::startup::load_from_dirs(&root.path("data"), &root.path("config")).unwrap();
+            let mut job = job(&root);
+            job.cut_start_time = before;
+            enqueue_jobs(&state.queue, vec![job]).unwrap();
+            let original = saved(&state);
+            // These differ in Rust or JSON spelling, but were equal under the
+            // original serde_json::Value comparison and must remain no-ops.
+            assert_eq!(
+                serde_json::to_value(before).unwrap(),
+                serde_json::to_value(after).unwrap()
+            );
+            state
+                .db
+                .lock()
+                .unwrap()
+                .execute_batch("PRAGMA query_only=ON")
+                .unwrap();
+            state
+                .queue
+                .update(|data| {
+                    data.pending[0].cut_start_time = after;
+                    Ok(())
+                })
+                .unwrap();
+            assert_eq!(saved(&state), original);
+            {
+                let data = state.queue.data.lock().unwrap();
+                assert_eq!(data.revision, original.0);
+                assert_eq!(
+                    data.pending[0].cut_start_time.map(f64::to_bits),
+                    after.map(f64::to_bits)
+                );
+            }
+            state
+                .db
+                .lock()
+                .unwrap()
+                .execute_batch("PRAGMA query_only=OFF")
+                .unwrap();
+            set_queue_paused(&state.queue, true).unwrap();
+            let persisted = saved(&state);
+            assert_eq!(persisted.0, original.0 + 1);
+            assert_eq!(
+                persisted.1,
+                serde_json::to_string(&*state.queue.data.lock().unwrap()).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn serialized_queue_comparison_preserves_runtime_only_changes_without_writes() {
+        let root = TempRoot::new("queue-json-runtime");
+        let state =
+            crate::startup::load_from_dirs(&root.path("data"), &root.path("config")).unwrap();
+        enqueue_jobs(&state.queue, vec![job(&root)]).unwrap();
+        let original = saved(&state);
+        state
+            .db
+            .lock()
+            .unwrap()
+            .execute_batch("PRAGMA query_only=ON")
+            .unwrap();
+        state
+            .queue
+            .update(|data| {
+                data.revision += 1;
+                data.worker_running = true;
+                data.stopping = true;
+                data.active_video_key = Some("synthetic-key".into());
+                data.active_state = DownloadState::Success;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(saved(&state), original);
+        let data = state.queue.data.lock().unwrap();
+        assert_eq!(data.revision, original.0 + 1);
+        assert!(data.worker_running && data.stopping);
+        assert_eq!(data.active_video_key.as_deref(), Some("synthetic-key"));
+        assert_eq!(data.active_state, DownloadState::Success);
+    }
+
+    #[test]
+    fn serialized_queue_comparison_preserves_validation_and_write_failure_rollback() {
+        let root = TempRoot::new("queue-json-rollback");
+        let state =
+            crate::startup::load_from_dirs(&root.path("data"), &root.path("config")).unwrap();
+        let mut job = job(&root);
+        job.cut_start_time = Some(-0.0);
+        job.title = Some("A literal -0.0 in a title is not a float".into());
+        enqueue_jobs(&state.queue, vec![job]).unwrap();
+        let revision = saved(&state).0;
+        state
+            .queue
+            .update(|data| {
+                data.pending[0].cut_start_time = Some(1.25);
+                Ok(())
+            })
+            .unwrap();
+        let original = saved(&state);
+        assert_eq!(original.0, revision + 1);
+        assert!(state
+            .queue
+            .update(|data| {
+                data.pending[0].url = "not a URL".into();
+                Ok(())
+            })
+            .unwrap_err()
+            .contains("invalid URL"));
+        assert_eq!(saved(&state), original);
+        assert_eq!(
+            state.queue.data.lock().unwrap().pending[0].url,
+            "https://example.com/queue-job"
+        );
+        state
+            .db
+            .lock()
+            .unwrap()
+            .execute_batch("PRAGMA query_only=ON")
+            .unwrap();
+        assert!(state
+            .queue
+            .update(|data| {
+                data.pending[0].cut_start_time = Some(2.5);
+                Ok(())
+            })
+            .is_err());
+        assert_eq!(saved(&state), original);
+        let data = state.queue.data.lock().unwrap();
+        assert_eq!(data.revision, original.0);
+        assert_eq!(data.pending[0].cut_start_time, Some(1.25));
+    }
 }

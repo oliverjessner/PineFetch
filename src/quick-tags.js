@@ -358,7 +358,7 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
             const index = buttons.indexOf(event.target);
             if (
                 ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) &&
-                (event.target === search || index >= 0)
+                ((event.target === search && ['ArrowDown', 'ArrowUp'].includes(event.key)) || index >= 0)
             ) {
                 event.preventDefault();
                 const next =

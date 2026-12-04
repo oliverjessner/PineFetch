@@ -639,6 +639,31 @@ try {
             const picker = page.locator('#historyTagsPopover');
             await picker.getByRole('checkbox', { name: 'Add tag Investigação', exact: true }).waitFor();
             assert.equal(await picker.getByRole('checkbox', { name: 'Add tag Research', exact: true }).count(), 0);
+            const tagSearch = picker.locator('#historyTagsSearch');
+            await tagSearch.fill('Investigação');
+            await tagSearch.evaluate(node => {
+                node.setSelectionRange(5, 5);
+                node.addEventListener('keydown', event => {
+                    node.dataset.keyDefaultPrevented = String(event.defaultPrevented);
+                });
+            });
+            await page.keyboard.press('Home');
+            assert(await tagSearch.evaluate(node => node === globalThis.document.activeElement));
+            assert.equal(await tagSearch.getAttribute('data-key-default-prevented'), 'false');
+            await page.keyboard.press('End');
+            assert(await tagSearch.evaluate(node => node === globalThis.document.activeElement));
+            assert.equal(await tagSearch.getAttribute('data-key-default-prevented'), 'false');
+            await tagSearch.fill('');
+            await page.keyboard.press('ArrowDown');
+            const tagOptions = picker.locator('[data-quick-options] button');
+            assert(await tagOptions.first().evaluate(node => node === globalThis.document.activeElement));
+            await page.keyboard.press('End');
+            assert(await tagOptions.last().evaluate(node => node === globalThis.document.activeElement));
+            await page.keyboard.press('Home');
+            assert(await tagOptions.first().evaluate(node => node === globalThis.document.activeElement));
+            await tagSearch.focus();
+            await page.keyboard.press('ArrowUp');
+            assert(await tagOptions.last().evaluate(node => node === globalThis.document.activeElement));
             const additionsBeforeHold = await page.evaluate(
                 () => globalThis.__tagsUi.commands.filter(call => call.command === 'add_history_tag').length
             );

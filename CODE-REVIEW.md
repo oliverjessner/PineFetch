@@ -148,7 +148,7 @@ WO: `src/quick-tags.js:346–375`, Keydown-Handler der Tag-Auswahl.
 
 Problem: Home/End werden auch dann abgefangen, wenn das Suchfeld fokussiert ist, und verschieben den Fokus auf eine Tagoption. Dadurch lässt sich der Cursor im Suchtext mit diesen nativen Bearbeitungstasten nicht an Anfang/Ende bewegen. Der öffentliche OJ-Multiselect unterscheidet Suchfeldbearbeitung und Checkboxnavigation bereits ausdrücklich.
 
-Lösung: Im Suchfeld nur die vorgesehenen Up/Down-Wechsel behandeln; Home/End dort dem Eingabefeld überlassen und nur auf Optionen zur Listennavigation verwenden. Verhalten und öffentliche Vergleichs-API: [createMultiselect, JS-API](https://github.com/oliverjessner/oj-designsystem/blob/acb70cadfe925f35944db0386fdfc829ccde9263/docs/JS-API.md#multiselect), 0.3.0. Ein kompletter Austausch ist kein unmittelbarer Ersatz: OJ sucht NFC-/case-insensitiv, PineFetch nutzt Unicode-Faltung; Create-&-Add, Tagfarben und asynchrone Zuordnungsfehler bleiben zusätzliche Anwendungslogik.
+Lösung: **Erledigt** auf `fix/review-19-tag-search-editing`: Das Suchfeld behandelt ausschließlich Up/Down zur Optionsnavigation; Home/End werden dort nicht verhindert und behalten den Fokus im Eingabefeld. Auf Optionen bleibt die Home/End-Navigation erhalten. Die zuerst rot reproduzierte Browserregression prüft Fokus, unbehandelte native Tastenereignisse und die Up/Down-/Home-/End-Optionsnavigation. Vollständige Tags-Suite in Chromium/WebKit, ESLint, Prettier und Diffprüfung bestanden.
 
 # Fortschritt ersetzt unveränderte OCR-Textknoten
 

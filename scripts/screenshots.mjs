@@ -1,29 +1,17 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFile, mkdir, readdir, readFile, realpath, unlink } from 'node:fs/promises';
-import { extname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { copyFile, readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { createDevServer } from './dev-server.mjs';
 import { installScreenshotBridge } from './screenshot-fixtures.mjs';
+import { withScreenshotOutput } from './screenshot-output.mjs';
 
 const outputDirectory = fileURLToPath(new URL('../src/images/mockups/', import.meta.url));
 const fixtureDirectory = fileURLToPath(new URL('../test/fixtures/screenshots/', import.meta.url));
-const imageExtensions = new Set([
-    '.webp',
-    '.png',
-    '.jpg',
-    '.jpeg',
-    '.gif',
-    '.svg',
-    '.avif',
-    '.bmp',
-    '.tif',
-    '.tiff',
-    '.ico',
-]);
 const links = JSON.parse(await readFile(new URL('../test/links.json', import.meta.url), 'utf8'));
 assert(
     Array.isArray(links) && links.length > 0 && links.every(url => typeof url === 'string'),
@@ -87,323 +75,331 @@ const taggedHistoryIds = videos
     .flatMap((video, index) => (primaryTag.video_urls.includes(video.url) ? [`history-${index + 1}`] : []))
     .sort();
 
-await mkdir(outputDirectory, { recursive: true });
-// Refuse a redirected output directory; unlinking images must stay in this checkout.
-assert.equal(
-    await realpath(outputDirectory),
-    outputDirectory.replace(/\/$/, ''),
-    'Mockup directory must not be a symlink.'
-);
-for (const entry of await readdir(outputDirectory, { withFileTypes: true })) {
-    if ((entry.isFile() || entry.isSymbolicLink()) && imageExtensions.has(extname(entry.name).toLowerCase())) {
-        await unlink(join(outputDirectory, entry.name));
-    }
-}
-console.log('[screenshots] Cleared images in src/images/mockups.');
-
-const server = createDevServer();
-let browser;
-try {
-    server.listen(0, '127.0.0.1');
-    await once(server, 'listening');
-    const origin = `http://127.0.0.1:${server.address().port}`;
-    browser = await chromium.launch();
-    const context = await browser.newContext({
-        viewport: { width: 1400, height: 1080 },
-        deviceScaleFactor: 2,
-        locale: 'en-GB',
-        timezoneId: 'Europe/Vienna',
-        colorScheme: 'dark',
-        reducedMotion: 'reduce',
-    });
-    // Keep captures offline, including the Settings version check.
-    await context.route('**/*', async route => {
-        const url = route.request().url();
-        if (new URL(url).origin === origin) return route.continue();
-        if (url === 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest') {
-            return route.fulfill({ json: { tag_name: '2026.09.19' } });
-        }
-        return route.abort('blockedbyclient');
-    });
-    await context.addInitScript(installScreenshotBridge, { videos, version, ocr, social, keywords, ai, tags });
-    const page = await context.newPage();
-    const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    page.on('console', message => {
-        if (message.type() === 'error') errors.push(message.text());
-    });
-    await page.clock.setFixedTime(new Date('2026-09-20T12:00:00Z'));
-    await page.goto(origin);
-    await page.waitForFunction(() => globalThis.__pinefetchScreenshot?.ready);
-
-    const capture = async (filename, aliases = []) => {
-        // CSS backgrounds are not covered by document.images: decode both kinds.
-        await page.evaluate(async () => {
-            await globalThis.document.fonts.ready;
-            const urls = new Set();
-            for (const element of globalThis.document.querySelectorAll('img, .pinefetch-media-thumbnail')) {
-                if (!element.checkVisibility()) continue;
-                const background = globalThis.getComputedStyle(element).backgroundImage;
-                const url = element.tagName === 'IMG' ? element.src : background.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
-                if (url) urls.add(url);
-            }
-            await Promise.all(
-                [...urls].map(async url => {
-                    const image = new globalThis.Image();
-                    image.src = url;
-                    await image.decode();
-                })
-            );
-            globalThis.document.activeElement?.blur();
-        });
-        await page.mouse.move(0, 0);
-        await page.evaluate(
-            () =>
-                new Promise(resolve =>
-                    globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))
-                )
-        );
-        const png = await page.screenshot({ animations: 'disabled', caret: 'hide' });
-        assert.deepEqual(errors, [], 'The screenshot page reported errors.');
-        assert.deepEqual(
-            await page.locator('.pinefetch-log-line.oj-status-error').allTextContents(),
-            [],
-            'A screenshot fixture command failed.'
-        );
-        await sharp(png).webp({ quality: 90, effort: 6 }).toFile(join(outputDirectory, filename));
-        console.log(`[screenshots] ${filename}`);
-        for (const alias of aliases) {
-            await copyFile(join(outputDirectory, filename), join(outputDirectory, alias));
-            console.log(`[screenshots] ${alias}`);
-        }
-    };
-
-    for (const [index, url] of links.entries()) {
-        await page.locator('#urlInput').fill(url);
-        await page.locator('#loadInfoBtn').click();
-        await page.waitForFunction(
-            title => globalThis.document.querySelector('#infoTitle').textContent === title,
-            videos[index].title
-        );
-        await page.locator('#startDownloadBtn').click();
-        await page.waitForFunction(
-            count => globalThis.document.querySelectorAll('.pinefetch-queue-item').length === count,
-            index + 1
-        );
-    }
-    assert.deepEqual(await page.evaluate(() => globalThis.__pinefetchScreenshot.queuedUrls), links);
-    // Leave a populated preview beside the complete queue.
-    await page.locator('#urlInput').fill(links.at(-1));
-    await page.locator('#loadInfoBtn').click();
-    await page.waitForFunction(
-        title => globalThis.document.querySelector('#infoTitle').textContent === title,
-        videos.at(-1).title
-    );
-    await capture('download.webp');
-
-    await page.locator('#viewHistoryBtn').click();
-    await page.waitForFunction(
-        count => globalThis.document.querySelectorAll('.pinefetch-history-item').length === count,
-        links.length
-    );
-    await page.waitForFunction(
-        count => globalThis.document.querySelector('#historyVideoCount').textContent === String(count),
-        links.length
-    );
-    await capture('history.webp');
-
-    await page.locator('.pinefetch-history-open-btn').first().click({ button: 'right' });
-    await page.locator('#historyShowMoreDataBtn').click();
-    await page.locator('#historyDetailsContent').waitFor({ state: 'visible' });
-    await capture('more_data.webp');
-    await page.locator('#historyDetailsHistoryBtn').click();
-
-    const ocrHistoryId = `history-${videos.findIndex(video => video.url === ocr.url) + 1}`;
-    await page.locator(`[data-history-id="${ocrHistoryId}"] .pinefetch-history-open-btn`).click({ button: 'right' });
-    await page.locator('#historyOpenOcrBtn').click();
-    await page.locator('#historyOcrPanel').waitFor({ state: 'visible' });
-    await page.waitForFunction(
-        () => globalThis.document.querySelector('#historyOcrStatus').textContent === 'OCR complete'
-    );
-    assert.deepEqual(
-        await page.locator('#historyOcrText .oj-text').allTextContents(),
-        ocr.frames.map(frame => frame.full_text),
-        'The OCR screenshot must show all fixture frame texts.'
-    );
-    await page.locator('#historyOcrText .pinefetch-ocr-select').first().click();
-    await page.locator('#historyOcrFrame').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('#historyOcrFrame').getAttribute('src'), ocr.frame);
-    assert.equal(await page.locator('#historyOcrCopyBtn').isEnabled(), true);
-    await capture('ocr.webp');
-
-    await page.locator('#historySocialTab').click();
-    await page.waitForFunction(
-        () => globalThis.document.querySelectorAll('#historySocialMetrics .pinefetch-social-metric').length === 9
-    );
-    assert.equal(await page.locator('#historySocialLoadBtn').textContent(), 'Refresh Social Insights');
-    await capture('social_insights.webp');
-
-    await page.locator('#historyKeywordsTab').click();
-    await page.waitForFunction(
-        count => globalThis.document.querySelectorAll('#historyKeywordsRows tr').length === count,
-        keywords.result.terms.length
-    );
-    assert.deepEqual(
-        await page.locator('#historyKeywordsRows th').allTextContents(),
-        keywords.result.terms.map(term => term.term)
-    );
-    await capture('keywords.webp');
-
-    await page.locator('#historyAiTab').click();
-    await page.locator('[data-ai-summary]').waitFor({ state: 'visible' });
-    await page.waitForFunction(() => !globalThis.document.querySelector('[data-ai-question]').disabled);
-    assert.equal(await page.locator('[data-ai-summary-text]').textContent(), ai.summary.quick_summary);
-    assert.deepEqual(await page.locator('[data-ai-takeaways] > li').allTextContents(), ai.summary.key_takeaways);
-    assert.equal(await page.locator('[data-ai-messages] > li').count(), ai.messages.length);
-    assert.equal(await page.locator('[data-ai-summary-panel]').isVisible(), true);
-    assert.equal(await page.locator('[data-ai-chat]').isVisible(), true);
-    assert.equal(await page.locator('[data-ai-load-status]').textContent(), '');
-    await capture('ai_summary.webp');
-
-    await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
-    await page.waitForFunction(
-        () => globalThis.document.querySelector('#historyAccountSocialMetrics').childElementCount === 1
-    );
-    await capture('account.webp');
-    await page.locator('#historyAccountHistoryBtn').click();
-    await page.locator('#historyView').waitFor();
-
-    await page.locator('#viewTagsBtn').click();
-    const tagsView = page.locator('#tagsView');
-    await tagsView.waitFor({ state: 'visible' });
-    await page.waitForFunction(
-        count =>
-            globalThis.document.querySelectorAll('#tagsView .pinefetch-tag-definition').length === count &&
-            globalThis.document.querySelector('#tagsView [data-tags-feedback]').hidden,
-        tags.length
-    );
-    for (const tag of tags) {
-        const row = tagsView.locator(`[data-tag-id="${tag.id}"]`);
-        assert.equal(await row.locator('.pinefetch-tag-definition-name').textContent(), tag.name);
-        assert.deepEqual(await row.locator('.pinefetch-tag-definition-counts span').allTextContents(), [
-            `${tag.video_urls.length} saved items`,
-            `${tag.video_urls.length} accounts`,
-        ]);
-    }
-    await capture('tags.webp');
-
-    await tagsView.locator(`[data-tag-id="${primaryTag.id}"] .pinefetch-tag-definition-open`).click();
-    await page.locator('#tagContentPanel').waitFor({ state: 'visible' });
-    await page.waitForFunction(
-        count =>
-            globalThis.document.querySelectorAll('#tagsView [data-tags-content] [data-history-id]').length === count &&
-            globalThis.document.querySelector('#tagsView [data-tags-feedback]').hidden,
-        taggedHistoryIds.length
-    );
-    const taggedContent = tagsView.locator('[data-tags-content] [data-history-id]');
-    assert.deepEqual(
-        (await taggedContent.evaluateAll(rows => rows.map(row => row.dataset.historyId))).sort(),
-        taggedHistoryIds,
-        'The tag Content screenshot must show the assigned fixture videos.'
-    );
-    assert.equal(await tagsView.locator('#tagsTitle .pinefetch-tag-name').textContent(), primaryTag.name);
-    const tagChipNames = await taggedContent.locator('.pinefetch-tag-name').allTextContents();
-    assert.equal(
-        tagChipNames.filter(name => name === primaryTag.name).length,
-        taggedHistoryIds.length,
-        'Each tagged video must show its tag chip.'
-    );
-    await capture('tag_content.webp');
-
-    await page.locator('#tagAccountsTab').click();
-    await page.locator('#tagAccountsPanel').waitFor({ state: 'visible' });
-    // These cached videos have no verified creator IDs, so each saved item stays separate.
-    await page.waitForFunction(
-        count =>
-            globalThis.document.querySelectorAll('#tagsView [data-tags-accounts] [data-history-id]').length === count &&
-            globalThis.document.querySelector('#tagsView [data-tags-feedback]').hidden,
-        taggedHistoryIds.length
-    );
-    const taggedAccounts = tagsView.locator('[data-tags-accounts] [data-history-id]');
-    assert.deepEqual(
-        (await taggedAccounts.evaluateAll(rows => rows.map(row => row.dataset.historyId))).sort(),
-        taggedHistoryIds,
-        'The tag Accounts screenshot must preserve unverified creator entries.'
-    );
-    await capture('tag_accounts.webp');
-
-    await page.locator('#viewSettingsBtn').click();
-    const settingsCaptures = [
-        { category: 'Downloads', title: 'Downloads', filename: 'settings_downloads', aliases: ['settings.webp'] },
-        { category: 'Files', title: 'Files & Metadata', filename: 'settings_files_metadata' },
-        { category: 'Browser', title: 'Browser', filename: 'settings_browser' },
-        {
-            category: 'Import',
-            title: 'Browser Import',
-            filename: 'settings_browser_import',
-            aliases: ['browser_import.webp'],
-        },
-        { category: 'Diagnostics', title: 'Diagnostics', filename: 'settings_diagnostics' },
-    ];
-    assert.deepEqual(
-        await page.locator('#settingsCategories [role="tab"]').evaluateAll(tabs => tabs.map(tab => tab.id)),
-        settingsCaptures.map(({ category }) => `settings${category}Tab`),
-        'Every Settings category needs a screenshot.'
-    );
-    const settingsScroll = page.locator('#settingsContent');
-    for (const { category, title, filename, aliases } of settingsCaptures) {
-        const tab = page.locator(`#settings${category}Tab`);
-        const panel = page.locator(`#settings${category}Panel`);
-        await tab.click();
-        await panel.waitFor({ state: 'visible' });
-        assert.equal(await tab.getAttribute('aria-selected'), 'true');
-        assert.equal(await page.locator('.pinefetch-settings-category:visible').count(), 1);
-        assert.equal(await panel.locator('.pinefetch-settings-category-header h3').textContent(), title);
-        if (category === 'Import') {
-            await page.waitForFunction(
-                () => globalThis.document.querySelector('#linkDumpServerStatusBadge').textContent === 'Running'
-            );
-            await page.locator('.pinefetch-link-dump-secret-item').waitFor({ state: 'visible' });
-        }
-        if (category === 'Diagnostics') {
-            await page.waitForFunction(() =>
-                ['[data-ytdlp-diagnostics]', '[data-codex-diagnostics]'].every(
-                    selector => globalThis.document.querySelector(selector).getAttribute('aria-busy') === 'false'
-                )
-            );
-            assert.equal(await page.locator('#ytDlpInstalledVersion').textContent(), 'Installed · v2026.09.19');
-            assert.equal(await page.locator('[data-ytdlp-release]').textContent(), 'Latest release: v2026.09.19');
-            assert.equal(await page.locator('[data-codex-status]').textContent(), 'Connected');
-            assert.equal(await page.locator('[data-codex-version]').textContent(), '· v0.164.0');
-        }
-        await settingsScroll.evaluate(element => {
-            element.scrollTop = 0;
-        });
-        await capture(`${filename}.webp`, aliases);
-        // Include the rest of long categories at the normal app window size.
-        let pageNumber = 1;
-        while (
-            await settingsScroll.evaluate(
-                element => element.scrollTop + element.clientHeight < element.scrollHeight - 1
-            )
-        ) {
-            const moved = await settingsScroll.evaluate(element => {
-                const previous = element.scrollTop;
-                element.scrollTop += Math.max(1, element.clientHeight * 0.8);
-                return element.scrollTop > previous;
+export async function captureScreenshots(directory = outputDirectory) {
+    await withScreenshotOutput(directory, async captureDirectory => {
+        const server = createDevServer();
+        let browser;
+        try {
+            server.listen(0, '127.0.0.1');
+            await once(server, 'listening');
+            const origin = `http://127.0.0.1:${server.address().port}`;
+            browser = await chromium.launch();
+            const context = await browser.newContext({
+                viewport: { width: 1400, height: 1080 },
+                deviceScaleFactor: 2,
+                locale: 'en-GB',
+                timezoneId: 'Europe/Vienna',
+                colorScheme: 'dark',
+                reducedMotion: 'reduce',
             });
-            assert(moved, `${title} must scroll to its remaining settings.`);
-            await capture(`${filename}_${++pageNumber}.webp`);
+            // Keep captures offline, including the Settings version check.
+            await context.route('**/*', async route => {
+                const url = route.request().url();
+                if (new URL(url).origin === origin) return route.continue();
+                if (url === 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest') {
+                    return route.fulfill({ json: { tag_name: '2026.09.19' } });
+                }
+                return route.abort('blockedbyclient');
+            });
+            await context.addInitScript(installScreenshotBridge, { videos, version, ocr, social, keywords, ai, tags });
+            const page = await context.newPage();
+            const errors = [];
+            page.on('pageerror', error => errors.push(error.message));
+            page.on('console', message => {
+                if (message.type() === 'error') errors.push(message.text());
+            });
+            await page.clock.setFixedTime(new Date('2026-09-20T12:00:00Z'));
+            await page.goto(origin);
+            await page.waitForFunction(() => globalThis.__pinefetchScreenshot?.ready);
+
+            const capture = async (filename, aliases = []) => {
+                // CSS backgrounds are not covered by document.images: decode both kinds.
+                await page.evaluate(async () => {
+                    await globalThis.document.fonts.ready;
+                    const urls = new Set();
+                    for (const element of globalThis.document.querySelectorAll('img, .pinefetch-media-thumbnail')) {
+                        if (!element.checkVisibility()) continue;
+                        const background = globalThis.getComputedStyle(element).backgroundImage;
+                        const url =
+                            element.tagName === 'IMG' ? element.src : background.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
+                        if (url) urls.add(url);
+                    }
+                    await Promise.all(
+                        [...urls].map(async url => {
+                            const image = new globalThis.Image();
+                            image.src = url;
+                            await image.decode();
+                        })
+                    );
+                    globalThis.document.activeElement?.blur();
+                });
+                await page.mouse.move(0, 0);
+                await page.evaluate(
+                    () =>
+                        new Promise(resolve =>
+                            globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))
+                        )
+                );
+                const png = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+                assert.deepEqual(errors, [], 'The screenshot page reported errors.');
+                assert.deepEqual(
+                    await page.locator('.pinefetch-log-line.oj-status-error').allTextContents(),
+                    [],
+                    'A screenshot fixture command failed.'
+                );
+                await sharp(png).webp({ quality: 90, effort: 6 }).toFile(join(captureDirectory, filename));
+                console.log(`[screenshots] ${filename}`);
+                for (const alias of aliases) {
+                    await copyFile(join(captureDirectory, filename), join(captureDirectory, alias));
+                    console.log(`[screenshots] ${alias}`);
+                }
+            };
+
+            for (const [index, url] of links.entries()) {
+                await page.locator('#urlInput').fill(url);
+                await page.locator('#loadInfoBtn').click();
+                await page.waitForFunction(
+                    title => globalThis.document.querySelector('#infoTitle').textContent === title,
+                    videos[index].title
+                );
+                await page.locator('#startDownloadBtn').click();
+                await page.waitForFunction(
+                    count => globalThis.document.querySelectorAll('.pinefetch-queue-item').length === count,
+                    index + 1
+                );
+            }
+            assert.deepEqual(await page.evaluate(() => globalThis.__pinefetchScreenshot.queuedUrls), links);
+            // Leave a populated preview beside the complete queue.
+            await page.locator('#urlInput').fill(links.at(-1));
+            await page.locator('#loadInfoBtn').click();
+            await page.waitForFunction(
+                title => globalThis.document.querySelector('#infoTitle').textContent === title,
+                videos.at(-1).title
+            );
+            await capture('download.webp');
+
+            await page.locator('#viewHistoryBtn').click();
+            await page.waitForFunction(
+                count => globalThis.document.querySelectorAll('.pinefetch-history-item').length === count,
+                links.length
+            );
+            await page.waitForFunction(
+                count => globalThis.document.querySelector('#historyVideoCount').textContent === String(count),
+                links.length
+            );
+            await capture('history.webp');
+
+            await page.locator('.pinefetch-history-open-btn').first().click({ button: 'right' });
+            await page.locator('#historyShowMoreDataBtn').click();
+            await page.locator('#historyDetailsContent').waitFor({ state: 'visible' });
+            await capture('more_data.webp');
+            await page.locator('#historyDetailsHistoryBtn').click();
+
+            const ocrHistoryId = `history-${videos.findIndex(video => video.url === ocr.url) + 1}`;
+            await page
+                .locator(`[data-history-id="${ocrHistoryId}"] .pinefetch-history-open-btn`)
+                .click({ button: 'right' });
+            await page.locator('#historyOpenOcrBtn').click();
+            await page.locator('#historyOcrPanel').waitFor({ state: 'visible' });
+            await page.waitForFunction(
+                () => globalThis.document.querySelector('#historyOcrStatus').textContent === 'OCR complete'
+            );
+            assert.deepEqual(
+                await page.locator('#historyOcrText .oj-text').allTextContents(),
+                ocr.frames.map(frame => frame.full_text),
+                'The OCR screenshot must show all fixture frame texts.'
+            );
+            await page.locator('#historyOcrText .pinefetch-ocr-select').first().click();
+            await page.locator('#historyOcrFrame').waitFor({ state: 'visible' });
+            assert.equal(await page.locator('#historyOcrFrame').getAttribute('src'), ocr.frame);
+            assert.equal(await page.locator('#historyOcrCopyBtn').isEnabled(), true);
+            await capture('ocr.webp');
+
+            await page.locator('#historySocialTab').click();
+            await page.waitForFunction(
+                () =>
+                    globalThis.document.querySelectorAll('#historySocialMetrics .pinefetch-social-metric').length === 9
+            );
+            assert.equal(await page.locator('#historySocialLoadBtn').textContent(), 'Refresh Social Insights');
+            await capture('social_insights.webp');
+
+            await page.locator('#historyKeywordsTab').click();
+            await page.waitForFunction(
+                count => globalThis.document.querySelectorAll('#historyKeywordsRows tr').length === count,
+                keywords.result.terms.length
+            );
+            assert.deepEqual(
+                await page.locator('#historyKeywordsRows th').allTextContents(),
+                keywords.result.terms.map(term => term.term)
+            );
+            await capture('keywords.webp');
+
+            await page.locator('#historyAiTab').click();
+            await page.locator('[data-ai-summary]').waitFor({ state: 'visible' });
+            await page.waitForFunction(() => !globalThis.document.querySelector('[data-ai-question]').disabled);
+            assert.equal(await page.locator('[data-ai-summary-text]').textContent(), ai.summary.quick_summary);
+            assert.deepEqual(
+                await page.locator('[data-ai-takeaways] > li').allTextContents(),
+                ai.summary.key_takeaways
+            );
+            assert.equal(await page.locator('[data-ai-messages] > li').count(), ai.messages.length);
+            assert.equal(await page.locator('[data-ai-summary-panel]').isVisible(), true);
+            assert.equal(await page.locator('[data-ai-chat]').isVisible(), true);
+            assert.equal(await page.locator('[data-ai-load-status]').textContent(), '');
+            await capture('ai_summary.webp');
+
+            await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+            await page.waitForFunction(
+                () => globalThis.document.querySelector('#historyAccountSocialMetrics').childElementCount === 1
+            );
+            await capture('account.webp');
+            await page.locator('#historyAccountHistoryBtn').click();
+            await page.locator('#historyView').waitFor();
+
+            await page.locator('#viewTagsBtn').click();
+            const tagsView = page.locator('#tagsView');
+            await tagsView.waitFor({ state: 'visible' });
+            await page.waitForFunction(
+                count =>
+                    globalThis.document.querySelectorAll('#tagsView .pinefetch-tag-definition').length === count &&
+                    globalThis.document.querySelector('#tagsView [data-tags-feedback]').hidden,
+                tags.length
+            );
+            for (const tag of tags) {
+                const row = tagsView.locator(`[data-tag-id="${tag.id}"]`);
+                assert.equal(await row.locator('.pinefetch-tag-definition-name').textContent(), tag.name);
+                assert.deepEqual(await row.locator('.pinefetch-tag-definition-counts span').allTextContents(), [
+                    `${tag.video_urls.length} saved items`,
+                    `${tag.video_urls.length} accounts`,
+                ]);
+            }
+            await capture('tags.webp');
+
+            await tagsView.locator(`[data-tag-id="${primaryTag.id}"] .pinefetch-tag-definition-open`).click();
+            await page.locator('#tagContentPanel').waitFor({ state: 'visible' });
+            await page.waitForFunction(
+                count =>
+                    globalThis.document.querySelectorAll('#tagsView [data-tags-content] [data-history-id]').length ===
+                        count && globalThis.document.querySelector('#tagsView [data-tags-feedback]').hidden,
+                taggedHistoryIds.length
+            );
+            const taggedContent = tagsView.locator('[data-tags-content] [data-history-id]');
+            assert.deepEqual(
+                (await taggedContent.evaluateAll(rows => rows.map(row => row.dataset.historyId))).sort(),
+                taggedHistoryIds,
+                'The tag Content screenshot must show the assigned fixture videos.'
+            );
+            assert.equal(await tagsView.locator('#tagsTitle .pinefetch-tag-name').textContent(), primaryTag.name);
+            const tagChipNames = await taggedContent.locator('.pinefetch-tag-name').allTextContents();
+            assert.equal(
+                tagChipNames.filter(name => name === primaryTag.name).length,
+                taggedHistoryIds.length,
+                'Each tagged video must show its tag chip.'
+            );
+            await capture('tag_content.webp');
+
+            await page.locator('#tagAccountsTab').click();
+            await page.locator('#tagAccountsPanel').waitFor({ state: 'visible' });
+            // These cached videos have no verified creator IDs, so each saved item stays separate.
+            await page.waitForFunction(
+                count =>
+                    globalThis.document.querySelectorAll('#tagsView [data-tags-accounts] [data-history-id]').length ===
+                        count && globalThis.document.querySelector('#tagsView [data-tags-feedback]').hidden,
+                taggedHistoryIds.length
+            );
+            const taggedAccounts = tagsView.locator('[data-tags-accounts] [data-history-id]');
+            assert.deepEqual(
+                (await taggedAccounts.evaluateAll(rows => rows.map(row => row.dataset.historyId))).sort(),
+                taggedHistoryIds,
+                'The tag Accounts screenshot must preserve unverified creator entries.'
+            );
+            await capture('tag_accounts.webp');
+
+            await page.locator('#viewSettingsBtn').click();
+            const settingsCaptures = [
+                {
+                    category: 'Downloads',
+                    title: 'Downloads',
+                    filename: 'settings_downloads',
+                    aliases: ['settings.webp'],
+                },
+                { category: 'Files', title: 'Files & Metadata', filename: 'settings_files_metadata' },
+                { category: 'Browser', title: 'Browser', filename: 'settings_browser' },
+                {
+                    category: 'Import',
+                    title: 'Browser Import',
+                    filename: 'settings_browser_import',
+                    aliases: ['browser_import.webp'],
+                },
+                { category: 'Diagnostics', title: 'Diagnostics', filename: 'settings_diagnostics' },
+            ];
+            assert.deepEqual(
+                await page.locator('#settingsCategories [role="tab"]').evaluateAll(tabs => tabs.map(tab => tab.id)),
+                settingsCaptures.map(({ category }) => `settings${category}Tab`),
+                'Every Settings category needs a screenshot.'
+            );
+            const settingsScroll = page.locator('#settingsContent');
+            for (const { category, title, filename, aliases } of settingsCaptures) {
+                const tab = page.locator(`#settings${category}Tab`);
+                const panel = page.locator(`#settings${category}Panel`);
+                await tab.click();
+                await panel.waitFor({ state: 'visible' });
+                assert.equal(await tab.getAttribute('aria-selected'), 'true');
+                assert.equal(await page.locator('.pinefetch-settings-category:visible').count(), 1);
+                assert.equal(await panel.locator('.pinefetch-settings-category-header h3').textContent(), title);
+                if (category === 'Import') {
+                    await page.waitForFunction(
+                        () => globalThis.document.querySelector('#linkDumpServerStatusBadge').textContent === 'Running'
+                    );
+                    await page.locator('.pinefetch-link-dump-secret-item').waitFor({ state: 'visible' });
+                }
+                if (category === 'Diagnostics') {
+                    await page.waitForFunction(() =>
+                        ['[data-ytdlp-diagnostics]', '[data-codex-diagnostics]'].every(
+                            selector =>
+                                globalThis.document.querySelector(selector).getAttribute('aria-busy') === 'false'
+                        )
+                    );
+                    assert.equal(await page.locator('#ytDlpInstalledVersion').textContent(), 'Installed · v2026.09.19');
+                    assert.equal(
+                        await page.locator('[data-ytdlp-release]').textContent(),
+                        'Latest release: v2026.09.19'
+                    );
+                    assert.equal(await page.locator('[data-codex-status]').textContent(), 'Connected');
+                    assert.equal(await page.locator('[data-codex-version]').textContent(), '· v0.164.0');
+                }
+                await settingsScroll.evaluate(element => {
+                    element.scrollTop = 0;
+                });
+                await capture(`${filename}.webp`, aliases);
+                // Include the rest of long categories at the normal app window size.
+                let pageNumber = 1;
+                while (
+                    await settingsScroll.evaluate(
+                        element => element.scrollTop + element.clientHeight < element.scrollHeight - 1
+                    )
+                ) {
+                    const moved = await settingsScroll.evaluate(element => {
+                        const previous = element.scrollTop;
+                        element.scrollTop += Math.max(1, element.clientHeight * 0.8);
+                        return element.scrollTop > previous;
+                    });
+                    assert(moved, `${title} must scroll to its remaining settings.`);
+                    await capture(`${filename}_${++pageNumber}.webp`);
+                }
+            }
+            await context.close();
+        } finally {
+            try {
+                await browser?.close();
+            } finally {
+                server.closeAllConnections();
+                if (server.listening) {
+                    await new Promise((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
+                }
+            }
         }
-    }
-    await context.close();
-} finally {
-    try {
-        await browser?.close();
-    } finally {
-        server.closeAllConnections();
-        if (server.listening) {
-            await new Promise((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
-        }
-    }
+    });
 }
+
+if (import.meta.url === pathToFileURL(resolve(process.argv[1] || '')).href) await captureScreenshots();

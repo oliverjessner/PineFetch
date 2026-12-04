@@ -52,7 +52,7 @@ WO: `src-tauri/src/keyword_evidence.rs:14–15,64–68`, gemeinsam verwendet in 
 
 Problem: Der JSON3-Zweig extrahiert den rohen Inhalt von `utf8`-Strings per Regex und tokenisiert ihn ohne JSON-Dekodierung. Gültiges `M\u00fcnchen` erzeugt dadurch `M` und `u00fcnchen` statt München. Nach fünf Wiederholungen kann ein Escape-Fragment als Keyword samt falschen Belegen erscheinen. Der bestehende JSON3-Test enthält nur unescaped `Visible`.
 
-Lösung: JSON-Strings vor der Wortnormalisierung korrekt dekodieren und eine Zuordnung zu den ursprünglichen Quellpositionen für Belegmarkierungen erhalten. Den gemeinsamen Mining-/Belegpfad beibehalten; Unicode-, Quote- und Backslash-Escapes einschließlich UTF-16-Offsets testen.
+Lösung: **Erledigt** auf `fix/review-07-json3-keyword-escapes`: Mining und Belege verwenden dekodierte JSON3-Wörter mit linear auf die unveränderte Quelle zurückgeführten Byte-/UTF-16-Positionen. Die UI hebt beim Reveal den originalen Escape-Token hervor; Copy und Quellenrevision bleiben unverändert. Geprüft: 15 Keyword-/Evidence-Rusttests einschließlich Unicode-, Quote-, Backslash-/Surrogat- und Offsetfällen, fokussierte Browserregression in Chromium/WebKit, Clippy, ESLint, Format und Diffprüfung bestanden.
 
 # History leitet bekannte Plattformquellen nochmals anders ab
 

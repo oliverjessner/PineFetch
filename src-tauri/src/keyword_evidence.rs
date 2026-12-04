@@ -11,10 +11,13 @@ static CLOCK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|\[)(\d+(?::\d{2}){1,2}(?:[.,]\d+)?)").unwrap());
 static MARKUP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"<[^>]*>|\{[^}]*\}|&[^;\s]+;|\\[Nnh]").unwrap());
+static JSON_MARKUP: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<[^>]*>|\{[^}]*\}|&[^;\s]+;").unwrap());
 static JSON_TEXT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#""utf8"\s*:\s*"((?:[^"\\]|\\.)*)""#).unwrap());
 
-pub(crate) struct Token {
+pub(crate) struct Token<'a> {
+    pub(crate) word: &'a str,
     pub(crate) start: usize,
     pub(crate) end: usize,
     pub(crate) time: Option<u64>,
@@ -32,14 +35,15 @@ fn visit_plain(
     text: &str,
     base: usize,
     time: Option<u64>,
-    markup: bool,
-    visit: &mut impl FnMut(Token) -> Result<(), String>,
+    markup: Option<&Regex>,
+    visit: &mut impl for<'a> FnMut(Token<'a>) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut position = 0;
     // Exclude formatting instructions, preserving original byte positions.
     let mut part = |start: usize, end: usize| {
         for word in WORD.find_iter(&text[start..end]) {
             visit(Token {
+                word: word.as_str(),
                 start: base + start + word.start(),
                 end: base + start + word.end(),
                 time,
@@ -47,8 +51,8 @@ fn visit_plain(
         }
         Ok::<_, String>(())
     };
-    if markup {
-        for ignored in MARKUP.find_iter(text) {
+    if let Some(markup) = markup {
+        for ignored in markup.find_iter(text) {
             part(position, ignored.start())?;
             position = ignored.end();
         }
@@ -59,12 +63,42 @@ pub(crate) fn visit_tokens(
     text: &str,
     format: Option<&str>,
     fixed_time: Option<u64>,
-    mut visit: impl FnMut(Token) -> Result<(), String>,
+    mut visit: impl for<'a> FnMut(Token<'a>) -> Result<(), String>,
 ) -> Result<(), String> {
     if format == Some("json3") {
         for captures in JSON_TEXT.captures_iter(text) {
             let value = captures.get(1).unwrap();
-            visit_plain(value.as_str(), value.start(), None, true, &mut visit)?;
+            let decoded: String = serde_json::from_str(&text[value.start() - 1..value.end() + 1])
+                .map_err(|_| {
+                "The saved JSON3 subtitles contain an invalid text string.".to_string()
+            })?;
+            let mut raw_position = 0;
+            let mut decoded_position = 0;
+            // Both strings are validated by serde_json. Advance only to token
+            // boundaries, without allocating a mapping for every source byte.
+            let mut source_position = |target| {
+                while decoded_position < target {
+                    let character = decoded[decoded_position..].chars().next().unwrap();
+                    raw_position += match &value.as_str().as_bytes()[raw_position..] {
+                        [b'\\', b'u', ..] if character.len_utf16() == 2 => 12,
+                        [b'\\', b'u', ..] => 6,
+                        [b'\\', ..] => 2,
+                        _ => character.len_utf8(),
+                    };
+                    decoded_position += character.len_utf8();
+                }
+                value.start() + raw_position
+            };
+            // JSON escapes are already decoded; a remaining backslash is
+            // literal text, not an ASS \N/\n/\h formatting instruction.
+            visit_plain(&decoded, 0, None, Some(&JSON_MARKUP), &mut |token| {
+                visit(Token {
+                    word: token.word,
+                    start: source_position(token.start),
+                    end: source_position(token.end),
+                    time: token.time,
+                })
+            })?;
         }
         return Ok(());
     }
@@ -100,7 +134,7 @@ pub(crate) fn visit_tokens(
                         speech,
                         base + line.len() - speech.len(),
                         milliseconds(fields[1].trim()),
-                        true,
+                        Some(&MARKUP),
                         &mut visit,
                     )?;
                 }
@@ -115,7 +149,9 @@ pub(crate) fn visit_tokens(
                 &line[start..],
                 base + start,
                 time,
-                format.is_some_and(|format| !matches!(format, "plain" | "transcript" | "txt")),
+                format
+                    .is_some_and(|format| !matches!(format, "plain" | "transcript" | "txt"))
+                    .then_some(&*MARKUP),
                 &mut visit,
             )?;
         }
@@ -205,7 +241,7 @@ pub(crate) fn occurrences(
                 },
                 source.timestamp_ms,
                 |token| {
-                    if crate::unicode_search::key(&source.text[token.start..token.end]) != key {
+                    if crate::unicode_search::key(token.word) != key {
                         return Ok(());
                     }
                     total += 1;
@@ -421,6 +457,129 @@ mod tests {
             let mut words=Vec::new();
             visit_tokens(text,Some(format),None,|token|{words.push(&text[token.start..token.end]);Ok(())}).unwrap();
             assert_eq!(words,["Visible"],"{format}");
+        }
+    }
+
+    #[test]
+    fn json3_decodes_words_and_maps_unicode_quotes_backslashes_and_surrogates_to_original_bytes() {
+        let text = r#"{"events":[{"segs":[{"utf8":"🌲 M\u00fcnchen \"Z\u00fcrich\" C:\\Wien\\Newtown\r\n\uD801\uDC28pfel Mu\u0308nchen"}]}]}"#;
+        let mut tokens = Vec::new();
+        visit_tokens(text, Some("json3"), None, |token| {
+            tokens.push((
+                token.word.to_owned(),
+                text[token.start..token.end].to_owned(),
+                token.start,
+                token.time,
+            ));
+            Ok(())
+        })
+        .unwrap();
+        let expected = [
+            ("München", r"M\u00fcnchen"),
+            ("Zürich", r"Z\u00fcrich"),
+            ("C", "C"),
+            ("Wien", "Wien"),
+            ("Newtown", "Newtown"),
+            ("𐐨pfel", r"\uD801\uDC28pfel"),
+            ("Mu\u{0308}nchen", r"Mu\u0308nchen"),
+        ];
+        assert_eq!(tokens.len(), expected.len());
+        for ((word, original, start, time), (expected_word, expected_original)) in
+            tokens.iter().zip(expected)
+        {
+            assert_eq!(word, expected_word);
+            assert_eq!(original, expected_original);
+            assert_eq!(*start, text.find(expected_original).unwrap());
+            assert_eq!(*time, None);
+        }
+    }
+
+    #[test]
+    fn json3_mining_and_occurrences_share_decoded_words_and_unchanged_utf16_sources() {
+        let db = db();
+        let text = r#"{"metadata":"München München","events":[{"segs":[{"utf8":"🌲 \uD83C\uDF32 M\u00fcnchen \"M\u00fcnchen\" \\München Mu\u0308nchen M\u00fcnchen"}]}]}"#;
+        db.lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO history_subtitles VALUES('video','missing.json3','de-json3','json3',?1,0)",
+                [text],
+            )
+            .unwrap();
+        let mined = keywords::mine(&db, "video").unwrap();
+        let term = mined
+            .terms
+            .iter()
+            .find(|term| crate::unicode_search::key(&term.term) == "münchen")
+            .unwrap();
+        assert_eq!(term.term, "München");
+        assert_eq!((term.total, term.subtitles), (5, 5));
+        assert_eq!(term.subtitle_languages["de-json3"], 5);
+        assert!(!mined.terms.iter().any(|term| term.term.contains("u00fc")));
+        let page = occurrences(
+            &db,
+            "video",
+            OccurrenceQuery {
+                term: "MÜNCHEN".into(),
+                source: Some("subtitles".into()),
+                language: Some("de-json3".into()),
+                offset: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(page.total, term.total);
+        assert_eq!(page.entries.len(), 5);
+        let original = source(
+            &db,
+            "video",
+            &page.entries[0].source_key,
+            &page.entries[0].revision,
+        )
+        .unwrap();
+        assert_eq!(original.text, text);
+        assert_eq!(original.format.as_deref(), Some("json3"));
+        let units: Vec<_> = original.text.encode_utf16().collect();
+        let raw_words: Vec<_> = page
+            .entries
+            .iter()
+            .map(|item| {
+                assert_eq!(item.revision, page.entries[0].revision);
+                String::from_utf16(&units[item.offset_utf16..item.end_utf16]).unwrap()
+            })
+            .collect();
+        assert_eq!(
+            raw_words,
+            [
+                r"M\u00fcnchen",
+                r"M\u00fcnchen",
+                "München",
+                r"Mu\u0308nchen",
+                r"M\u00fcnchen"
+            ]
+        );
+        assert_eq!(
+            page.entries[0].offset_utf16,
+            text[..text.find(r"M\u00fcnchen").unwrap()]
+                .encode_utf16()
+                .count()
+        );
+        assert!(page.entries[0].snippet.contains(r"M\u00fcnchen"));
+    }
+
+    #[test]
+    fn invalid_json3_string_escapes_fail_without_mining_escape_fragments() {
+        for text in [
+            r#"{"utf8":"invalid\qword"}"#,
+            r#"{"utf8":"unpaired\uD800"}"#,
+            r#"{"utf8":"unpaired\uDC00"}"#,
+        ] {
+            let mut words = Vec::new();
+            assert!(visit_tokens(text, Some("json3"), None, |token| {
+                words.push(token.word.to_owned());
+                Ok(())
+            })
+            .unwrap_err()
+            .contains("invalid text string"));
+            assert!(words.is_empty());
         }
     }
 }

@@ -72,7 +72,7 @@ impl Miner {
             format
         };
         super::keyword_evidence::visit_tokens(text, format, None, |token| {
-            let word = &text[token.start..token.end];
+            let word = token.word;
             let key = crate::unicode_search::key(word);
             if !eligible_word(&key) {
                 return Ok(());

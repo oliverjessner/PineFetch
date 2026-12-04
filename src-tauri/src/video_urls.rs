@@ -343,5 +343,40 @@ pub(crate) fn is_allowed_link_dump_host(host: &str) -> bool {
 }
 
 pub(crate) fn link_dump_server_url(settings: &LinkDumpSettings) -> String {
-    format!("http://{}:{}", settings.host, settings.port)
+    let host = match settings.host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V6(address)) => format!("[{address}]"),
+        _ => settings.host.clone(),
+    };
+    format!("http://{}:{}", host, settings.port)
+}
+
+#[cfg(test)]
+mod link_dump_url_tests {
+    use super::*;
+
+    #[test]
+    fn allowed_loopback_hosts_produce_parseable_urls() {
+        for (host, expected) in [
+            ("127.0.0.1", "http://127.0.0.1:2255"),
+            ("localhost", "http://localhost:2255"),
+            ("::1", "http://[::1]:2255"),
+        ] {
+            assert!(is_allowed_link_dump_host(host));
+            let settings = LinkDumpSettings {
+                server_enabled: true,
+                host: host.into(),
+                port: 2255,
+                created_at: String::new(),
+                updated_at: String::new(),
+            };
+            let address = link_dump_server_url(&settings);
+            assert_eq!(address, expected);
+            let parsed = tauri::Url::parse(&address).unwrap();
+            assert_eq!(parsed.scheme(), "http");
+            assert_eq!(parsed.port(), Some(2255));
+        }
+        for host in ["0.0.0.0", "::", "2001:db8::1", "example.com"] {
+            assert!(!is_allowed_link_dump_host(host));
+        }
+    }
 }

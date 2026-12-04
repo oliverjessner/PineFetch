@@ -84,7 +84,7 @@ WO: `src-tauri/src/video_urls.rs:334–347`; Übernahme in den Browser-Import-Se
 
 Problem: Die Hostprüfung akzeptiert Loopback-IP-Adressen und damit `::1`. Die URL-Erzeugung setzt diesen Host anschließend ungeklammert in `http://{}:{}` ein. Es entsteht etwa `http://::1:2255`, keine nutzbare HTTP-URL. Die angezeigte/weitergereichte Adresse ist damit für einen ausdrücklich erlaubten Host falsch; über den separaten Socket-Bind-Vertrag wird hier keine Aussage getroffen.
 
-Lösung: IPv6-Hosts bei der URL-Erzeugung korrekt klammern beziehungsweise die vorhandene URL-/Adressformatierung verwenden. `127.0.0.1`, `localhost` und `::1` als reine Formatierungsfälle prüfen; die Loopbackbegrenzung erhalten.
+Lösung: **Erledigt** auf `fix/review-11-ipv6-import-url`: Die Status-URL formatiert IPv6-Adressen mit Klammern über die vorhandene IP-Adressdarstellung. Ein nativer Test prüft die exakten, parsebaren URLs für `127.0.0.1`, `localhost` und `::1` sowie weiterhin abgewiesene öffentliche Hosts. Der Socket-Bind-Vertrag bleibt außerhalb dieses Formatierungsfixes. Test, Rustformat und Diffprüfung bestanden.
 
 # Satzzeichenprüfung lehnt gültige KI-Zusammenfassungen ab
 

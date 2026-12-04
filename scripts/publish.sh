@@ -114,6 +114,13 @@ if [ -n "$(git status --porcelain)" ]; then
     fi
 fi
 
+RELEASE_COMMIT=$(git rev-parse HEAD)
+RELEASE_BRANCH=$(git branch --show-current)
+if [ -z "$RELEASE_BRANCH" ]; then
+    echo "Check out a branch before publishing." >&2
+    exit 1
+fi
+
 echo "Cleaning previous builds..."
 rm -rf "$BUNDLE_DIR"
 mkdir -p "$BUNDLE_DIR"
@@ -134,7 +141,18 @@ OUT="$DMG_DIR/PineFetch_${VERSION}_aarch64_adhoc.dmg"
 hdiutil create -volname "PineFetch" -srcfolder "$APP" -ov -format UDZO "$OUT"
 echo "Created $OUT"
 
-git push origin HEAD
+if [ "$(git rev-parse HEAD)" != "$RELEASE_COMMIT" ] ||
+    [ "$(git branch --show-current)" != "$RELEASE_BRANCH" ] ||
+    [ -n "$(git status --porcelain)" ]; then
+    echo "Source changed during the build. Build output is preserved; publish again from a stable checkout." >&2
+    exit 1
+fi
+git push origin "$RELEASE_COMMIT:refs/heads/$RELEASE_BRANCH"
+REMOTE_COMMIT=$(git ls-remote origin "refs/heads/$RELEASE_BRANCH" | awk '{ print $1 }')
+if [ "$REMOTE_COMMIT" != "$RELEASE_COMMIT" ]; then
+    echo "The remote branch does not match the built commit. Build output is preserved." >&2
+    exit 1
+fi
 
 cp "$LOCAL_CHANGELOG" "$TMP_CHANGELOG"
 awk -v version="$VERSION" '
@@ -150,8 +168,14 @@ fi
 echo "Creating GitHub release $TAG on $RELEASE_REPO..."
 gh release create "$TAG" "$OUT" \
     --repo "$RELEASE_REPO" \
+    --target "$RELEASE_COMMIT" \
     --title "PineFetch $TAG" \
     --notes-file "$TMP_RELEASE_NOTES"
+TAG_COMMIT=$(gh api "repos/$RELEASE_REPO/git/ref/tags/$TAG" --jq '.object.sha')
+if [ "$TAG_COMMIT" != "$RELEASE_COMMIT" ]; then
+    echo "The release tag does not match the built commit. Release and build output are preserved; inspect the tag before updating Homebrew." >&2
+    exit 1
+fi
 
 echo "Updating Homebrew cask..."
 DMG_SHA256=$(shasum -a 256 "$OUT" | awk '{ print $1 }')

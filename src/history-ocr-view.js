@@ -46,6 +46,8 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
         copying: false,
         pendingSelection: null,
         renderedRows: null,
+        renderedQuery: null,
+        renderedRevision: null,
         rowElements: new Map(),
         cleanupRows: () => {},
         emptyMessage: '',
@@ -256,14 +258,19 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
         els.historyOcrDuplicatesBtn.textContent = state.cleaning ? 'Checking duplicates…' : 'Remove All Duplicates';
         els.historyOcrSearchInput.disabled = !hasResult() || state.cleaning || state.deleting;
         const rows = state.rows;
+        const query = trimSearchQuery(els.historyOcrSearchInput.value);
+        const revision = state.content?.result_revision;
         if (
             state.selected &&
             (state.selected.revision !== state.content?.result_revision ||
                 !rows.some(row => rowKey(row) === rowKey(state.selected)))
         )
             clearFrame();
-        if (state.renderedRows !== rows) {
+        // Loaded text and match ranges produce new rows; job progress does not.
+        if (state.renderedRows !== rows || state.renderedRevision !== revision) {
             state.renderedRows = rows;
+            state.renderedQuery = query;
+            state.renderedRevision = revision;
             const scrollTop = els.historyOcrListViewport.scrollTop;
             const focusedItem = document.activeElement?.closest('[data-ocr-key]');
             const focusedKey = els.historyOcrText.contains(focusedItem) ? focusedItem?.dataset.ocrKey : null;
@@ -271,11 +278,7 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
             state.cleanupRows();
             state.rowElements.clear();
             for (const row of pager.window(rows)) {
-                const { item, time, text } = createTextEntry(
-                    row,
-                    trimSearchQuery(els.historyOcrSearchInput.value),
-                    row.ranges
-                );
+                const { item, time, text } = createTextEntry(row, query, row.ranges);
                 item.classList.add('pinefetch-ocr-result');
                 item.dataset.ocrKey = rowKey(row);
                 time.classList.add('pinefetch-ocr-select');
@@ -300,9 +303,11 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
             els.historyOcrListViewport.scrollTop = scrollTop;
             if (focusedKey) state.rowElements.get(focusedKey)?.time.focus({ preventScroll: true });
         }
-        const query = trimSearchQuery(els.historyOcrSearchInput.value);
-        for (const { item, row } of state.rowElements.values())
-            highlightText(item.querySelector('.oj-text'), row.text, query, row.ranges);
+        if (state.renderedQuery !== query) {
+            for (const { item, row } of state.rowElements.values())
+                highlightText(item.querySelector('.oj-text'), row.text, query, row.ranges);
+            state.renderedQuery = query;
+        }
         const loaded = !state.pageLoading && state.loadedQuery === query;
         els.historyOcrResultCount.hidden = !hasResult();
         const count = query ? state.content?.matched_count : state.content?.total_count;

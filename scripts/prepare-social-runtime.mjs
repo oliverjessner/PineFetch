@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ await withMutationLock(
     root,
     async () => {
         const runtime = join(root, 'src-tauri/resources/social-runtime');
+        const previous = `${runtime}.previous`;
         const nodeVersion = '26.10.0';
         const platform = process.platform;
         const arch = process.arch;
@@ -38,23 +39,67 @@ await withMutationLock(
                 ],
                 { cwd: directory, encoding: 'utf8', timeout: 30000 }
             );
-        try {
-            if (
-                (await readFile(join(runtime, '.inputs'), 'utf8')) === key &&
-                (await readFile(join(runtime, 'social-insights.cjs'))).equals(inputs[2]) &&
-                (await readFile(join(runtime, 'social-browser.cjs'))).equals(inputs[3]) &&
-                execFileSync(join(runtime, nodeName), ['--version'], { encoding: 'utf8' }).trim() === `v${nodeVersion}`
-            ) {
-                execFileSync(join(runtime, nodeName), ['-e', "require('fetchary'); require('./social-insights.cjs')"], {
-                    cwd: runtime,
-                    stdio: 'ignore',
-                });
-                process.stdout.write(verify(runtime));
-                console.log('[social-runtime] Reusing bundled Node, Fetchary and Chromium.');
-                return;
+        const validateRuntime = async directory => {
+            try {
+                const info = await lstat(directory);
+                if (!info.isDirectory() || info.isSymbolicLink()) return null;
+                if (
+                    execFileSync(join(directory, nodeName), ['--version'], {
+                        encoding: 'utf8',
+                        timeout: 30000,
+                    }).trim() !== `v${nodeVersion}`
+                )
+                    return null;
+                execFileSync(
+                    join(directory, nodeName),
+                    ['-e', "require('fetchary'); require('./social-insights.cjs')"],
+                    {
+                        cwd: directory,
+                        stdio: 'ignore',
+                        timeout: 30000,
+                    }
+                );
+                return verify(directory);
+            } catch {
+                return null;
             }
-        } catch {
-            /* Build the missing or invalid runtime in isolation. */
+        };
+        const currentRuntime = async directory => {
+            try {
+                if (
+                    (await readFile(join(directory, '.inputs'), 'utf8')) !== key ||
+                    !(await readFile(join(directory, 'social-insights.cjs'))).equals(inputs[2]) ||
+                    !(await readFile(join(directory, 'social-browser.cjs'))).equals(inputs[3])
+                )
+                    return null;
+                return validateRuntime(directory);
+            } catch {
+                return null;
+            }
+        };
+        const previousExists = await lstat(previous).then(
+            () => true,
+            error => {
+                if (error.code === 'ENOENT') return false;
+                throw error;
+            }
+        );
+        if (previousExists) {
+            if ((await currentRuntime(runtime)) !== null) {
+                await rm(previous, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+            } else if ((await validateRuntime(previous)) !== null) {
+                // A crash between the publication renames leaves the valid
+                // installation here. Restore it before cache checks/downloads.
+                await rm(runtime, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+                await rename(previous, runtime);
+                console.log('[social-runtime] Restored the previous bundled runtime.');
+            }
+        }
+        const cached = await currentRuntime(runtime);
+        if (cached !== null) {
+            process.stdout.write(cached);
+            console.log('[social-runtime] Reusing bundled Node, Fetchary and Chromium.');
+            return;
         }
 
         await mkdir(runtime, { recursive: true });
@@ -149,7 +194,6 @@ await withMutationLock(
             );
             await writeFile(join(stage, '.inputs'), key);
             // Preserve the previous valid runtime until every preparation step succeeds.
-            const previous = `${runtime}.previous`;
             await rm(previous, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
             await rename(runtime, previous);
             try {

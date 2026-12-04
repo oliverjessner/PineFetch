@@ -28,7 +28,7 @@ WO: `src/browser-import-view.js:130–147,173–240`, Server speichern/neustarte
 
 Problem: Generate Secret, Save Server und Restart besitzen keine Pending-Sperre. Zwei schnelle Generate-Klicks erzeugen zwei Verbindungen, aber nur ein Secret bleibt sichtbar. Verspätete Übersichten können neuere Serverwerte überschreiben. Wird während eines gehaltenen Kopiervorgangs ein neues Secret erzeugt, leert die alte Copy-Fertigstellung auch dessen Ausgabefeld. `pendingConnectionActions` schützt ausschließlich Revoke/Delete.
 
-Lösung: Gleichartige Mutationen bis zum Abschluss sperren und Serveränderungen serialisieren. Ergebnisse an ihre auslösende Aktion binden; nach Copy nur den tatsächlich kopierten Secret-Wert entfernen. Die Fälle mit gehaltenen Antworten testen, ohne echte Verbindungen anzulegen.
+Lösung: **Erledigt** auf `fix/review-04-browser-import-actions`: Gemeinsame Pending-Sperren schützen Server- und Secretmutationen; laufende Anfangsabfragen werden beendet und Antworten ändern ausschließlich ihren Datenbereich. Copy-Erfolg/-Fehler bleiben an den kopierten Secretwert gebunden, erzeugte Secrets bleiben bei Refreshfehlern sichtbar. Geprüft: Browser-Import-Unitfälle, neue Race-/Fehler-/Retry-Regression, bestehende Statusprüfung und vollständige Settings-Suite in Chromium/WebKit sowie ESLint, Prettier und Diffprüfung bestanden; ausschließlich synthetische Secrets/Settings verwendet.
 
 # Alte Statistikantwort entfernt aktuellen History-Filter
 

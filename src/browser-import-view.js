@@ -5,6 +5,29 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
     const state = { linkDump: null, generatedLinkDumpSecret: null };
     let linkDumpSyncPromise = null;
     const pendingConnectionActions = new Set();
+    let serverActionPending = false;
+    let secretMutationPending = false;
+    let copyPending = false;
+
+    const setServerActionPending = pending => {
+        serverActionPending = pending;
+        for (const control of [
+            els.saveLinkDumpServerBtn,
+            els.restartLinkDumpServerBtn,
+            els.linkDumpPort,
+            els.linkDumpServerEnabled,
+        ])
+            if (control) control.disabled = pending;
+        for (const button of [els.saveLinkDumpServerBtn, els.restartLinkDumpServerBtn])
+            button?.setAttribute('aria-busy', String(pending));
+    };
+    const setSecretMutationPending = pending => {
+        secretMutationPending = pending;
+        for (const control of [els.generateLinkDumpSecretBtn, els.linkDumpSecretName])
+            if (control) control.disabled = pending;
+        els.generateLinkDumpSecretBtn?.setAttribute('aria-busy', String(pending));
+        for (const button of els.linkDumpSecretList?.querySelectorAll('button') || []) button.disabled = pending;
+    };
 
     const formatDateTime = value => {
         if (!value) return '-';
@@ -54,10 +77,10 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
     };
 
     const renderLinkDumpSecrets = secrets => {
-        if (!els.linkDumpSecretList) return;
         if (state.linkDump) {
             state.linkDump = { ...state.linkDump, secrets };
         }
+        if (!els.linkDumpSecretList) return;
         const visibleSecrets = Array.isArray(secrets)
             ? secrets.filter(connection => `${connection.status || ''}`.toLowerCase() !== 'deleted')
             : [];
@@ -100,6 +123,7 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
                 revokeBtn.className = 'oj-button oj-button-ghost';
                 revokeBtn.type = 'button';
                 revokeBtn.textContent = 'Revoke';
+                revokeBtn.disabled = secretMutationPending;
                 revokeBtn.onclick = () =>
                     confirmConnectionAction(connection.id, 'Revoke', revokeLinkDumpSecret, revokeBtn);
                 actions.appendChild(revokeBtn);
@@ -110,6 +134,7 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
                 deleteBtn.className = 'oj-button oj-button-danger';
                 deleteBtn.type = 'button';
                 deleteBtn.textContent = 'Delete';
+                deleteBtn.disabled = secretMutationPending;
                 deleteBtn.onclick = () =>
                     confirmConnectionAction(connection.id, 'Delete', deleteLinkDumpSecret, deleteBtn);
                 actions.appendChild(deleteBtn);
@@ -121,27 +146,34 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
         els.linkDumpSecretList.replaceChildren(fragment);
     };
 
-    const renderLinkDumpOverview = overview => {
-        state.linkDump = overview;
-        const settings = overview?.settings || {};
-        const serverStatus = overview?.server_status || {};
-        if (els.linkDumpServerUrl) {
-            els.linkDumpServerUrl.value =
-                serverStatus.url || `http://${settings.host || '127.0.0.1'}:${settings.port || 2255}`;
+    const renderLinkDumpOverview = (overview, { server = true, secrets = true } = {}) => {
+        if (!server && !secrets) return;
+        state.linkDump ||= {};
+        if (server) {
+            const settings = overview?.settings || {};
+            const serverStatus = overview?.server_status || {};
+            state.linkDump = { ...state.linkDump, settings };
+            if (els.linkDumpServerUrl) {
+                els.linkDumpServerUrl.value =
+                    serverStatus.url || `http://${settings.host || '127.0.0.1'}:${settings.port || 2255}`;
+            }
+            if (els.linkDumpPort) {
+                els.linkDumpPort.value = settings.port || 2255;
+            }
+            if (els.linkDumpServerEnabled) {
+                els.linkDumpServerEnabled.checked = settings.server_enabled !== false;
+            }
+            applyLinkDumpServerStatus(serverStatus);
         }
-        if (els.linkDumpPort) {
-            els.linkDumpPort.value = settings.port || 2255;
-        }
-        if (els.linkDumpServerEnabled) {
-            els.linkDumpServerEnabled.checked = settings.server_enabled !== false;
-        }
-        applyLinkDumpServerStatus(serverStatus);
-        renderLinkDumpSecrets(overview?.secrets || []);
+        if (secrets) renderLinkDumpSecrets(overview?.secrets || []);
     };
 
     const syncLinkDumpOverview = () => {
         if (!api.available) return Promise.resolve();
         if (linkDumpSyncPromise) return linkDumpSyncPromise;
+        // Full overviews touch both sections. Mutations finish an existing read
+        // first; no new full read may overtake their section-specific replies.
+        if (serverActionPending || secretMutationPending) return Promise.resolve();
 
         linkDumpSyncPromise = (async () => {
             try {
@@ -171,98 +203,137 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
     };
 
     const saveLinkDumpServer = async () => {
-        if (!api.available) return;
+        if (!api.available || serverActionPending) return;
         const port = Number(els.linkDumpPort.value);
         if (!Number.isInteger(port) || port < 1 || port > 65535) {
             setLinkDumpStatusText('Port must be between 1 and 65535.', true);
             return;
         }
+        const enabled = Boolean(els.linkDumpServerEnabled.checked);
 
+        setServerActionPending(true);
         try {
+            await linkDumpSyncPromise;
+            els.linkDumpPort.value = port;
+            els.linkDumpServerEnabled.checked = enabled;
             const overview = await api.updateLinkDumpSettings({
                 patch: {
-                    server_enabled: Boolean(els.linkDumpServerEnabled.checked),
+                    server_enabled: enabled,
                     port,
                 },
             });
-            renderLinkDumpOverview(overview);
+            renderLinkDumpOverview(overview, { secrets: false });
             appendLog('[link-dump] server settings saved', false);
         } catch (err) {
             setLinkDumpStatusText(`${err}`, true);
             appendLog(`[link-dump] ${err}`, true);
+        } finally {
+            setServerActionPending(false);
         }
     };
 
     const restartLinkDumpServer = async () => {
-        if (!api.available) return;
+        if (!api.available || serverActionPending) return;
+        setServerActionPending(true);
         try {
+            await linkDumpSyncPromise;
             applyLinkDumpServerStatus(await api.restartLinkDumpServer());
             appendLog('[link-dump] server restarted', false);
         } catch (err) {
             setLinkDumpStatusText(`${err}`, true);
             appendLog(`[link-dump] ${err}`, true);
+        } finally {
+            setServerActionPending(false);
         }
     };
 
     const generateLinkDumpSecret = async () => {
-        if (!api.available) return;
+        if (!api.available || secretMutationPending) return;
+        const name = els.linkDumpSecretName.value.trim() || null;
+        setSecretMutationPending(true);
+        let generatedSecret = null;
         try {
+            await linkDumpSyncPromise;
             const generated = await api.createLinkDumpSecret({
-                name: els.linkDumpSecretName.value.trim() || null,
+                name,
             });
+            generatedSecret = generated.secret;
             state.generatedLinkDumpSecret = generated.secret;
             els.generatedLinkDumpSecret.value = generated.secret;
             els.generatedLinkDumpSecretPanel.hidden = false;
             els.linkDumpSecretName.value = '';
             setLinkDumpSecretStatus('Secret generated.');
-            renderLinkDumpOverview(await api.getLinkDumpOverview());
+            renderLinkDumpOverview(await api.getLinkDumpOverview(), { server: false });
         } catch (err) {
-            setLinkDumpSecretStatus(`${err}`, true);
+            setLinkDumpSecretStatus(
+                generatedSecret ? `Secret generated. Connections could not be refreshed: ${err}` : `${err}`,
+                true
+            );
             appendLog(`[link-dump] ${err}`, true);
+        } finally {
+            setSecretMutationPending(false);
         }
     };
 
     const copyGeneratedLinkDumpSecret = async () => {
-        if (!state.generatedLinkDumpSecret) return;
+        if (!state.generatedLinkDumpSecret || copyPending) return;
+        const secret = state.generatedLinkDumpSecret;
+        copyPending = true;
+        els.copyGeneratedLinkDumpSecretBtn.disabled = true;
+        els.copyGeneratedLinkDumpSecretBtn.setAttribute('aria-busy', 'true');
         try {
-            await navigator.clipboard.writeText(state.generatedLinkDumpSecret);
-            state.generatedLinkDumpSecret = null;
-            els.generatedLinkDumpSecret.value = '';
-            els.generatedLinkDumpSecretPanel.hidden = true;
-            setLinkDumpSecretStatus('Secret copied.');
+            await navigator.clipboard.writeText(secret);
+            if (state.generatedLinkDumpSecret === secret) {
+                state.generatedLinkDumpSecret = null;
+                els.generatedLinkDumpSecret.value = '';
+                els.generatedLinkDumpSecretPanel.hidden = true;
+                setLinkDumpSecretStatus('Secret copied.');
+            }
             toast('Secret copied.', { type: 'success' });
         } catch (err) {
-            setLinkDumpSecretStatus(`Copy failed: ${err}`, true);
+            if (state.generatedLinkDumpSecret === secret) setLinkDumpSecretStatus(`Copy failed: ${err}`, true);
             appendLog(`[copy] ${err}`, true);
+        } finally {
+            copyPending = false;
+            els.copyGeneratedLinkDumpSecretBtn.disabled = false;
+            els.copyGeneratedLinkDumpSecretBtn.setAttribute('aria-busy', 'false');
         }
     };
 
     const revokeLinkDumpSecret = async id => {
-        if (!api.available) return;
+        if (!api.available || secretMutationPending) return;
+        setSecretMutationPending(true);
         try {
+            await linkDumpSyncPromise;
             const secrets = await api.revokeLinkDumpSecret({ id });
             renderLinkDumpSecrets(secrets);
             setLinkDumpSecretStatus('Connection revoked.');
         } catch (err) {
             setLinkDumpSecretStatus(`${err}`, true);
             appendLog(`[link-dump] ${err}`, true);
+        } finally {
+            setSecretMutationPending(false);
         }
     };
 
     const deleteLinkDumpSecret = async id => {
-        if (!api.available) return;
+        if (!api.available || secretMutationPending) return;
+        setSecretMutationPending(true);
         try {
+            await linkDumpSyncPromise;
             const secrets = await api.deleteLinkDumpSecret({ id });
             renderLinkDumpSecrets(secrets);
             setLinkDumpSecretStatus('Connection deleted.');
         } catch (err) {
             setLinkDumpSecretStatus(`${err}`, true);
             appendLog(`[link-dump] ${err}`, true);
+        } finally {
+            setSecretMutationPending(false);
         }
     };
 
     const confirmConnectionAction = async (id, label, action, trigger) => {
-        if (pendingConnectionActions.has(id)) return;
+        if (secretMutationPending || pendingConnectionActions.has(id)) return;
         pendingConnectionActions.add(id);
         trigger.focus({ preventScroll: true });
         try {
@@ -299,7 +370,7 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
     return Object.freeze({
         applyLinkDumpServerStatus,
         bindEvents,
-        hasOverview: () => Boolean(state.linkDump),
+        hasOverview: () => Boolean(state.linkDump?.settings && Array.isArray(state.linkDump?.secrets)),
         syncLinkDumpOverview,
     });
 };

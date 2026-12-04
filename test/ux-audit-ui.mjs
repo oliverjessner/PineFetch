@@ -870,6 +870,319 @@ const cases = {
         assert.equal(await status.evaluate(node => node.classList.contains('oj-status-error')), false);
         assert.equal(await page.evaluate(() => globalThis.__ux.config.faster_whisper_model), 'small');
     },
+    'browser-import-actions': async page => {
+        await page.evaluate(() => {
+            const ui = globalThis.__ux;
+            ui.importState = {
+                settings: { server_enabled: true, host: '127.0.0.1', port: 2255 },
+                server_status: { status: 'running', url: 'http://127.0.0.1:2255' },
+                secrets: [],
+            };
+            ui.holdOverviewOnce = true;
+            ui.responses.get_link_dump_overview = () => {
+                const snapshot = structuredClone(ui.importState);
+                if (!ui.holdOverviewOnce) return snapshot;
+                ui.holdOverviewOnce = false;
+                return new Promise(resolve => {
+                    ui.releaseOverview = () => {
+                        ui.releaseOverview = null;
+                        resolve(snapshot);
+                    };
+                });
+            };
+            ui.responses.update_link_dump_settings = ({ patch }) => {
+                Object.assign(ui.importState.settings, patch);
+                ui.importState.server_status.url = `http://127.0.0.1:${patch.port}`;
+                const snapshot = structuredClone(ui.importState);
+                if (!ui.holdServerReplyOnce) return snapshot;
+                ui.holdServerReplyOnce = false;
+                return new Promise(resolve => {
+                    ui.releaseServerReply = () => {
+                        ui.releaseServerReply = null;
+                        resolve(snapshot);
+                    };
+                });
+            };
+            ui.responses.restart_link_dump_server = () => ui.importState.server_status;
+            ui.responses.create_link_dump_secret = ({ name }) => {
+                const id = `fixture-secret-${ui.importState.secrets.length + 1}`;
+                ui.importState.secrets.push({ id, name, status: 'active', created_at: '2026-12-04 10:00:00' });
+                return { secret: id };
+            };
+            ui.responses.revoke_link_dump_secret = ({ id }) => {
+                ui.importState.secrets.find(secret => secret.id === id).status = 'revoked';
+                return ui.importState.secrets;
+            };
+            ui.responses.delete_link_dump_secret = ({ id }) => {
+                ui.importState.secrets = ui.importState.secrets.filter(secret => secret.id !== id);
+                return ui.importState.secrets;
+            };
+            Object.defineProperty(globalThis.navigator, 'clipboard', {
+                configurable: true,
+                value: {
+                    writeText: async text => {
+                        (ui.copyCalls ||= []).push(text);
+                        if (ui.holdCopy) {
+                            ui.holdCopy = false;
+                            await new Promise((resolve, reject) => {
+                                ui.releaseCopy = fail => {
+                                    ui.releaseCopy = null;
+                                    if (fail) reject(new Error('Synthetic stale clipboard failure'));
+                                    else resolve();
+                                };
+                            });
+                        }
+                        ui.copied = text;
+                    },
+                },
+            });
+        });
+        const count = command =>
+            page.evaluate(command => globalThis.__ux.calls.filter(call => call.command === command).length, command);
+        const port = page.locator('#linkDumpPort');
+        const save = page.locator('#saveLinkDumpServerBtn');
+        const restart = page.locator('#restartLinkDumpServerBtn');
+        const generate = page.locator('#generateLinkDumpSecretBtn');
+        const name = page.locator('#linkDumpSecretName');
+        const copy = page.locator('#copyGeneratedLinkDumpSecretBtn');
+        const secret = page.locator('#generatedLinkDumpSecret');
+        const secretStatus = page.locator('#linkDumpSecretStatus');
+        const serverStatus = page.locator('#linkDumpServerStatusText');
+        const serverReady = () =>
+            page.waitForFunction(() => !globalThis.document.getElementById('saveLinkDumpServerBtn').disabled);
+        const secretReady = () =>
+            page.waitForFunction(() => !globalThis.document.getElementById('generateLinkDumpSecretBtn').disabled);
+        const generateSecret = async label => {
+            await name.fill(label);
+            await generate.click();
+            await secretReady();
+            return secret.inputValue();
+        };
+        await page.locator('#viewSettingsBtn').click();
+        await page.locator('#settingsImportTab').click();
+        await page.waitForFunction(() => typeof globalThis.__ux.releaseOverview === 'function');
+        await port.fill('2256');
+        await save.click();
+        assert(await save.isDisabled());
+        assert.equal(await count('update_link_dump_settings'), 0, 'Initial loading must finish before a mutation');
+        await page.evaluate(() => globalThis.__ux.releaseOverview());
+        await serverReady();
+        await settle(page);
+        assert.equal(await port.inputValue(), '2256', 'A late initial overview must not undo a saved port');
+
+        await page.evaluate(() => {
+            globalThis.__ux.hold('update_link_dump_settings');
+            globalThis.__ux.failures.update_link_dump_settings = 'Synthetic server save failure';
+        });
+        await port.fill('2257');
+        const saves = await count('update_link_dump_settings');
+        const restarts = await count('restart_link_dump_server');
+        await save.click();
+        await page.waitForFunction(() => globalThis.document.getElementById('saveLinkDumpServerBtn').disabled);
+        assert(await restart.isDisabled());
+        assert(await port.isDisabled());
+        assert(await page.locator('#linkDumpServerEnabled').isDisabled());
+        await save.dispatchEvent('click');
+        await restart.dispatchEvent('click');
+        assert.equal(await count('update_link_dump_settings'), saves + 1);
+        assert.equal(await count('restart_link_dump_server'), restarts);
+        await page.evaluate(() => globalThis.__ux.release('update_link_dump_settings'));
+        await serverReady();
+        assert.match(await serverStatus.textContent(), /Synthetic server save failure/);
+        assert.equal(await port.inputValue(), '2257');
+        assert(await restart.isEnabled());
+        assert(await port.isEnabled());
+        await page.evaluate(() => delete globalThis.__ux.failures.update_link_dump_settings);
+        await save.click();
+        await serverReady();
+        assert.equal(await page.evaluate(() => globalThis.__ux.importState.settings.port), 2257);
+
+        await page.evaluate(() => {
+            globalThis.__ux.hold('restart_link_dump_server');
+            globalThis.__ux.failures.restart_link_dump_server = 'Synthetic restart failure';
+        });
+        await restart.click();
+        await page.waitForFunction(() => globalThis.document.getElementById('restartLinkDumpServerBtn').disabled);
+        await save.dispatchEvent('click');
+        await restart.dispatchEvent('click');
+        assert.equal(await count('update_link_dump_settings'), saves + 2);
+        assert.equal(await count('restart_link_dump_server'), restarts + 1);
+        await page.evaluate(() => globalThis.__ux.release('restart_link_dump_server'));
+        await serverReady();
+        assert.match(await serverStatus.textContent(), /Synthetic restart failure/);
+        await page.evaluate(() => delete globalThis.__ux.failures.restart_link_dump_server);
+        await restart.click();
+        await serverReady();
+        assert.equal(await serverStatus.textContent(), '');
+
+        await page.evaluate(() => globalThis.__ux.hold('create_link_dump_secret'));
+        await name.fill('First connection');
+        await generate.click();
+        await page.waitForFunction(() => globalThis.document.getElementById('generateLinkDumpSecretBtn').disabled);
+        assert(await name.isDisabled());
+        await generate.dispatchEvent('click');
+        assert.equal(await count('create_link_dump_secret'), 1);
+        await page.evaluate(() => globalThis.__ux.release('create_link_dump_secret'));
+        await secretReady();
+        const firstSecret = await secret.inputValue();
+        await page.evaluate(() => {
+            globalThis.__ux.failures.create_link_dump_secret = 'Synthetic generation failure';
+        });
+        await generate.click();
+        await secretReady();
+        assert.equal(await secret.inputValue(), firstSecret);
+        assert.match(await secretStatus.textContent(), /Synthetic generation failure/);
+        await page.evaluate(() => {
+            delete globalThis.__ux.failures.create_link_dump_secret;
+            globalThis.__ux.holdOverviewOnce = true;
+        });
+        await name.fill('Second connection');
+        await generate.click();
+        await page.waitForFunction(() => typeof globalThis.__ux.releaseOverview === 'function');
+        await port.fill('2258');
+        await save.click();
+        await serverReady();
+        await page.evaluate(() => globalThis.__ux.releaseOverview());
+        await secretReady();
+        assert.equal(await port.inputValue(), '2258', 'A secret-list refresh must not overwrite server settings');
+        assert.equal(await page.locator('#linkDumpServerUrl').inputValue(), 'http://127.0.0.1:2258');
+
+        await page.evaluate(() => {
+            globalThis.__ux.holdServerReplyOnce = true;
+        });
+        await port.fill('2259');
+        await save.click();
+        await page.waitForFunction(() => typeof globalThis.__ux.releaseServerReply === 'function');
+        await generateSecret('Third connection');
+        assert.equal(await page.locator('.pinefetch-link-dump-secret-item').count(), 3);
+        await page.evaluate(() => globalThis.__ux.releaseServerReply());
+        await serverReady();
+        assert.equal(
+            await page.locator('.pinefetch-link-dump-secret-item').count(),
+            3,
+            'A server reply must retain newer connections'
+        );
+
+        for (const fail of [false, true]) {
+            await page.evaluate(() => {
+                globalThis.__ux.holdCopy = true;
+            });
+            await copy.click();
+            await page.waitForFunction(() => typeof globalThis.__ux.releaseCopy === 'function');
+            assert(await copy.isDisabled());
+            assert.equal(await copy.getAttribute('aria-busy'), 'true');
+            const copies = await page.evaluate(() => globalThis.__ux.copyCalls.length);
+            await copy.dispatchEvent('click');
+            assert.equal(await page.evaluate(() => globalThis.__ux.copyCalls.length), copies);
+            const replacement = await generateSecret(`Replacement ${fail}`);
+            await page.evaluate(fail => globalThis.__ux.releaseCopy(fail), fail);
+            await page.waitForFunction(
+                () => !globalThis.document.getElementById('copyGeneratedLinkDumpSecretBtn').disabled
+            );
+            assert.equal(await secret.inputValue(), replacement);
+            assert(await page.locator('#generatedLinkDumpSecretPanel').isVisible());
+            assert.equal(await secretStatus.textContent(), 'Secret generated.');
+        }
+        await page.evaluate(() => {
+            globalThis.__ux.failCopyOnce = true;
+            const write = globalThis.navigator.clipboard.writeText;
+            globalThis.navigator.clipboard.writeText = async text => {
+                if (globalThis.__ux.failCopyOnce) {
+                    globalThis.__ux.failCopyOnce = false;
+                    throw new Error('Synthetic current clipboard failure');
+                }
+                return write(text);
+            };
+        });
+        const lastSecret = await secret.inputValue();
+        await copy.click();
+        await page.waitForFunction(
+            () => !globalThis.document.getElementById('copyGeneratedLinkDumpSecretBtn').disabled
+        );
+        assert.equal(await secret.inputValue(), lastSecret);
+        assert.match(await secretStatus.textContent(), /Synthetic current clipboard failure/);
+        await copy.click();
+        await page.locator('#generatedLinkDumpSecretPanel').waitFor({ state: 'hidden' });
+        assert.equal(await secret.inputValue(), '');
+        assert.equal(await page.evaluate(() => globalThis.__ux.copied), lastSecret);
+
+        await page.evaluate(() => {
+            globalThis.__ux.failures.get_link_dump_overview = 'Synthetic connection refresh failure';
+        });
+        const retainedSecret = await generateSecret('Refresh failure');
+        assert(retainedSecret);
+        assert.match(await secretStatus.textContent(), /Secret generated\. Connections could not be refreshed/);
+        assert(await copy.isEnabled());
+        await page.evaluate(() => delete globalThis.__ux.failures.get_link_dump_overview);
+
+        const revocation = page
+            .locator('.pinefetch-link-dump-secret-item')
+            .first()
+            .getByRole('button', { name: 'Revoke', exact: true });
+        await page.evaluate(() => {
+            globalThis.__ux.hold('revoke_link_dump_secret');
+            globalThis.__ux.failures.revoke_link_dump_secret = 'Synthetic revoke failure';
+        });
+        await revocation.click();
+        await page
+            .getByRole('dialog', { name: 'Revoke connection?' })
+            .getByRole('button', { name: 'Revoke', exact: true })
+            .click();
+        await page.waitForFunction(() => globalThis.document.getElementById('generateLinkDumpSecretBtn').disabled);
+        const creations = await count('create_link_dump_secret');
+        await generate.dispatchEvent('click');
+        assert.equal(await count('create_link_dump_secret'), creations);
+        assert(await revocation.isDisabled());
+        await page.evaluate(() => globalThis.__ux.release('revoke_link_dump_secret'));
+        await secretReady();
+        assert.match(await secretStatus.textContent(), /Synthetic revoke failure/);
+        assert(await revocation.isEnabled());
+        await page.evaluate(() => delete globalThis.__ux.failures.revoke_link_dump_secret);
+        await revocation.click();
+        await page
+            .getByRole('dialog', { name: 'Revoke connection?' })
+            .getByRole('button', { name: 'Revoke', exact: true })
+            .click();
+        await page.waitForFunction(
+            () => globalThis.document.getElementById('linkDumpSecretStatus').textContent === 'Connection revoked.'
+        );
+        await secretReady();
+        assert.equal(
+            await page.locator('.pinefetch-link-dump-secret-item').first().locator('.oj-badge').textContent(),
+            'Revoked'
+        );
+        const deletion = page
+            .locator('.pinefetch-link-dump-secret-item')
+            .first()
+            .getByRole('button', { name: 'Delete', exact: true });
+        await page.evaluate(() => {
+            globalThis.__ux.hold('delete_link_dump_secret');
+            globalThis.__ux.failures.delete_link_dump_secret = 'Synthetic delete failure';
+        });
+        await deletion.click();
+        await page
+            .getByRole('dialog', { name: 'Delete connection?' })
+            .getByRole('button', { name: 'Delete', exact: true })
+            .click();
+        await page.waitForFunction(() => globalThis.document.getElementById('generateLinkDumpSecretBtn').disabled);
+        assert(await deletion.isDisabled());
+        await page.evaluate(() => globalThis.__ux.release('delete_link_dump_secret'));
+        await secretReady();
+        assert.match(await secretStatus.textContent(), /Synthetic delete failure/);
+        assert(await deletion.isEnabled());
+        await page.evaluate(() => delete globalThis.__ux.failures.delete_link_dump_secret);
+        await deletion.click();
+        await page
+            .getByRole('dialog', { name: 'Delete connection?' })
+            .getByRole('button', { name: 'Delete', exact: true })
+            .click();
+        await page.waitForFunction(
+            () => globalThis.document.getElementById('linkDumpSecretStatus').textContent === 'Connection deleted.'
+        );
+        await secretReady();
+        assert.equal(await secretStatus.textContent(), 'Connection deleted.');
+        assert.equal(await secret.inputValue(), retainedSecret);
+    },
     'browser-import-status-copy': async page => {
         await page.locator('#viewSettingsBtn').click();
         await page.locator('#settingsImportTab').click();

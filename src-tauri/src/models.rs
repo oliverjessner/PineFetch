@@ -96,7 +96,7 @@ pub(crate) struct DownloadRequest {
     pub(crate) duration_seconds: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub(crate) struct DownloadJob {
     pub(crate) id: String,
     pub(crate) url: String,

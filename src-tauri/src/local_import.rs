@@ -1120,20 +1120,31 @@ fn process_ocr(app: &AppHandle, job: &ImportJob, id: &str) -> Result<(), String>
     }
     phase(app, job, "ocr", 0.0);
     let attempt = crate::commands::start_history_ocr_internal(app.clone(), &state, id.into())?;
+    wait_for_ocr_attempt(&state.db, &state.ocr, id, &attempt.attempt_id, &job.cancel)
+}
+
+pub(super) fn wait_for_ocr_attempt(
+    db: &Database,
+    state: &crate::ocr::OcrState,
+    id: &str,
+    attempt: &str,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
     loop {
-        if job.cancel.load(Ordering::SeqCst) {
-            let _ = state.ocr.cancel(&state.db, id, &attempt.attempt_id);
+        if cancel.load(Ordering::SeqCst) {
+            let _ = state.cancel(db, id, attempt);
             return Err(CANCELLED.into());
         }
-        if let Some(progress) = state.ocr.progress(id)? {
-            match progress.status.as_str() {
-                "completed" => return Ok(()),
-                "failed" | "error" | "cancelled" => {
-                    return Err(progress
-                        .message
-                        .unwrap_or_else(|| "OCR did not finish. Retry OCR in History.".into()))
-                }
-                _ => {}
+        let progress = state.attempt_progress(id, attempt)?.ok_or_else(|| {
+            "OCR attempt is no longer available. Retry OCR in History.".to_string()
+        })?;
+        match progress.status.as_str() {
+            "running" => {}
+            "completed" => return Ok(()),
+            _ => {
+                return Err(progress
+                    .message
+                    .unwrap_or_else(|| "OCR did not finish. Retry OCR in History.".into()))
             }
         }
         std::thread::sleep(Duration::from_millis(150));

@@ -6,6 +6,7 @@ use crate::ocr_rules::{self, FrameBuilder};
 use crate::ocr_store;
 use crate::process::{self, ProcessState};
 use sha2::{Digest, Sha256};
+use std::collections::VecDeque;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -18,9 +19,17 @@ const MAX_FRAME_BYTES: usize = 128 * 1024 * 1024;
 const MAX_PROTOCOL_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_FRAME_LOG_LINE_BYTES: u64 = 65536;
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(120);
+const MAX_FINISHED_ATTEMPTS: usize = 64;
+
+#[derive(Default)]
+struct Registry {
+    active: Option<OcrProgress>,
+    // Keep transient outcomes even when persisting a failed attempt also fails.
+    finished: VecDeque<OcrProgress>,
+}
 
 pub(crate) struct OcrState {
-    active: Mutex<Option<OcrProgress>>,
+    registry: Mutex<Registry>,
     processes: ProcessState,
     worker: Mutex<Option<JoinHandle<()>>>,
     owner: Option<OcrOwner>,
@@ -46,7 +55,7 @@ impl Drop for OcrOwner {
 impl Default for OcrState {
     fn default() -> Self {
         Self {
-            active: Mutex::new(None),
+            registry: Mutex::new(Registry::default()),
             processes: ProcessState::default(),
             worker: Mutex::new(None),
             owner: None,
@@ -91,17 +100,39 @@ impl OcrState {
 
     pub(crate) fn progress(&self, id: &str) -> Result<Option<OcrProgress>, String> {
         Ok(self
-            .active
+            .registry
             .lock()
             .map_err(|_| "OCR state lock poisoned")?
+            .active
             .as_ref()
             .filter(|p| p.history_id == id)
             .cloned())
     }
 
+    pub(crate) fn attempt_progress(
+        &self,
+        id: &str,
+        attempt: &str,
+    ) -> Result<Option<OcrProgress>, String> {
+        let registry = self
+            .registry
+            .lock()
+            .map_err(|_| "OCR state lock poisoned")?;
+        Ok(registry
+            .active
+            .iter()
+            .chain(registry.finished.iter().rev())
+            .find(|progress| progress.history_id == id && progress.attempt_id == attempt)
+            .cloned())
+    }
+
     pub(crate) fn cancel(&self, db: &Database, id: &str, attempt: &str) -> Result<(), String> {
-        let mut active = self.active.lock().map_err(|_| "OCR state lock poisoned")?;
-        let current = active
+        let mut registry = self
+            .registry
+            .lock()
+            .map_err(|_| "OCR state lock poisoned")?;
+        let current = registry
+            .active
             .as_mut()
             .filter(|p| p.history_id == id && p.attempt_id == attempt)
             .ok_or("This OCR attempt is no longer running.")?;
@@ -162,8 +193,11 @@ pub(crate) fn start(
     }
     // Reopening or clicking Start twice returns the existing attempt, including
     // while source preparation is running. The lock also guards job creation.
-    let mut active = state.active.lock().map_err(|_| "OCR state lock poisoned")?;
-    if let Some(current) = active.as_ref() {
+    let mut registry = state
+        .registry
+        .lock()
+        .map_err(|_| "OCR state lock poisoned")?;
+    if let Some(current) = registry.active.as_ref() {
         if current.history_id == id && current.status == "running" {
             return Ok(current.clone());
         }
@@ -187,7 +221,7 @@ pub(crate) fn start(
     };
     state.processes.shutting_down.store(false, Ordering::SeqCst);
     ocr_store::begin(&db, &progress.history_id, &progress.attempt_id)?;
-    *active = Some(progress.clone());
+    registry.active = Some(progress.clone());
     let worker_state = state.clone();
     let worker_progress = progress.clone();
     let worker_db = db.clone();
@@ -197,8 +231,8 @@ pub(crate) fn start(
             emit(worker_progress.clone());
             let identity = fingerprint(&path);
             let result = analyze_validated(&worker_state, &path, &tools, |update| {
-                if let Ok(mut active) = worker_state.active.lock() {
-                    if let Some(p) = active.as_mut().filter(|p| p.status == "running") {
+                if let Ok(mut registry) = worker_state.registry.lock() {
+                    if let Some(p) = registry.active.as_mut().filter(|p| p.status == "running") {
                         match update {
                             AnalysisProgress::Prepared { duration_ms } => {
                                 p.total_duration_ms = duration_ms;
@@ -257,7 +291,7 @@ pub(crate) fn start(
                 "error",
                 &message,
             )?;
-            *active = None;
+            registry.active = None;
             return Err(message);
         }
     }
@@ -270,8 +304,8 @@ pub(super) fn finalize(
     result: Result<OcrResult, String>,
     verify_source: impl FnOnce() -> Result<(), String>,
 ) -> Option<OcrProgress> {
-    let mut active = state.active.lock().ok()?;
-    let current = active.as_mut()?;
+    let mut registry = state.registry.lock().ok()?;
+    let current = registry.active.as_mut()?;
     let stopped = state.processes.shutting_down.load(Ordering::SeqCst);
     let outcome = if stopped {
         Err(if current.status == "cancelled" {
@@ -309,12 +343,19 @@ pub(super) fn finalize(
             });
         }
     }
-    active.take()
+    // Publish the terminal outcome and release the active slot under one lock.
+    // Import polling must never see a gap, including after a storage failure.
+    let progress = registry.active.take()?;
+    registry.finished.push_back(progress.clone());
+    if registry.finished.len() > MAX_FINISHED_ATTEMPTS {
+        registry.finished.pop_front();
+    }
+    Some(progress)
 }
 
 #[cfg(test)]
 pub(super) fn test_active(state: &OcrState, progress: OcrProgress) {
-    *state.active.lock().unwrap() = Some(progress);
+    state.registry.lock().unwrap().active = Some(progress);
 }
 
 fn check_cancel(state: &OcrState) -> Result<(), String> {

@@ -7,7 +7,7 @@ use crate::ocr_store;
 use crate::test_support::TempRoot;
 use rusqlite::Connection;
 use std::fs;
-use std::sync::Arc;
+use std::sync::{atomic::AtomicBool, Arc};
 use std::time::{Duration, Instant};
 
 fn db() -> Database {
@@ -1056,6 +1056,201 @@ fn integration_saved_ocr_and_history_summary_survive_reopening_schema_four() {
         page.ocr_statuses[0].result_created_at,
         saved.result_created_at
     );
+}
+
+#[test]
+fn integration_import_ocr_wait_observes_finalization_and_allows_the_next_attempt() {
+    let db = Arc::new(db());
+    let state = Arc::new(OcrState::default());
+    ocr_store::begin(&db, "video", "import").unwrap();
+    ocr::test_active(&state, progress("import"));
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let waiter_db = db.clone();
+    let waiter_state = state.clone();
+    let waiter = std::thread::spawn(move || {
+        let outcome = crate::local_import::wait_for_ocr_attempt(
+            &waiter_db,
+            &waiter_state,
+            "video",
+            "import",
+            &AtomicBool::new(false),
+        );
+        sender.send(outcome).unwrap();
+    });
+    assert_eq!(
+        ocr::finalize(&db, &state, Ok(result("Imported result")), || Ok(()))
+            .unwrap()
+            .status,
+        "completed"
+    );
+    let outcome = receiver
+        .recv_timeout(crate::test_support::TEST_TIMEOUT)
+        .expect("import must finish after OCR leaves the active slot");
+    waiter.join().unwrap();
+    outcome.unwrap();
+    assert!(state.progress("video").unwrap().is_none());
+    assert!(ocr_store::export_text(&db, "video", None)
+        .unwrap()
+        .ends_with("Imported result"));
+
+    // Completion before the first import poll must work as well.
+    ocr_store::begin(&db, "video", "next").unwrap();
+    ocr::test_active(&state, progress("next"));
+    ocr::finalize(&db, &state, Ok(result("Next result")), || Ok(())).unwrap();
+    crate::local_import::wait_for_ocr_attempt(
+        &db,
+        &state,
+        "video",
+        "next",
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert!(ocr_store::export_text(&db, "video", None)
+        .unwrap()
+        .ends_with("Next result"));
+}
+
+#[test]
+fn integration_import_ocr_wait_reports_terminal_errors_even_when_status_cannot_be_saved() {
+    for failure in [
+        "analysis",
+        "source",
+        "cancelled",
+        "interrupted",
+        "result-storage",
+        "result-and-status-storage",
+    ] {
+        let db = db();
+        let state = OcrState::default();
+        ocr_store::begin(&db, "video", failure).unwrap();
+        ocr::test_active(&state, progress(failure));
+        if failure == "cancelled" {
+            state.cancel(&db, "video", failure).unwrap();
+        } else if failure == "interrupted" {
+            state.stop();
+        } else if failure.contains("storage") {
+            db.lock().unwrap().execute_batch("CREATE TRIGGER fail_ocr_result BEFORE UPDATE OF result_revision ON history_ocr BEGIN SELECT RAISE(ABORT,'synthetic result failure'); END;").unwrap();
+            if failure == "result-and-status-storage" {
+                db.lock().unwrap().execute_batch("CREATE TRIGGER fail_ocr_status BEFORE UPDATE OF last_attempt_status ON history_ocr WHEN NEW.last_attempt_status='error' BEGIN SELECT RAISE(ABORT,'synthetic status failure'); END;").unwrap();
+            }
+        }
+        let outcome = if failure == "analysis" {
+            Err("synthetic analysis failure".into())
+        } else {
+            Ok(result("Uncommitted result"))
+        };
+        let event = ocr::finalize(&db, &state, outcome, || {
+            if failure == "source" {
+                Err("synthetic source replacement".into())
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap();
+        assert!(state.progress("video").unwrap().is_none(), "{failure}");
+        let error = crate::local_import::wait_for_ocr_attempt(
+            &db,
+            &state,
+            "video",
+            failure,
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
+        assert_eq!(error, event.message.unwrap(), "{failure}");
+        assert_ne!(event.status, "completed", "{failure}");
+        let stored = ocr_store::get(&db, "video").unwrap().unwrap();
+        if failure == "result-and-status-storage" {
+            assert_eq!(stored.last_attempt_status, "running");
+            assert!(error.contains("synthetic result failure"));
+            assert!(error.contains("Last attempt status could not be saved"));
+            assert!(error.contains("synthetic status failure"));
+        } else {
+            assert_eq!(stored.last_attempt_status, event.status);
+        }
+        assert!(stored.result_created_at.is_none(), "{failure}");
+    }
+}
+
+#[test]
+fn integration_import_ocr_wait_keeps_attempt_identity_and_cancels_only_its_own_attempt() {
+    let db = db();
+    let state = OcrState::default();
+    ocr_store::begin(&db, "video", "old").unwrap();
+    ocr::test_active(&state, progress("old"));
+    ocr::finalize(&db, &state, Ok(result("Saved result")), || Ok(())).unwrap();
+    ocr_store::begin(&db, "video", "new").unwrap();
+    ocr::test_active(&state, progress("new"));
+    crate::local_import::wait_for_ocr_attempt(&db, &state, "video", "old", &AtomicBool::new(false))
+        .unwrap();
+    for (id, attempt) in [("video", "missing"), ("other-video", "new")] {
+        assert!(crate::local_import::wait_for_ocr_attempt(
+            &db,
+            &state,
+            id,
+            attempt,
+            &AtomicBool::new(false),
+        )
+        .unwrap_err()
+        .contains("no longer available"));
+    }
+    let error = crate::local_import::wait_for_ocr_attempt(
+        &db,
+        &state,
+        "video",
+        "old",
+        &AtomicBool::new(true),
+    )
+    .unwrap_err();
+    assert_eq!(error, "Import cancelled.");
+    assert_eq!(state.progress("video").unwrap().unwrap().status, "running");
+
+    let error = crate::local_import::wait_for_ocr_attempt(
+        &db,
+        &state,
+        "video",
+        "new",
+        &AtomicBool::new(true),
+    )
+    .unwrap_err();
+    assert_eq!(error, "Import cancelled.");
+    let cancelled = ocr::finalize(&db, &state, Ok(result("Late result")), || Ok(())).unwrap();
+    assert_eq!(cancelled.status, "cancelled");
+    assert!(ocr_store::export_text(&db, "video", None)
+        .unwrap()
+        .ends_with("Saved result"));
+}
+
+#[test]
+fn integration_import_ocr_wait_fails_instead_of_waiting_for_an_evicted_attempt() {
+    let db = db();
+    let state = OcrState::default();
+    for index in 0..65 {
+        let attempt = format!("attempt-{index}");
+        ocr_store::begin(&db, "video", &attempt).unwrap();
+        ocr::test_active(&state, progress(&attempt));
+        ocr::finalize(&db, &state, Err("synthetic failure".into()), || Ok(())).unwrap();
+    }
+    assert!(state
+        .attempt_progress("video", "attempt-0")
+        .unwrap()
+        .is_none());
+    assert!(state
+        .attempt_progress("video", "attempt-1")
+        .unwrap()
+        .is_some());
+    assert!(state
+        .attempt_progress("video", "attempt-64")
+        .unwrap()
+        .is_some());
+    assert!(crate::local_import::wait_for_ocr_attempt(
+        &db,
+        &state,
+        "video",
+        "attempt-0",
+        &AtomicBool::new(false),
+    )
+    .unwrap_err()
+    .contains("no longer available"));
 }
 
 #[test]

@@ -204,7 +204,7 @@ WO: `scripts/prepare-social-runtime.mjs:58,144–155`; Vergleich `prepare-whispe
 
 Problem: Wird der Prozess zwischen `rename(runtime, previous)` und `rename(stage, runtime)` beendet, liegt der gültige Stand nur noch unter `.previous`. Der nächste Start erzeugt stattdessen einen leeren Runtimeordner und versucht Downloads/Neuaufbau. Ohne Netz kann er den vorhandenen gültigen Stand nicht nutzen. Die Wiederherstellung greift nur im Catch des noch laufenden ursprünglichen Prozesses.
 
-Lösung: Vor Cacheprüfung und Neuaufbau einen vorhandenen `.previous`-Stand validieren und nach einem unterbrochenen Tausch wiederherstellen, analog zur bestehenden Whisper-Vorbereitung. Abbruch zwischen den beiden Renames gezielt als Wiederanlauffall prüfen.
+Lösung: **Erledigt** auf `fix/review-26-social-runtime-recovery`: Vor Cacheprüfung und Downloads validiert der Vorbereiter einen vorhandenen `.previous`-Stand mit Node-Version, Modulimport und Browserprüfung. Ein unterbrochener Tausch wird wiederhergestellt; ein gültiger aktueller Stand hat Vorrang. Alte Eingaben bleiben nach einer fehlgeschlagenen Offline-Erneuerung am erwarteten Runtimepfad nutzbar, ungültige Backups werden nicht als Cache akzeptiert oder vor erfolgreichem Ersatz gelöscht. Fünf isolierte Wiederanlauffälle mit echten Dateisystem-/Prozessoperationen und gesperrtem Netzwerk plus acht Locktests, ESLint, Prettier und Diffprüfung bestanden. Die eigentliche native Browserfunktion besitzt weiterhin ihre separate Relokations-/Integrationstestabdeckung.
 
 # Designsystem-Synchronisation ersetzt Assets nicht atomar
 

@@ -4,7 +4,7 @@ WO: `src-tauri/src/local_import.rs`, `process_ocr()` (1123–1141); `src-tauri/s
 
 Problem: Der Importpoller beendet seine Schleife nur bei einem terminalen Fortschrittsobjekt. `finalize()` setzt dessen Abschlussstatus unter derselben Sperre, entfernt es mit `active.take()` und liefert es ausschließlich zum Emittieren zurück. Der Poller sieht anschließend dauerhaft `None`. Ein erfolgreicher lokaler Videoimport mit optionalem OCR bleibt deshalb in der Verarbeitungsphase; weitere Imports warten im seriellen Worker. Die bisherigen Tests ersetzen die optionale Verarbeitung und prüfen diesen echten Übergang nicht.
 
-Lösung: Den Abschluss des gestarteten `attempt_id` aus dem gespeicherten OCR-Versuch oder einem begrenzten Abschlussregister lesen. Erfolg, Fehler, Abbruch und Unterbrechung müssen die Warteschleife beenden. Den vollständigen Übergang von OCR-Finalisierung zu Importabschluss testen.
+Lösung: **Erledigt** auf `fix/review-01-import-ocr-completion`: Ein internes Register hält maximal 64 abgeschlossene OCR-Versuche atomar zur Freigabe des aktiven Versuchs fest, auch bei Persistenzfehlern. Der tatsächliche Import-Wartehelper liest genau seinen Versuch und beendet alle Terminalzustände sowie fehlende/verdrängte Versuche. Die aktive UI-Abfrage bleibt erhalten. Geprüft: 40 OCR-Tests einschließlich vier neuer Service-Regressionsfälle für echte Finalisierung, nächsten Versuch, Fehler/Abbruch/Persistenz und Identität; Clippy, Rustformat und Diffprüfung bestanden.
 
 # Release-Tag kann von der gebauten Revision abweichen
 

@@ -96,9 +96,7 @@ pub(super) fn list_link_dump_secrets_from_conn(
     let rows = stmt.query_map([], |row| {
         let revoked_at: Option<String> = row.get(4)?;
         let deleted_at: Option<String> = row.get(5)?;
-        let status = if deleted_at.is_some() {
-            "deleted"
-        } else if revoked_at.is_some() {
+        let status = if revoked_at.is_some() {
             "revoked"
         } else {
             "active"

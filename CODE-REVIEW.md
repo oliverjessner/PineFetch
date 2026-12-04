@@ -268,4 +268,4 @@ WO: `src-tauri/src/link_dump_store.rs:87–113`, `list_link_dump_secrets_from_co
 
 Problem: Die Abfrage liefert ausschließlich Zeilen mit `deleted_at IS NULL`. Der unmittelbar folgende Zweig `if deleted_at.is_some() { "deleted" }` kann deshalb unabhängig von Aufrufer, Plattform oder gespeicherten Altdaten nicht erreicht werden. Der Zweig besitzt keine Seiteneffekte; das Feld selbst ist Teil des bestehenden Antwortformats.
 
-Lösung: Bereits entfernt: nur den unerreichbaren Statuszweig. SQL-Filter, Antwortfeld, Soft-delete, Authentifizierung und sonstige Deleted-Behandlung erhalten. Bestehende List-/Revoke-/Delete-/HTTP-Tests sowie alle Rust-Tests und Clippy vor und nach der Entfernung geprüft; Ergebnisse siehe Prüfumfang.
+Lösung: **Erledigt** auf `fix/review-34-deleted-secret-branch`: Nur der unerreichbare Statuszweig wurde entfernt; SQL-Filter, Antwortfeld, Soft-delete und Authentifizierung bleiben erhalten. Geprüft: alle drei Link-Dump-Secret-Regressionen, Rustformat und Diffprüfung bestanden.

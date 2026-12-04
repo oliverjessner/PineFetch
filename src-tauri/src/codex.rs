@@ -1709,7 +1709,7 @@ mod tests {
             let directory = PrivateDirectory::new().unwrap();
             let script = format!(
                 r#"#!/usr/bin/env python3
-import json, pathlib, sys, time
+import hashlib, json, pathlib, sys, time
 mode = {mode:?}
 args = sys.argv[1:]
 if args == ['--version']:
@@ -1742,7 +1742,7 @@ schema = json.loads(pathlib.Path(args[args.index('--output-schema')+1]).read_tex
 quote = 'The mission reached orbit.'
 source = prompt.get('transcript_evidence', '')
 with pathlib.Path(__file__).with_suffix('.visits').open('a') as log:
- log.write(json.dumps({{'stage':prompt.get('stage',''),'tail_seen':'TAIL_CONFIRMED' in source}}) + '\n')
+ log.write(json.dumps({{'stage':prompt.get('stage',''),'tail_seen':'TAIL_CONFIRMED' in source,'source_sha256':hashlib.sha256(source.encode()).hexdigest()}}) + '\n')
 if source and quote not in source: quote = source.strip()[:40]
 if 'supported' in schema['properties']:
  result = {{'answer':'The mission reached orbit.','supported':True,'evidence':[quote]}}
@@ -1889,6 +1889,20 @@ print(json.dumps({{'type':'turn.completed'}}))
                 .count(),
             chunks.len() * 2
         );
+        let chunk_hashes = visits
+            .iter()
+            .filter(|visit| visit["stage"].as_str().unwrap().starts_with("chunk "))
+            .map(|visit| visit["source_sha256"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        let expected_hashes = chunks
+            .iter()
+            .chain(chunks.iter())
+            .map(|chunk| crate::hashing::sha256_hex(chunk.as_bytes()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            chunk_hashes, expected_hashes,
+            "every chunk must be sent in source order for chat and summary"
+        );
         assert_eq!(
             visits
                 .iter()
@@ -1900,8 +1914,7 @@ print(json.dumps({{'type':'turn.completed'}}))
 
     #[test]
     #[cfg(unix)]
-    fn integration_mock_rejects_prompt_injection_as_instructions_and_canonicalizes_insufficient_answer(
-    ) {
+    fn integration_mock_canonicalizes_insufficient_answer_for_untrusted_transcript() {
         let processes = ProcessState::default();
         let operation = ProcessState::default();
         let mock = MockCli::new("unsupported");

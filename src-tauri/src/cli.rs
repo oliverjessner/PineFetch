@@ -1818,6 +1818,102 @@ mod tests {
         );
     }
 
+    #[test]
+    fn integration_cli_frame_limit_counts_utf8_bytes_and_requires_the_final_newline() {
+        fn receive(bytes: &[u8], limit: u64) -> Result<Result<String, String>, String> {
+            use std::io::Write;
+
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let mut writer = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            let (mut reader, _) = listener.accept().unwrap();
+            super::configure_stream(&writer).unwrap();
+            super::configure_stream(&reader).unwrap();
+            writer.write_all(bytes).unwrap();
+            writer.shutdown(std::net::Shutdown::Write).unwrap();
+            super::read_message_with_limit(&mut reader, limit)
+        }
+
+        let text = "Grüße 🌲".repeat(2);
+        let mut frame = serde_json::to_vec(&Ok::<_, String>(&text)).unwrap();
+        frame.push(b'\n');
+        let exact_limit = frame.len() as u64;
+        assert_eq!(receive(&frame, exact_limit).unwrap().unwrap(), text);
+        assert!(receive(&frame, exact_limit - 1).is_err());
+        let character_count = std::str::from_utf8(&frame).unwrap().chars().count() as u64;
+        assert!(character_count < exact_limit);
+        assert!(receive(&frame, character_count).is_err());
+        assert!(receive(&frame[..frame.len() - 1], exact_limit).is_err());
+    }
+
+    #[test]
+    fn integration_lost_cli_response_never_resends_a_mutating_command() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{mpsc, Arc};
+        use std::time::{Duration, Instant};
+
+        let root = crate::test_support::TempRoot::new("cli-lost-response");
+        let path = root.path("endpoint.json");
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let endpoint = Endpoint {
+            port: listener.local_addr().unwrap().port(),
+            token: "lost-response-token".into(),
+        };
+        fs::write(&path, serde_json::to_vec(&endpoint).unwrap()).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let server_stop = stop.clone();
+        let (sent, received) = mpsc::channel();
+        let server = thread::spawn(move || {
+            let deadline = Instant::now() + crate::test_support::TEST_TIMEOUT;
+            let mut requests = 0;
+            while !server_stop.load(Ordering::SeqCst) {
+                assert!(
+                    Instant::now() < deadline,
+                    "CLI client did not finish after response loss"
+                );
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        super::configure_stream(&stream).unwrap();
+                        let request: Request = read_message(&mut stream).unwrap();
+                        sent.send(super::authorize(request, "lost-response-token").unwrap())
+                            .unwrap();
+                        requests += 1;
+                        if requests > 1 {
+                            // Keep an erroneous retry observable without trapping the
+                            // client in another unanswered read.
+                            super::write_response(
+                                &mut stream,
+                                &Err("unexpected repeated mutation".into()),
+                            )
+                            .unwrap();
+                        }
+                        // The first request was accepted, but its response is lost.
+                        // A retry could duplicate a real queue mutation.
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(error) => panic!("lost-response endpoint accept failed: {error}"),
+                }
+            }
+        });
+        let command = CliCommand::QueueAdd {
+            link: "https://example.com/accepted-once".into(),
+            preset: "best".into(),
+        };
+        let mut launches = 0;
+        let result = send_command(&path, command.clone(), || {
+            launches += 1;
+            Err("must not launch after an accepted request".into())
+        });
+        stop.store(true, Ordering::SeqCst);
+        server.join().unwrap();
+        assert!(result.unwrap_err().contains("CLI message"));
+        assert_eq!(launches, 0);
+        assert_eq!(received.into_iter().collect::<Vec<_>>(), vec![command]);
+        assert!(!path.with_extension("startup.lock").exists());
+    }
+
     fn mock_endpoint(
         path: &Path,
         expected: CliCommand,

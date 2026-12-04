@@ -51,16 +51,17 @@ fn job(root: &TempRoot, id: &str, transcript: bool) -> DownloadJob {
 }
 
 fn assert_uncommitted(conn: &Connection, id: &str, expected_receipt: &str) {
-    let counts: (i64, i64, i64) = conn
+    let counts: (i64, i64, i64, i64) = conn
         .query_row(
             "SELECT (SELECT COUNT(*) FROM history_entries),
                     (SELECT COUNT(*) FROM captions),
-                    (SELECT COUNT(*) FROM transcriptions)",
+                    (SELECT COUNT(*) FROM transcriptions),
+                    (SELECT COUNT(*) FROM history_subtitles)",
             [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .unwrap();
-    assert_eq!(counts, (0, 0, 0));
+    assert_eq!(counts, (0, 0, 0, 0));
     let receipt: (String, Option<String>) = conn
         .query_row(
             "SELECT state,history_entry_id FROM job_completions WHERE job_id=?1",
@@ -638,6 +639,226 @@ fn integration_produced_captions_must_remain_readable_unchanged_and_attached_to_
             .unwrap();
         assert_eq!(saved.text, caption.text);
         assert!(saved.file_available);
+    }
+}
+
+fn subtitle_completion_fixture(
+    root: &TempRoot,
+) -> (
+    std::path::PathBuf,
+    SavedCaption,
+    [crate::subtitles::SavedSubtitle; 2],
+) {
+    let output = root.path("speech.txt");
+    fs::write(&output, "Saved transcript Grüße 🌲").unwrap();
+    let media = root.path("media.mp4");
+    fs::write(&media, b"caption synthetic media").unwrap();
+    let caption = crate::download::prepare_saved_caption(&media, "Saved caption 🌲", true).unwrap();
+    let tracks = [
+        (
+            "de",
+            "vtt",
+            "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nGrüße 🌲\n",
+        ),
+        (
+            "en",
+            "srt",
+            "1\n00:00:01,000 --> 00:00:02,000\nSaved words\n",
+        ),
+    ]
+    .map(|(language, format, text)| {
+        let path = root.path(format!("media.{language}.{format}"));
+        fs::write(&path, text).unwrap();
+        crate::subtitles::SavedSubtitle {
+            path: path.to_string_lossy().into_owned(),
+            language: language.into(),
+            format: format.into(),
+            text: text.into(),
+            source_start_seconds: 42.5,
+        }
+    });
+    (output, caption, tracks)
+}
+
+fn complete_with_subtitles(
+    state: &AppState,
+    job: &DownloadJob,
+    output: &std::path::Path,
+    caption: &SavedCaption,
+    tracks: &[crate::subtitles::SavedSubtitle],
+) -> Result<(), String> {
+    completion::complete_files_with_hook(
+        &state.db,
+        job,
+        completion::CompletionFiles {
+            path: output.to_str(),
+            retained_media_path: None,
+            info: None,
+            captions: std::slice::from_ref(caption),
+            subtitles: tracks,
+            language: Some("de"),
+        },
+        |_| Ok(()),
+    )
+}
+
+#[test]
+fn integration_produced_subtitles_are_rechecked_before_completion_and_retry_after_repair() {
+    for failure in ["missing", "directory", "changed", "invalid-utf8"] {
+        let root = TempRoot::new("completion-subtitle-source");
+        let initial = state(&root);
+        let mut job = job(&root, "produced-subtitles", true);
+        job.save_creator_subtitles = true;
+        let (output, caption, tracks) = subtitle_completion_fixture(&root);
+        let failed = std::path::Path::new(&tracks[1].path);
+        completion::begin(&initial.db, &job).unwrap();
+        match failure {
+            "missing" => fs::remove_file(failed).unwrap(),
+            "directory" => {
+                fs::remove_file(failed).unwrap();
+                fs::create_dir(failed).unwrap();
+            }
+            "changed" => fs::write(failed, "Changed after extraction").unwrap(),
+            "invalid-utf8" => fs::write(failed, [0xff, 0xfe]).unwrap(),
+            _ => unreachable!(),
+        }
+        let result = complete_with_subtitles(&initial, &job, &output, &caption, &tracks);
+        assert!(
+            result.as_ref().unwrap_err().contains("preserved"),
+            "{failure}"
+        );
+        failed_completion_is_an_error(&job, output.to_str(), result);
+        assert_uncommitted(&initial.db.lock().unwrap(), &job.id, "output_ready");
+        assert_eq!(
+            fs::read_to_string(&output).unwrap(),
+            "Saved transcript Grüße 🌲"
+        );
+        assert_eq!(fs::read_to_string(&tracks[0].path).unwrap(), tracks[0].text);
+        assert_eq!(
+            fs::read_to_string(caption.caption_path.as_ref().unwrap()).unwrap(),
+            caption.text
+        );
+        drop(initial);
+
+        let reopened = state(&root);
+        assert_uncommitted(&reopened.db.lock().unwrap(), &job.id, "output_ready");
+        if failed.is_dir() {
+            fs::remove_dir(failed).unwrap();
+        }
+        fs::write(failed, &tracks[1].text).unwrap();
+        complete_with_subtitles(&reopened, &job, &output, &caption, &tracks).unwrap();
+        let details = get_history_details_from_db(&reopened.db, &job.id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(details.subtitles.len(), 2);
+        assert_eq!(details.captions.len(), 1);
+        assert!(details.transcript.is_some());
+        for track in &tracks {
+            let stored =
+                crate::subtitles::content(&reopened.db.lock().unwrap(), &job.id, &track.path)
+                    .unwrap()
+                    .unwrap();
+            assert_eq!(stored.text, track.text);
+            assert_eq!(stored.summary.source_start_seconds, 42.5);
+            assert!(stored.summary.file_available);
+        }
+    }
+}
+
+#[test]
+fn integration_subtitle_insert_failure_rolls_back_all_completion_rows_and_retries_after_reopen() {
+    let root = TempRoot::new("completion-subtitle-sql");
+    let initial = state(&root);
+    let mut job = job(&root, "subtitle-insert-failure", true);
+    job.save_creator_subtitles = true;
+    let (output, caption, tracks) = subtitle_completion_fixture(&root);
+    completion::begin(&initial.db, &job).unwrap();
+    // Fail on the second track, after History, Transcript, Caption and the first
+    // subtitle have been inserted into the real completion transaction.
+    initial
+        .db
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER fail_second_subtitle BEFORE INSERT ON history_subtitles
+         WHEN NEW.language='en'
+         BEGIN SELECT RAISE(ABORT,'synthetic subtitle insert failure'); END;",
+        )
+        .unwrap();
+    let result = complete_with_subtitles(&initial, &job, &output, &caption, &tracks);
+    assert!(result
+        .as_ref()
+        .unwrap_err()
+        .contains("synthetic subtitle insert failure"));
+    failed_completion_is_an_error(&job, output.to_str(), result);
+    assert_uncommitted(&initial.db.lock().unwrap(), &job.id, "output_ready");
+    assert_eq!(
+        fs::read_to_string(&output).unwrap(),
+        "Saved transcript Grüße 🌲"
+    );
+    assert_eq!(
+        fs::read_to_string(caption.caption_path.as_ref().unwrap()).unwrap(),
+        caption.text
+    );
+    for track in &tracks {
+        assert_eq!(fs::read_to_string(&track.path).unwrap(), track.text);
+    }
+    initial
+        .db
+        .lock()
+        .unwrap()
+        .execute_batch("DROP TRIGGER fail_second_subtitle")
+        .unwrap();
+    drop(initial);
+
+    let reopened = state(&root);
+    assert_uncommitted(&reopened.db.lock().unwrap(), &job.id, "output_ready");
+    complete_with_subtitles(&reopened, &job, &output, &caption, &tracks).unwrap();
+    complete_with_subtitles(&reopened, &job, &output, &caption, &tracks).unwrap();
+    drop(reopened);
+    let durable = state(&root);
+    let details = get_history_details_from_db(&durable.db, &job.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(details.subtitles.len(), 2);
+    assert_eq!(details.captions.len(), 1);
+    assert_eq!(
+        get_history_transcript_from_db(&durable.db, &job.id)
+            .unwrap()
+            .unwrap()
+            .text,
+        "Saved transcript Grüße 🌲"
+    );
+    let counts: (i64, i64, i64, i64, String) = durable
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM history_entries), (SELECT COUNT(*) FROM transcriptions),
+         (SELECT COUNT(*) FROM captions), (SELECT COUNT(*) FROM history_subtitles),
+         state FROM job_completions WHERE job_id=?1",
+            [&job.id],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            },
+        )
+        .unwrap();
+    assert_eq!(counts, (1, 1, 1, 2, "complete".into()));
+    for track in &tracks {
+        let stored = crate::subtitles::content(&durable.db.lock().unwrap(), &job.id, &track.path)
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.text, track.text);
+        assert_eq!(stored.summary.language, track.language);
+        assert_eq!(stored.summary.format, track.format);
+        assert_eq!(stored.summary.source_start_seconds, 42.5);
+        assert!(stored.summary.file_available);
     }
 }
 

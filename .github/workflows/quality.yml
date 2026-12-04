@@ -59,6 +59,16 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Compile and link the release application
         run: npm run build:check
+      - name: Check the prepared native Social browser and relocation
+        run: npm run test:social-browser
+      - name: Ensure native media smoke tools are available
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            brew install ffmpeg
+          fi
+      - name: Check native Vision geometry and variable-frame-rate OCR
+        timeout-minutes: 3
+        run: PINEFETCH_FFMPEG_BIN="$(command -v ffmpeg)" PINEFETCH_FFPROBE_BIN="$(command -v ffprobe)" npm run test:ocr-native
 
   browser-macos:
     name: Browser behavior and layout (macOS)
@@ -81,5 +91,13 @@ jobs:
         run: npm run test:tags-ui
       - name: Check local media import
         run: npm run test:local-import-ui
+      - name: Check independent AI summary and chat lifetimes
+        run: npm run test:ai-ui
+      - name: Check History transcription and cancellation
+        run: npm run test:transcription-ui
+      - name: Check durable queue restoration and interrupted retry
+        run: npm run test:queue-ui
       - name: Check review regressions
         run: node test/ux-audit-ui.mjs
+      - name: Check queue rollback and optional startup failures
+        run: npm run test:frontend-failures

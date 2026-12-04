@@ -180,14 +180,11 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn integration_playback_prepares_h264_aac_with_the_bundled_runtime() {
-        let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/ffmpeg-runtime/bin");
-        let ffmpeg = tools.join("ffmpeg");
-        let ffprobe = tools.join("ffprobe");
-        if !ffmpeg.is_file() || !ffprobe.is_file() {
-            eprintln!("Playback smoke requires npm run prepare:ffmpeg-runtime.");
-            return;
-        }
+    fn integration_playback_prepares_h264_aac_and_preserves_original_media() {
+        // Exercise the real pipeline with host tools; bundle portability is a
+        // separate runtime smoke prerequisite, never inferred from this case.
+        let ffmpeg = crate::test_support::media_tool("ffmpeg");
+        let ffprobe = crate::test_support::media_tool("ffprobe");
         let root = crate::test_support::TempRoot::new("playback-runtime");
         let source = root.path("Grüße #1.mkv");
         let processes = ProcessState::default();
@@ -399,16 +396,13 @@ done
 
     #[test]
     fn integration_audio_playback_supports_renamed_sources_without_changing_originals() {
-        let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/ffmpeg-runtime/bin");
-        let ffmpeg = tools.join(crate::runtime::ffmpeg_tool_name());
-        let ffprobe = tools.join(crate::runtime::ffprobe_tool_name());
-        if !ffmpeg.is_file() || !ffprobe.is_file() {
-            eprintln!("Audio playback smoke requires npm run prepare:ffmpeg-runtime.");
-            return;
-        }
+        let ffmpeg = crate::test_support::media_tool("ffmpeg");
+        let ffprobe = crate::test_support::media_tool("ffprobe");
         let root = crate::test_support::TempRoot::new("playback-audio-runtime");
         let original = root.path("Original song.wav");
-        let made = Command::new(&ffmpeg)
+        let processes = ProcessState::default();
+        let mut generate = Command::new(&ffmpeg);
+        generate
             .args([
                 "-nostdin",
                 "-v",
@@ -420,9 +414,14 @@ done
                 "-c:a",
                 "pcm_s16le",
             ])
-            .arg(&original)
-            .output()
-            .unwrap();
+            .arg(&original);
+        let made = process::run_command_output(
+            generate,
+            None,
+            Some(&processes),
+            Some(Duration::from_secs(20)),
+        )
+        .unwrap();
         assert!(
             made.status.success(),
             "{}",
@@ -432,18 +431,19 @@ done
         fs::rename(original, &source).unwrap();
         let before = crate::hashing::sha256_from_path(source.to_str()).unwrap();
         let prepared = HistoryMediaState::default()
-            .prepare(
-                &root.path("cache"),
-                &source,
-                &ffmpeg,
-                &ProcessState::default(),
-            )
+            .prepare(&root.path("cache"), &source, &ffmpeg, &processes)
             .unwrap();
-        let output = Command::new(ffprobe)
+        let mut probe = Command::new(ffprobe);
+        probe
             .args(["-v", "error", "-show_streams", "-of", "json"])
-            .arg(&prepared)
-            .output()
-            .unwrap();
+            .arg(&prepared);
+        let output = process::run_command_output(
+            probe,
+            None,
+            Some(&processes),
+            Some(Duration::from_secs(20)),
+        )
+        .unwrap();
         assert!(output.status.success());
         let probe: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
         let streams = probe["streams"].as_array().unwrap();

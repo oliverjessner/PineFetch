@@ -408,14 +408,30 @@ mod tests {
             let page = occurrences(&db, "video", query(Some("ocr"), None, offset)).unwrap();
             assert_eq!(page.total, 252);
             assert!(page.entries.len() <= 100);
+            assert_eq!(page.next_offset, offset + page.entries.len() as u32);
+            assert_eq!(page.has_more, u64::from(page.next_offset) < page.total);
+            assert!(
+                page.next_offset > offset || !page.has_more,
+                "occurrence paging stalled"
+            );
             offset = page.next_offset;
             entries.extend(page.entries);
+            assert!(entries.len() <= 252, "occurrence paging repeated entries");
             if !page.has_more {
                 break;
             }
         }
         assert_eq!(entries.len(), 252);
         assert_eq!(entries.last().unwrap().timestamp_ms, Some(250000));
+        assert_eq!(
+            entries
+                .iter()
+                .map(|entry| entry.timestamp_ms)
+                .collect::<Vec<_>>(),
+            std::iter::once(None)
+                .chain((0..251).map(|index| Some(index * 1000)))
+                .collect::<Vec<_>>()
+        );
     }
     #[test]
     fn literal_clock_text_never_invents_an_ocr_caption_or_untimed_transcript_timestamp() {

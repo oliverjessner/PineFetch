@@ -1277,25 +1277,6 @@ mod tests {
         ffmpeg: PathBuf,
     }
 
-    fn tool(name: &str) -> PathBuf {
-        let executable = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-        let mut directories =
-            vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/ffmpeg-runtime")];
-        if let Some(directory) = std::env::var_os("PINEFETCH_TEST_FFMPEG_DIR") {
-            directories.insert(0, directory.into());
-        }
-        if let Some(path) = std::env::var_os("PATH") {
-            directories.extend(std::env::split_paths(&path));
-        }
-        directories.extend([
-            PathBuf::from("/opt/homebrew/bin"),
-            PathBuf::from("/usr/local/bin"),
-        ]);
-        directories.into_iter().map(|directory| directory.join(&executable))
-            .find(|path| path.is_file())
-            .unwrap_or_else(|| panic!("Real local import integration tests require {executable}; prepare the existing FFmpeg runtime or set PINEFETCH_TEST_FFMPEG_DIR"))
-    }
-
     impl Fixture {
         fn new() -> Self {
             let root = TempRoot::new("local-import-service");
@@ -1303,8 +1284,8 @@ mod tests {
             Self {
                 root,
                 db,
-                probe: tool("ffprobe"),
-                ffmpeg: tool("ffmpeg"),
+                probe: crate::test_support::media_tool("ffprobe"),
+                ffmpeg: crate::test_support::media_tool("ffmpeg"),
             }
         }
 

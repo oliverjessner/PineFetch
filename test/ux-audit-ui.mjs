@@ -779,6 +779,30 @@ const cases = {
         );
         assert.equal(await input.inputValue(), replacement);
 
+        // Accepted work from an older draft must also leave its replacement intact.
+        await page.evaluate(() => delete globalThis.__ux.failures.enqueue_download);
+        const acceptedStaleUrl = 'https://example.com/ux-download-accepted-stale';
+        const queuedBeforeStaleSuccess = await page.locator('.pinefetch-queue-item').count();
+        await input.fill(acceptedStaleUrl);
+        await page.evaluate(() => globalThis.__ux.hold('enqueue_download'));
+        await page.locator('#startDownloadBtn').click();
+        await page.waitForFunction(
+            url =>
+                globalThis.__ux.calls.some(
+                    call => call.command === 'enqueue_download' && call.args.request.url === url
+                ),
+            acceptedStaleUrl
+        );
+        const successReplacement = 'https://example.com/ux-download-success-replacement';
+        await input.fill(successReplacement);
+        await page.evaluate(() => globalThis.__ux.release('enqueue_download'));
+        await page.waitForFunction(
+            count => globalThis.document.querySelectorAll('.pinefetch-queue-item').length === count,
+            queuedBeforeStaleSuccess + 1
+        );
+        assert.equal(await input.inputValue(), successReplacement);
+        assert(await actionStatus.isHidden());
+
         const folderStatus = page.locator('#outputDirStatus');
         await page.evaluate(() => {
             globalThis.__ux.failures.open_folder = 'Synthetic folder rejection';
@@ -1238,6 +1262,32 @@ const cases = {
             'Source and storage changes must not rewrite the saved folder'
         );
         assert.equal(await page.evaluate(() => globalThis.__ux.config.default_output_dir), savedFolder);
+        await checkFolder(true);
+
+        // Reference storage must still forward explicitly selected processing options.
+        await page.evaluate(() => {
+            globalThis.__ux.responses.pick_media_files = ['/fixture/processed-reference.mp4'];
+        });
+        await page.locator('#localMediaBrowseBtn').click();
+        await page.waitForFunction(() => !globalThis.document.getElementById('localMediaImportBtn').disabled);
+        await page.locator('#localMediaTranscribe').check();
+        await page.locator('#localMediaOcr').check();
+        await page.locator('#localMediaImportBtn').click();
+        await page.waitForFunction(
+            () => globalThis.__ux.calls.filter(call => call.command === 'enqueue_local_import').length === 2
+        );
+        assert.deepEqual(
+            await page.evaluate(
+                () => globalThis.__ux.calls.findLast(call => call.command === 'enqueue_local_import').args.request
+            ),
+            {
+                paths: ['/fixture/processed-reference.mp4'],
+                storage: 'reference',
+                output_dir: savedFolder,
+                transcribe: true,
+                ocr: true,
+            }
+        );
         await checkFolder(true);
     },
     'keyword-source-label': async page => {

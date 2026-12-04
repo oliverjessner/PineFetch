@@ -223,18 +223,14 @@ fn integration_deleted_frame_text_survives_reopening_schema_four() {
 #[test]
 fn integration_ocr_preview_matches_vfr_frames_with_a_nonzero_origin_and_detects_changed_sources() {
     use base64::Engine;
-    use std::path::Path;
     use std::process::Command;
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/ffmpeg-runtime/bin");
-    let ffmpeg = directory.join("ffmpeg");
-    let ffprobe = directory.join("ffprobe");
-    if !ffmpeg.is_file() || !ffprobe.is_file() {
-        eprintln!("Native preview smoke requires npm run prepare:ffmpeg-runtime.");
-        return;
-    }
+    let ffmpeg = crate::test_support::media_tool("ffmpeg");
+    let ffprobe = crate::test_support::media_tool("ffprobe");
     let root = TempRoot::new("ocr-preview");
     let video = root.path("vfr.mkv");
-    let made = Command::new(&ffmpeg)
+    let processes = crate::process::ProcessState::default();
+    let mut generate = Command::new(&ffmpeg);
+    generate
         .args([
             "-nostdin",
             "-v",
@@ -250,9 +246,14 @@ fn integration_ocr_preview_matches_vfr_frames_with_a_nonzero_origin_and_detects_
             "-c:v",
             "ffv1",
         ])
-        .arg(&video)
-        .output()
-        .unwrap();
+        .arg(&video);
+    let made = crate::process::run_command_output(
+        generate,
+        None,
+        Some(&processes),
+        Some(Duration::from_secs(20)),
+    )
+    .unwrap();
     assert!(
         made.status.success(),
         "{}",
@@ -287,7 +288,6 @@ fn integration_ocr_preview_matches_vfr_frames_with_a_nonzero_origin_and_detects_
     ocr_store::finish(&db, "video", "first", &saved).unwrap();
     let content = ocr_store::get(&db, "video").unwrap().unwrap();
     let preview = crate::ocr_preview::OcrPreviewState::default();
-    let processes = crate::process::ProcessState::default();
     for (time, frame_index) in [(0, 0), (1120, 2), (2400, 3), (3520, 4)] {
         let image = preview
             .frame(
@@ -303,7 +303,8 @@ fn integration_ocr_preview_matches_vfr_frames_with_a_nonzero_origin_and_detects_
             .decode(image.strip_prefix("data:image/png;base64,").unwrap())
             .unwrap();
         // Independent full decode by frame number must match the fast PTS seek.
-        let expected = Command::new(&ffmpeg)
+        let mut decode = Command::new(&ffmpeg);
+        decode
             .args(["-nostdin", "-v", "error", "-i"])
             .arg(&video)
             .arg("-vf")
@@ -320,9 +321,14 @@ fn integration_ocr_preview_matches_vfr_frames_with_a_nonzero_origin_and_detects_
                 "-f",
                 "image2pipe",
                 "pipe:1",
-            ])
-            .output()
-            .unwrap();
+            ]);
+        let expected = crate::process::run_command_output(
+            decode,
+            None,
+            Some(&processes),
+            Some(Duration::from_secs(20)),
+        )
+        .unwrap();
         assert!(expected.status.success());
         assert_eq!(bytes, expected.stdout, "Wrong preview at {time} ms");
         assert!(processes.utility_children.lock().unwrap().is_empty());
@@ -533,6 +539,10 @@ fn repeated_frame_storage_hits_the_existing_limit_before_exceeding_it() {
     let text = "A repeated caption with line breaks\n".repeat(60);
     let mut index = 0;
     loop {
+        assert!(
+            index < 10000,
+            "storage limit was not enforced before unbounded growth"
+        );
         let before = builder.frames.len();
         match builder.push(index, index * 1000, vec![observation(&text, 0.1)]) {
             Ok(()) => index += 1,

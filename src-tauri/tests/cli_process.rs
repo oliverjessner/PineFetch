@@ -228,10 +228,12 @@ fn backend_errors_exit_one_on_stderr_without_becoming_cli_success() {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
-fn malformed_incomplete_and_oversized_responses_are_controlled_cli_failures() {
+fn malformed_incomplete_and_large_invalid_responses_are_controlled_cli_failures() {
     for response in [
         b"not JSON\n".to_vec(),
         b"{\"Ok\":\"incomplete\"}".to_vec(),
+        // This is large malformed JSON, below the 128 MiB response limit.
+        // The core TCP tests exercise exact byte limits with a smaller budget.
         [vec![b'x'; 1024 * 1024 + 1], vec![b'\n']].concat(),
     ] {
         let (status, stdout, stderr) = exchange(&["queue", "list"], "queue_list", response);

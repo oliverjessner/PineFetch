@@ -221,3 +221,31 @@ test('unstructured legacy text remains readable without an invented frame select
     assert.deepEqual(ocrEntries([], 'Legacy saved text'), [{ id: null, time: null, text: 'Legacy saved text' }]);
     assert.deepEqual(ocrEntries(null, ''), []);
 });
+
+test('disposing before OCR event registration settles releases its listener and ignores late events', async () => {
+    const registration = deferred();
+    let handler;
+    let stopped = 0;
+    const jobs = createHistoryOcrJobs({
+        api: {
+            eventsAvailable: true,
+            onHistoryOcr: listener => {
+                handler = listener;
+                return registration.promise;
+            },
+        },
+        appendLog: message => assert.fail(message),
+    });
+    const publications = [];
+    jobs.subscribe((...args) => publications.push(args));
+    jobs.bindEvents();
+    jobs.dispose();
+    handler({ payload: progress() });
+    registration.resolve(() => stopped++);
+    await registration.promise;
+    await Promise.resolve();
+    handler({ payload: progress('completed') });
+    assert.equal(stopped, 1);
+    assert.equal(jobs.get('video-a'), null);
+    assert.deepEqual(publications, []);
+});

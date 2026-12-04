@@ -88,6 +88,64 @@ fn failed_completion_is_an_error(
 }
 
 #[test]
+fn integration_completion_keeps_known_platform_sources_and_unknown_domain_fallbacks() {
+    let root = TempRoot::new("completion-platform-source");
+    let state = state(&root);
+    state.db.lock().unwrap().execute("INSERT INTO history_entries(id,url,source,platform,created_at) VALUES('legacy-reddit','https://redd.it/old','redd','reddit',1)", []).unwrap();
+    for (index, (url, source, platform)) in [
+        ("https://redd.it/124pp33", "reddit", Some("reddit")),
+        (
+            "https://www.redditmedia.com/mediaembed/124pp33",
+            "reddit",
+            Some("reddit"),
+        ),
+        (
+            "https://preview.redditmedia.com/clip.mp4",
+            "reddit",
+            Some("reddit"),
+        ),
+        (
+            "https://REDDITMEDIA.COM./clip.mp4",
+            "reddit",
+            Some("reddit"),
+        ),
+        ("https://youtu.be/abc123", "youtube", Some("youtube")),
+        ("https://fb.watch/abc123", "facebook", Some("facebook")),
+        (
+            "https://instagr.am/p/abc123",
+            "instagram",
+            Some("instagram"),
+        ),
+        ("https://twitter.com/creator/status/123", "x", Some("x")),
+        ("https://lnkd.in/abc123", "linkedin", None),
+        ("https://t.co/abc123", "x", None),
+        ("https://video.example.co.uk/watch/123", "example", None),
+        ("https://redditmedia.com.evil.example/clip", "evil", None),
+        ("https://notredditmedia.com/clip", "notredditmedia", None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut job = job(&root, &format!("platform-source-{index}"), false);
+        job.url = url.into();
+        let output = root.path(format!("clip-{index}.mp4"));
+        fs::write(&output, format!("synthetic media {index}")).unwrap();
+        completion::begin(&state.db, &job).unwrap();
+        completion::complete(&state.db, &job, output.to_str(), None, &[], None).unwrap();
+        let saved = get_history_details_from_db(&state.db, &job.id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.entry.source.as_deref(), Some(source), "{url}");
+        assert_eq!(saved.entry.platform.as_deref(), platform, "{url}");
+        assert_eq!(saved.entry.url.as_deref(), Some(url));
+    }
+    let legacy = get_history_details_from_db(&state.db, "legacy-reddit")
+        .unwrap()
+        .unwrap();
+    assert_eq!(legacy.entry.source.as_deref(), Some("redd"));
+}
+
+#[test]
 fn integration_media_output_fallback_streams_probes_and_commits_the_medium_without_a_path_line() {
     let root = TempRoot::new("media-output-fallback-streaming");
     let state = state(&root);

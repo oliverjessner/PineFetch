@@ -433,6 +433,12 @@ try {
             await page.locator('#tagsQuery').fill('');
             await page.locator('#tagsView [data-tags-create]').click();
             const editor = page.locator('#tagEditorDialog');
+            assert(
+                await editor.evaluate(dialog => {
+                    const style = globalThis.getComputedStyle(dialog);
+                    return style.borderTopLeftRadius === style.getPropertyValue('--oj-radius-lg').trim();
+                })
+            );
             await editor.locator('[type=submit]').click();
             assert.match(await editor.locator('[data-tag-error]').textContent(), /Enter a tag name/);
             await editor.locator('#tagNameInput').fill('Investigation');

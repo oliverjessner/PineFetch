@@ -116,7 +116,7 @@ WO: `src/styles.css:2343–2356`, `.pinefetch-tag-dialog`; `src/tags.js:11`.
 
 Problem: `border-radius: var(--oj-radius)` verwendet einen in 0.3.0 nicht definierten Token. Die lokale Deklaration verdrängt den gültigen OJ-Wert und fällt zur Laufzeit auf den Initialwert zurück. Gemessen in Chromium und WebKit: OJ-Dialog 14 px, mit PineFetch-Regel 0 px. Zusätzlich werden Farbe, Hintergrund, Overflow und Backdrop des bereits verwendeten `.oj-dialog` weitgehend nochmals definiert.
 
-Lösung: Die lokale Radiusdeklaration entfernen, damit `.oj-dialog` greift, oder den öffentlichen `--oj-radius-lg` verwenden. Nur die benötigten Produktmaße und das aktuelle Form-Padding lokal behalten; bei späterer Nutzung von `.oj-dialog-body` das doppelte Padding vermeiden. Quelle/Version: [Theming-Tokens](https://github.com/oliverjessner/oj-designsystem/blob/acb70cadfe925f35944db0386fdfc829ccde9263/docs/THEMING.md) und öffentliche `.oj-dialog`-Komposition in [Components / Native dialog](https://github.com/oliverjessner/oj-designsystem/blob/acb70cadfe925f35944db0386fdfc829ccde9263/docs/COMPONENTS.md#native-dialog), 0.3.0. Kein Update nötig.
+Lösung: **Erledigt** auf `fix/review-15-tag-dialog-tokens`: Der Tag-Editor übernimmt Radius, Oberflächenfarben, Rahmen, Overflow und Backdrop direkt von `.oj-dialog`. Nur Produktmaße, Zentrierung und das Form-Padding bleiben lokal. Geprüft: Tags-Suite in Chromium/WebKit mit tatsächlichem Radiusvergleich zum öffentlichen OJ-Token, ESLint, Prettier und Diffprüfung bestanden.
 
 # Quellenwahl implementiert vorhandene OJ-Segmentsteuerung erneut
 

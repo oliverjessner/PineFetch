@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { readFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 const runtime = fileURLToPath(new URL('../src-tauri/resources/social-runtime/', import.meta.url));
@@ -87,7 +89,7 @@ test('Instagram resource failure closes Chromium and retains public metrics thro
     assert.equal(result.data.metrics.score, null);
 });
 
-test('the relocated native runtime launches from an unrelated working directory', async () => {
+test('the native runtime launches from an unrelated working directory', async () => {
     const output = execFileSync(
         `${runtime}${process.platform === 'win32' ? 'node.exe' : 'node'}`,
         [
@@ -99,6 +101,66 @@ test('the relocated native runtime launches from an unrelated working directory'
     );
     assert.match(output, /HeadlessChrome\//);
 });
+
+test(
+    'the copied macOS runtime launches while its original installation is unreadable',
+    {
+        skip: process.platform !== 'darwin',
+    },
+    async t => {
+        const work = await realpath(await mkdtemp(join(tmpdir(), 'pinefetch-social-relocation-')));
+        t.after(() => rm(work, { recursive: true, force: true }));
+        const original = await realpath(runtime);
+        const moved = join(work, 'Moved Social Runtime');
+        await cp(original, moved, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
+        const profile = join(work, 'relocated.sb');
+        await writeFile(
+            profile,
+            `(version 1)\n(allow default)\n(deny file-read* (subpath ${JSON.stringify(original)}))\n`
+        );
+        const environment = { ...process.env };
+        delete environment.NODE_OPTIONS;
+        delete environment.NODE_PATH;
+        delete environment.PUPPETEER_EXECUTABLE_PATH;
+        const code = `
+        const assert = require('node:assert/strict');
+        const fs = require('node:fs');
+        const path = require('node:path');
+        const original = process.argv[2];
+        const moved = process.argv[3];
+        assert.throws(() => fs.readFileSync(path.join(original, 'browser.json')), error =>
+            error.code === 'EPERM' || error.code === 'EACCES');
+        assert.equal(fs.realpathSync(process.execPath), path.join(moved, 'node'));
+        const adapter = require(process.argv[1]);
+        const browser = fs.realpathSync(adapter.browserExecutable());
+        assert(browser.startsWith(moved + path.sep));
+        (async () => {
+            // Chromium cannot nest its own Seatbelt inside sandbox-exec. Only
+            // this synthetic test uses the outer OS sandbox instead.
+            const instance = await adapter.launchBundledBrowser({
+                args: ['--no-sandbox'], timeout: 20000, signal: AbortSignal.timeout(20000),
+            });
+            try {
+                const page = await instance.newPage();
+                await page.setContent('<body><script>document.body.dataset.relocated="yes"</script>');
+                assert.equal(await page.evaluate(() => document.body.dataset.relocated), 'yes');
+                process.stdout.write(JSON.stringify({version: await instance.version(), node: process.execPath, browser}));
+            } finally {
+                await instance.close();
+            }
+        })().catch(error => { console.error(error); process.exitCode = 1; });
+    `;
+        const output = execFileSync(
+            '/usr/bin/sandbox-exec',
+            ['-f', profile, join(moved, 'node'), '-e', code, join(moved, 'social-browser.cjs'), original, moved],
+            { cwd: work, env: environment, encoding: 'utf8', timeout: 45000 }
+        );
+        const result = JSON.parse(output);
+        assert.match(result.version, /HeadlessChrome\//);
+        assert.equal(result.node, join(moved, 'node'));
+        assert(result.browser.startsWith(moved + '/'));
+    }
+);
 
 test(
     'native process-group cancellation terminates the headless browser',

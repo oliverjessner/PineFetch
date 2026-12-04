@@ -228,7 +228,7 @@ WO: `test/social-browser.integration.mjs:90–100`, „the relocated native runt
 
 Problem: Der Test startet weiterhin Node und Adapter über absolute Pfade im ursprünglichen Runtimeordner und setzt lediglich `cwd` auf das Tempverzeichnis. Er belegt CWD-Unabhängigkeit, aber keine Relokation des Runtimebaums. Absolute Verweise auf den ursprünglichen Installationspfad würden diesen Test deshalb nicht zwingend scheitern lassen.
 
-Lösung: Die bestehende Prüfung präzise benennen und für die behauptete Relokationsgarantie den vollständigen Runtimebaum in ein isoliertes anderes Verzeichnis kopieren und ausschließlich von dort starten. Originalbaum und persönliche Browser dürfen keine Auflösungshilfe liefern; die Kopie nach dem Test entfernen.
+Lösung: **Erledigt** auf `test/review-29-relocated-social-runtime`: Der bisherige Fall heißt korrekt CWD-Unabhängigkeit. Ein zusätzlicher macOS-Test kopiert den vollständigen Runtimebaum einschließlich Node/Chromium an einen Pfad mit Leerzeichen, weist die Unlesbarkeit der Originalinstallation per OS-Sandbox nach und prüft tatsächliche JS-Ausführung sowie die kopierten Executablepfade. Wegen nicht verschachtelbarer Seatbelt-Sandboxen nutzt ausschließlich dieser synthetische Test Chromiums Testflag unter der äußeren OS-Sandbox; der normale Produktionsstart bleibt durch die übrigen Fälle geprüft. Geprüft: alle sieben Native-Browsertests, ESLint, Prettier und Diffprüfung bestanden; temporäre Kopie entfernt.
 
 # Transport-Vertragstest lässt fünfzehn Command-Wrapper aus
 

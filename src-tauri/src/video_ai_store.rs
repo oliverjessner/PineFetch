@@ -1,5 +1,6 @@
 //! Transcript revisions own separate summary and conversation records.
 //! Neither table depends on the other; summary regeneration cannot modify chat.
+use crate::codex::{MAX_CHAT_CONTEXT_BYTES, MAX_CHAT_CONTEXT_TURNS};
 use crate::database::{self, Database};
 use crate::hashing::sha256_hex;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -151,7 +152,7 @@ fn transcript_snapshot(
         Ok(TranscriptSnapshot {
             history_entry_id: id.to_owned(),
             messages: if with_chat {
-                read_messages(conn, id, &transcript_hash)?
+                read_context_messages(conn, id, &transcript_hash)?
             } else {
                 Vec::new()
             },
@@ -304,6 +305,54 @@ fn read_summary(conn: &Connection, id: &str, hash: &str) -> Result<Option<Summar
     .transpose()
 }
 
+fn read_message_pair(row: &rusqlite::Row<'_>) -> rusqlite::Result<[ChatMessage; 2]> {
+    let id: String = row.get(0)?;
+    let created_at = row.get(3)?;
+    Ok([
+        ChatMessage {
+            id: format!("{id}:user"),
+            role: "user".into(),
+            content: row.get(1)?,
+            created_at,
+        },
+        ChatMessage {
+            id: format!("{id}:assistant"),
+            role: "assistant".into(),
+            content: row.get(2)?,
+            created_at,
+        },
+    ])
+}
+
+fn read_context_messages(
+    conn: &Connection,
+    id: &str,
+    hash: &str,
+) -> Result<Vec<ChatMessage>, String> {
+    let read = || -> rusqlite::Result<Vec<ChatMessage>> {
+        let mut stmt = conn.prepare(
+            "SELECT id,question,answer,created_at,
+                    length(CAST(question AS BLOB)) + length(CAST(answer AS BLOB))
+             FROM history_ai_chat WHERE history_entry_id=?1 AND transcript_hash=?2
+             ORDER BY sequence DESC LIMIT ?3",
+        )?;
+        let mut rows = stmt.query(params![id, hash, MAX_CHAT_CONTEXT_TURNS])?;
+        let mut bytes = 0usize;
+        let mut pairs = Vec::new();
+        while let Some(row) = rows.next()? {
+            // SQLite counts UTF-8 bytes before strings are copied into Rust.
+            // Stop at the first excluded pair, preserving a contiguous suffix.
+            bytes = bytes.saturating_add(row.get::<_, usize>(4)?);
+            if bytes > MAX_CHAT_CONTEXT_BYTES {
+                break;
+            }
+            pairs.push(read_message_pair(row)?);
+        }
+        Ok(pairs.into_iter().rev().flatten().collect())
+    };
+    read().map_err(|e| format!("Video chat read failed: {e}"))
+}
+
 fn read_messages(conn: &Connection, id: &str, hash: &str) -> Result<Vec<ChatMessage>, String> {
     let mut stmt = conn
         .prepare(
@@ -312,31 +361,11 @@ fn read_messages(conn: &Connection, id: &str, hash: &str) -> Result<Vec<ChatMess
         )
         .map_err(|e| format!("Video chat read failed: {e}"))?;
     let rows = stmt
-        .query_map(params![id, hash], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, i64>(3)?,
-            ))
-        })
+        .query_map(params![id, hash], read_message_pair)
         .map_err(|e| format!("Video chat read failed: {e}"))?;
     let mut messages = Vec::new();
     for row in rows {
-        let (id, question, answer, created_at) =
-            row.map_err(|e| format!("Video chat read failed: {e}"))?;
-        messages.push(ChatMessage {
-            id: format!("{id}:user"),
-            role: "user".into(),
-            content: question,
-            created_at,
-        });
-        messages.push(ChatMessage {
-            id: format!("{id}:assistant"),
-            role: "assistant".into(),
-            content: answer,
-            created_at,
-        });
+        messages.extend(row.map_err(|e| format!("Video chat read failed: {e}"))?);
     }
     Ok(messages)
 }
@@ -437,6 +466,197 @@ mod tests {
                 "Weather may delay the launch.".into(),
             ],
         }
+    }
+
+    fn seed_chat(db: &Database, pairs: impl IntoIterator<Item = (String, String)>) {
+        let hash = transcript(db, "one").unwrap().transcript_hash;
+        let conn = db.lock().unwrap();
+        let tx = database::write_transaction(&conn).unwrap();
+        for (index, (question, answer)) in pairs.into_iter().enumerate() {
+            tx.execute(
+                "INSERT INTO history_ai_chat(id,history_entry_id,transcript_hash,sequence,question,answer,metadata_json,created_at)
+                 VALUES(?1,'one',?2,?3,?4,?5,'{}',0)",
+                params![format!("exchange-{index}"), hash, index + 1, question, answer],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+
+    #[test]
+    fn bounded_chat_keeps_latest_pairs_full_ui_history_and_independent_revision() {
+        let db = db();
+        seed_chat(
+            &db,
+            (0..40).map(|index| (format!("question {index}"), format!("answer {index}"))),
+        );
+        let source = transcript(&db, "one").unwrap();
+        assert_eq!(source.messages.len(), MAX_CHAT_CONTEXT_TURNS * 2);
+        assert_eq!(source.messages[0].content, "question 28");
+        assert_eq!(source.messages[1].content, "answer 28");
+        assert_eq!(source.messages.last().unwrap().content, "answer 39");
+        assert_eq!(source.chat_revision, 40);
+        let full = snapshot(&db, "one").unwrap();
+        assert_eq!(full.messages.len(), 80);
+        assert_eq!(full.messages[0].content, "question 0");
+        let saved =
+            append_exchange(&db, &source, "New question?", "New answer.", &metadata()).unwrap();
+        assert_eq!(saved.len(), 82);
+        assert_eq!(snapshot(&db, "one").unwrap().messages, saved);
+        assert_eq!(transcript(&db, "one").unwrap().chat_revision, 41);
+        assert!(append_exchange(
+            &db,
+            &source,
+            "Stale question?",
+            "Stale answer.",
+            &metadata()
+        )
+        .unwrap_err()
+        .contains("conversation changed"));
+        assert_eq!(snapshot(&db, "one").unwrap().messages, saved);
+    }
+
+    #[test]
+    fn bounded_chat_uses_utf8_bytes_and_never_skips_an_excluded_pair() {
+        let db = db();
+        let unicode_question = "ä".repeat((MAX_CHAT_CONTEXT_BYTES - 4) / 2);
+        seed_chat(
+            &db,
+            [
+                ("Old question".into(), "Old answer".into()),
+                (unicode_question.clone(), "aa".into()),
+                ("q".into(), "a".into()),
+            ],
+        );
+        let source = transcript(&db, "one").unwrap();
+        assert_eq!(source.messages.len(), 4);
+        assert_eq!(source.messages[0].content, unicode_question);
+        assert_eq!(
+            source
+                .messages
+                .iter()
+                .map(|message| message.content.len())
+                .sum::<usize>(),
+            MAX_CHAT_CONTEXT_BYTES
+        );
+        assert_eq!(source.chat_revision, 3);
+
+        let db = self::db();
+        seed_chat(
+            &db,
+            [
+                (
+                    "Fits but is before the excluded pair".into(),
+                    "Old answer".into(),
+                ),
+                ("q".into(), "x".repeat(MAX_CHAT_CONTEXT_BYTES)),
+                ("Latest question".into(), "Latest answer".into()),
+            ],
+        );
+        let source = transcript(&db, "one").unwrap();
+        assert_eq!(source.messages.len(), 2);
+        assert_eq!(source.messages[0].content, "Latest question");
+        assert_eq!(source.chat_revision, 3);
+    }
+
+    #[test]
+    fn oversized_latest_pair_keeps_empty_context_and_current_commit_revision() {
+        let db = db();
+        seed_chat(
+            &db,
+            [
+                ("Old question".into(), "Old answer".into()),
+                ("q".into(), "x".repeat(MAX_CHAT_CONTEXT_BYTES)),
+            ],
+        );
+        let source = transcript(&db, "one").unwrap();
+        assert!(source.messages.is_empty());
+        assert_eq!(source.chat_revision, 2);
+        assert_eq!(snapshot(&db, "one").unwrap().messages.len(), 4);
+        let saved =
+            append_exchange(&db, &source, "New question?", "New answer.", &metadata()).unwrap();
+        assert_eq!(saved.len(), 6);
+        let current = transcript(&db, "one").unwrap();
+        assert_eq!(current.chat_revision, 3);
+        assert_eq!(current.messages.len(), 2);
+        assert!(append_exchange(&db, &source, "Stale?", "Stale.", &metadata()).is_err());
+        assert_eq!(snapshot(&db, "one").unwrap().messages, saved);
+    }
+
+    #[test]
+    fn bounded_chat_does_not_read_invalid_old_values_outside_the_sql_limit() {
+        let db = db();
+        seed_chat(
+            &db,
+            (0..40).map(|index| (format!("question {index}"), "answer".into())),
+        );
+        db.lock().unwrap().execute("UPDATE history_ai_chat SET answer=CAST('invalid old text type' AS BLOB) WHERE sequence=1", []).unwrap();
+        let source = transcript(&db, "one").unwrap();
+        assert_eq!(source.messages.len(), MAX_CHAT_CONTEXT_TURNS * 2);
+        assert_eq!(source.chat_revision, 40);
+        assert!(snapshot(&db, "one").unwrap().chat_error.is_some());
+        db.lock().unwrap().execute("UPDATE history_ai_chat SET answer=CAST('invalid recent text type' AS BLOB) WHERE sequence=40", []).unwrap();
+        assert!(transcript(&db, "one").is_err());
+    }
+
+    #[test]
+    #[ignore = "Explicit synthetic chat read/copy measurement; no timing threshold"]
+    fn measure_bounded_chat_context_read_and_copy() {
+        let db = db();
+        const PAIRS: usize = 10_000;
+        seed_chat(
+            &db,
+            (0..PAIRS).map(|index| (format!("{index:05}{}", "q".repeat(251)), "a".repeat(1024))),
+        );
+        let hash = transcript(&db, "one").unwrap().transcript_hash;
+        let measure = |bounded| {
+            let start = std::time::Instant::now();
+            let messages = db
+                .read_snapshot(|conn| {
+                    if bounded {
+                        read_context_messages(conn, "one", &hash)
+                    } else {
+                        read_messages(conn, "one", &hash)
+                    }
+                })
+                .unwrap();
+            // This is the same pair copy made by video_ai::ask before the
+            // defensive prompt guard, with no native CLI/model invocation.
+            let conversation = messages
+                .chunks_exact(2)
+                .map(|pair| crate::codex::ChatTurn {
+                    question: pair[0].content.clone(),
+                    answer: pair[1].content.clone(),
+                })
+                .collect::<Vec<_>>();
+            std::hint::black_box(&conversation);
+            let elapsed = start.elapsed();
+            let bytes = conversation
+                .iter()
+                .map(|turn| turn.question.len() + turn.answer.len())
+                .sum::<usize>();
+            assert_eq!(
+                conversation.len(),
+                if bounded {
+                    MAX_CHAT_CONTEXT_TURNS
+                } else {
+                    PAIRS
+                }
+            );
+            assert_eq!(bytes, if bounded { 15_360 } else { 12_800_000 });
+            elapsed
+        };
+        measure(false);
+        measure(true);
+        let mut full = Vec::new();
+        let mut bounded = Vec::new();
+        for _ in 0..11 {
+            full.push(measure(false));
+            bounded.push(measure(true));
+        }
+        full.sort();
+        bounded.sort();
+        eprintln!("[chat-context] debug/in-memory, {PAIRS} pairs, 11 warm iterations: full read+copy median {:.3} ms (12,800,000 content bytes), bounded read+copy median {:.3} ms (15,360 content bytes)", full[full.len()/2].as_secs_f64()*1000., bounded[bounded.len()/2].as_secs_f64()*1000.);
     }
 
     #[test]

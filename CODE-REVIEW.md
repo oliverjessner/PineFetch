@@ -1,0 +1,271 @@
+# Lokaler Import wartet nach OCR-Ende unbegrenzt
+
+WO: `src-tauri/src/local_import.rs`, `process_ocr()` (1123–1141); `src-tauri/src/ocr.rs`, `OcrState::progress()` (92–101) und `finalize()` (267–312).
+
+Problem: Der Importpoller beendet seine Schleife nur bei einem terminalen Fortschrittsobjekt. `finalize()` setzt dessen Abschlussstatus unter derselben Sperre, entfernt es mit `active.take()` und liefert es ausschließlich zum Emittieren zurück. Der Poller sieht anschließend dauerhaft `None`. Ein erfolgreicher lokaler Videoimport mit optionalem OCR bleibt deshalb in der Verarbeitungsphase; weitere Imports warten im seriellen Worker. Die bisherigen Tests ersetzen die optionale Verarbeitung und prüfen diesen echten Übergang nicht.
+
+Lösung: Den Abschluss des gestarteten `attempt_id` aus dem gespeicherten OCR-Versuch oder einem begrenzten Abschlussregister lesen. Erfolg, Fehler, Abbruch und Unterbrechung müssen die Warteschleife beenden. Den vollständigen Übergang von OCR-Finalisierung zu Importabschluss testen.
+
+# Release-Tag kann von der gebauten Revision abweichen
+
+WO: `scripts/publish.sh:137–154`, Push und `gh release create`; `test/publish-gate.test.mjs`, GitHub-CLI-Stub.
+
+Problem: Das Skript baut den aktuellen Checkout und pusht `HEAD`, erzeugt den Release aber ohne `--target`. Laut lokal geprüftem `gh release create --help` entsteht ein fehlender Tag am neuesten Stand des Standardbranches. Beim Publizieren von einem anderen Branch oder bei einem zwischenzeitlichen Main-Push können Tag/Quellarchiv und angehängte DMG verschiedene Revisionen beschreiben. Der Teststub prüft den Zielcommit nicht.
+
+Lösung: Den gebauten Commit festhalten, seinen Push verifizieren und genau diesen SHA als `--target` übergeben; anschließend das Tagziel prüfen. Den abweichenden Branch und einen fortgeschrittenen Standardbranch im vorhandenen Publisher-Fixture abdecken.
+
+# Download-Fallback kann einen Text-Sidecar als Medium speichern
+
+WO: `src-tauri/src/download.rs:469–490,501–511,544–609`, Ausgabepfad-Fallback nach erfolgreichem yt-dlp-Aufruf.
+
+Problem: Fehlt eine verwertbare Ausgabepfadzeile, werden neben dem erwarteten Medium alle Dateien mit demselben Stamm gesammelt, alphabetisch sortiert und zuletzt der letzte Nicht-Formatpart gewählt. Liegen `clip.mp4` und ein vorhandenes `clip.txt` oder `clip.srt` nebeneinander, kann der Text-Sidecar gewinnen. Der Pfad fließt anschließend in Completion/History und gegebenenfalls Transkription ein. Die bisherigen Fallbacktests prüfen Formatteile, aber keine gleichnamigen Sidecars.
+
+Lösung: Erwartete finale Medienpfade vor zufällig gefundenen Nachbarn bevorzugen und verwandte Kandidaten auf passende Medien-/Formatparttypen begrenzen. Ausdrücklich unterstützte Audio- und Timestamp-Cut-Ausgaben erhalten. Einen erfolgreichen Download ohne Pfadzeile mit danebenliegender TXT-/SRT-Datei testen.
+
+# Browser-Import-Aktionen können sich überholen
+
+WO: `src/browser-import-view.js:130–147,173–240`, Server speichern/neustarten, Secret erzeugen und kopieren.
+
+Problem: Generate Secret, Save Server und Restart besitzen keine Pending-Sperre. Zwei schnelle Generate-Klicks erzeugen zwei Verbindungen, aber nur ein Secret bleibt sichtbar. Verspätete Übersichten können neuere Serverwerte überschreiben. Wird während eines gehaltenen Kopiervorgangs ein neues Secret erzeugt, leert die alte Copy-Fertigstellung auch dessen Ausgabefeld. `pendingConnectionActions` schützt ausschließlich Revoke/Delete.
+
+Lösung: Gleichartige Mutationen bis zum Abschluss sperren und Serveränderungen serialisieren. Ergebnisse an ihre auslösende Aktion binden; nach Copy nur den tatsächlich kopierten Secret-Wert entfernen. Die Fälle mit gehaltenen Antworten testen, ohne echte Verbindungen anzulegen.
+
+# Alte Statistikantwort entfernt aktuellen History-Filter
+
+WO: `src/history-view.js:369–399`, `renderHistorySourceOptions()` und `renderHistoryStats()`.
+
+Problem: Überlappende Statistikabfragen haben keine Request- oder History-Revisionsprüfung, verändern über die Quellenoptionen aber `state.historySource`. Eine alte Antwort ohne TikTok kann nach einer neueren Antwort mit TikTok eintreffen und einen inzwischen ausgewählten TikTok-Filter wieder auf All sources setzen. Laufende Downloads oder History-Änderungen können diese Abfragen auslösen.
+
+Lösung: Metriken und Quellenoptionen nur aus der aktuellsten, zur History-Revision passenden Statistikantwort übernehmen. Zwei umgekehrt beantwortete Abfragen mit zwischenzeitlich ausgewähltem neuem Quellenfilter testen.
+
+# OCR-Startantwort setzt neueren Fortschritt zurück
+
+WO: `src/history-ocr-jobs.js:41–60,85–89`; `src-tauri/src/ocr.rs:176–187,194–224,264`; `src-tauri/src/models.rs`, `OcrProgress`.
+
+Problem: Der native Start erzeugt einen Null-Frames-Snapshot, startet den Worker und gibt anschließend den ursprünglichen Snapshot zurück. Trifft vorher ein laufendes Fortschrittsereignis ein, überschreibt `adopt()` es mit der verspäteten Startantwort desselben Versuchs. Zähler und Medienzeit springen zurück. Der Terminalschutz und die Revisionsprüfung beim Detail-Laden verhindern diesen separaten Start-ACK-Race nicht; `observed_at_ms` ist Medienzeit. Bestehende Tests schützen terminale, aber keine laufenden Fortschritte.
+
+Lösung: Die Startantwort nur übernehmen, solange kein neueres Ereignis dieses Versuchs angenommen wurde. Für eine durchgängige Ordnung die monotone Fortschrittsrevision der Transkription auch im OCR-Vertrag verwenden. Einen gehaltenen Start-ACK nach einem neueren Running-Ereignis testen.
+
+# JSON3-Escapes verfälschen Keywords und Belege
+
+WO: `src-tauri/src/keyword_evidence.rs:14–15,64–68`, gemeinsam verwendet in `keywords.rs:74–77`; akzeptiertes Format in `subtitles.rs:108–125`.
+
+Problem: Der JSON3-Zweig extrahiert den rohen Inhalt von `utf8`-Strings per Regex und tokenisiert ihn ohne JSON-Dekodierung. Gültiges `M\u00fcnchen` erzeugt dadurch `M` und `u00fcnchen` statt München. Nach fünf Wiederholungen kann ein Escape-Fragment als Keyword samt falschen Belegen erscheinen. Der bestehende JSON3-Test enthält nur unescaped `Visible`.
+
+Lösung: JSON-Strings vor der Wortnormalisierung korrekt dekodieren und eine Zuordnung zu den ursprünglichen Quellpositionen für Belegmarkierungen erhalten. Den gemeinsamen Mining-/Belegpfad beibehalten; Unicode-, Quote- und Backslash-Escapes einschließlich UTF-16-Offsets testen.
+
+# History leitet bekannte Plattformquellen nochmals anders ab
+
+WO: `src-tauri/src/history_rules.rs:74–114`, `source_from_url()`; vorhandene Plattformzuordnung `src-tauri/src/platform.rs:18–57`; Frontend `src/url-utils.js`, `detectPlatform()`.
+
+Problem: Die separate History-Domainheuristik speichert unterstützte `redd.it`-Links als Quelle `redd` und `redditmedia.com` als `redditmedia`. Native Plattformzuordnung und Frontend erkennen beide als Reddit. Manuell eingereihte entsprechende Downloads erscheinen dadurch unter abweichenden History-Quellen mit inkonsistenten Statistiken, Filtern und Icons. Die bestehende Kurzlinkabdeckung prüft andere Normalisierungspfade.
+
+Lösung: Für bekannte Plattformen die vorhandene native `Platform`-Zuordnung wiederverwenden; die Domainheuristik für unbekannte Seiten erhalten. Frontendvalidierung und Backend-Vertrauensgrenze beibehalten. Kurzlinks speziell über Completion/History-Quellenableitung testen.
+
+# Fehlender Transcript-Sidecar wird als fehlendes Medium bezeichnet
+
+WO: `src-tauri/src/history.rs:174–181,244–252`; `src/history-details-view.js:251–254,327–329`.
+
+Problem: `transcript.file_available` wird aus `history.output_path` abgeleitet. Bei Download-Transkriptionen ist dies die TXT-Ausgabe, während das behaltene Video über `transcriptions.media_path` erreichbar ist. Wird nur die TXT-Datei gelöscht, meldet die Oberfläche trotzdem „media file missing“, obwohl das Video abspielbar und der Transkripttext in SQLite vorhanden ist.
+
+Lösung: Die Verfügbarkeit der TXT-Ausgabe korrekt benennen. Soll tatsächlich die Medienverfügbarkeit beschrieben werden, den bereits gespeicherten `media_path` getrennt prüfen. Einen entfernten TXT-Sidecar bei weiterhin vorhandenem Video als Vertragsfall ergänzen.
+
+# FFmpeg-Verfügbarkeitsprüfung besitzt keine Zeitgrenze
+
+WO: `src-tauri/src/runtime.rs:96–113`, `ffmpeg_tool_is_usable()`; Aufrufe über `normalize_ffmpeg_location()` und `resolve_ffmpeg_location()` in Downloads und Commands.
+
+Problem: Der `-version`-Aufruf verwendet direkt `Command::status()` ohne Timeout oder Registrierung im `ProcessState`. Ein hängendes konfiguriertes oder gefundenes Tool blockiert damit schon die Auflösung, bevor die zeitbegrenzte eigentliche Verarbeitung startet. Cancel/App-Cleanup kennen diesen Prozess nicht.
+
+Lösung: Den vorhandenen verwalteten Prozessrunner mit kurzer Deadline für die Prüfung verwenden und den betroffenen Prozesskontext übergeben. Einen hängenden Versionsprobe-Fixtureprozess prüfen; reguläre Exitfehler weiterhin als nicht benutzbares Tool behandeln.
+
+# Erlaubter IPv6-Loopback erzeugt eine ungültige Import-URL
+
+WO: `src-tauri/src/video_urls.rs:334–347`; Übernahme in den Browser-Import-Serverstatus in `browser_import.rs:98`.
+
+Problem: Die Hostprüfung akzeptiert Loopback-IP-Adressen und damit `::1`. Die URL-Erzeugung setzt diesen Host anschließend ungeklammert in `http://{}:{}` ein. Es entsteht etwa `http://::1:2255`, keine nutzbare HTTP-URL. Die angezeigte/weitergereichte Adresse ist damit für einen ausdrücklich erlaubten Host falsch; über den separaten Socket-Bind-Vertrag wird hier keine Aussage getroffen.
+
+Lösung: IPv6-Hosts bei der URL-Erzeugung korrekt klammern beziehungsweise die vorhandene URL-/Adressformatierung verwenden. `127.0.0.1`, `localhost` und `::1` als reine Formatierungsfälle prüfen; die Loopbackbegrenzung erhalten.
+
+# Satzzeichenprüfung lehnt gültige KI-Zusammenfassungen ab
+
+WO: `src-tauri/src/codex.rs:588–597`, `parse_summary()`.
+
+Problem: Die Prüfung auf drei bis fünf Sätze zählt jedes `.`, `!` oder `?` vor Whitespace als Satzende. Fünf vollständige Sätze mit „Dr. Meyer“ ergeben sechs Treffer und werden als `InvalidOutput` verworfen. Entsprechende Abkürzungen führen nach einem bereits ausgeführten KI-Aufruf zu unnötigen Fehlern.
+
+Lösung: Häufige Abkürzungen bei der Satzgrenzenprüfung berücksichtigen und die vorhandenen Größen-, Text- und Evidenzprüfungen erhalten. Fünf echte Sätze mit zusätzlichem „Dr.“ sowie deutschsprachige Abkürzungen als Parserfälle ergänzen.
+
+# Fetchary-Versionsprüfungen verwechseln Bereich und Version
+
+WO: `test/social-insights.test.mjs:8–9,35,121`; `package.json`, Dependency `fetchary`.
+
+Problem: Zwei Tests vergleichen die tatsächliche Bibliotheksversion mit der deklarierten Dependency-Zeichenfolge. Diese lautet `*`; installiert und im Lockfile aufgelöst ist `3.0.1`. Beide Tests scheitern daher bereits vor der Bereinigung mit `3.0.1 !== *` und blockieren `check:fast`, `check` sowie den Publisher.
+
+Lösung: **Erledigt** auf `fix/review-13-fetchary-version-contract`: Beide Assertions verwenden die konkrete Fetchary-Version aus `package-lock.json`. Der deklarierte Versionsbereich bleibt erhalten. Geprüft: alle 210 JS-Tests, ESLint, Prettier und Diffprüfung bestanden.
+
+# Löschdialog verwendet eine nicht vorhandene OJ-Option
+
+WO: `src/tags.js:132–138`, `removeDefinition()`.
+
+Problem: `confirmDialog({ danger: true })` ist kein öffentlicher Vertrag von oj-designsystem 0.3.0. Die Bibliothek liest `variant`, weshalb Delete Tag als primärer statt destruktiver Button erscheint. Mit der eingebundenen Distribution in Chromium und WebKit bestätigt. Die übrigen PineFetch-Löschdialoge verwenden bereits die richtige Option.
+
+Lösung: `variant: 'danger'` übergeben und den Danger-Modifier im bestehenden Dialogtest prüfen. Öffentliche API und Quelle, bereits in 0.3.0 vorhanden: [JS-API / Native dialogs](https://github.com/oliverjessner/oj-designsystem/blob/acb70cadfe925f35944db0386fdfc829ccde9263/docs/JS-API.md#native-dialogs), außerdem `dist/index.d.ts` (`ConfirmOptions`). Kein Update nötig.
+
+# Nicht vorhandener Radius-Token überschreibt den OJ-Dialog
+
+WO: `src/styles.css:2343–2356`, `.pinefetch-tag-dialog`; `src/tags.js:11`.
+
+Problem: `border-radius: var(--oj-radius)` verwendet einen in 0.3.0 nicht definierten Token. Die lokale Deklaration verdrängt den gültigen OJ-Wert und fällt zur Laufzeit auf den Initialwert zurück. Gemessen in Chromium und WebKit: OJ-Dialog 14 px, mit PineFetch-Regel 0 px. Zusätzlich werden Farbe, Hintergrund, Overflow und Backdrop des bereits verwendeten `.oj-dialog` weitgehend nochmals definiert.
+
+Lösung: Die lokale Radiusdeklaration entfernen, damit `.oj-dialog` greift, oder den öffentlichen `--oj-radius-lg` verwenden. Nur die benötigten Produktmaße und das aktuelle Form-Padding lokal behalten; bei späterer Nutzung von `.oj-dialog-body` das doppelte Padding vermeiden. Quelle/Version: [Theming-Tokens](https://github.com/oliverjessner/oj-designsystem/blob/acb70cadfe925f35944db0386fdfc829ccde9263/docs/THEMING.md) und öffentliche `.oj-dialog`-Komposition in [Components / Native dialog](https://github.com/oliverjessner/oj-designsystem/blob/acb70cadfe925f35944db0386fdfc829ccde9263/docs/COMPONENTS.md#native-dialog), 0.3.0. Kein Update nötig.
+
+# Quellenwahl implementiert vorhandene OJ-Segmentsteuerung erneut
+
+WO: `src/index.html:58–70`, Media source; `src/styles.css:2688–2721`, `.pinefetch-source-selector`.
+
+Problem: Radioverstecken, Segmentabstände, Checked- und Fokuszustand werden separat gepflegt. oj-designsystem 0.3.0 besitzt dafür bereits die öffentliche CSS-Komponente `.oj-segmented` mit derselben nativen Radio-/Label-/Span-Struktur. Die lokale Implementierung verwendet stattdessen mehrere eigene Maße und rohe Akzentwerte für Text/Fokus.
+
+Lösung: Das vorhandene Fieldset/Legend und die Radio-IDs, Namen, Werte und Change-Handler erhalten; die Segmentdarstellung mit `.oj-segmented` übernehmen. Nur die gewünschte volle Breite lokal ergänzen und Quellenwechsel/Tastatur/Layoutstabilität erneut prüfen. Öffentliche Quelle: [Components / Forms](https://github.com/oliverjessner/oj-designsystem/blob/acb70cadfe925f35944db0386fdfc829ccde9263/docs/COMPONENTS.md#buttons-and-forms), Version 0.3.0, ohne JS-Initialisierung oder Versionsupdate.
+
+# Lokale Speicheroptionen duplizieren OJ-Formularbausteine
+
+WO: `src/index.html:194–227`, File storage und Optional processing; `src/styles.css:2746–2759`, `.pinefetch-local-storage`.
+
+Problem: Labelausrichtung, Radio-/Checkbox-Abstände und Akzent werden lokal nachgebaut. Dafür existieren in der eingebundenen Version `.oj-check`, `.oj-radio` und `.oj-checkbox`, einschließlich Disabled- und Textauswahlzustand. Die eigenen Styles müssen diese Zustände bislang separat berücksichtigen.
+
+Lösung: Die bestehenden nativen Controls, Fieldsets, Beschreibungen und Handler mit den öffentlichen OJ-Klassen versehen. Nur die zweizeilige Beschreibungskomposition lokal behalten und deren IDs/`aria-describedby` erhalten beziehungsweise zuordnen. Öffentliche Quelle: [Components / Forms](https://github.com/oliverjessner/oj-designsystem/blob/acb70cadfe925f35944db0386fdfc829ccde9263/docs/COMPONENTS.md#buttons-and-forms), 0.3.0. Native Tastaturbedienung und Importlogik bleiben an derselben Stelle; kein Update nötig.
+
+# Dropzone pflegt einen zweiten visuellen Zustandsvertrag
+
+WO: `src/index.html:172–188`; `src/styles.css:2722–2735`; `src/local-media-import-view.js:380–386`.
+
+Problem: Rahmen, Abstände und Drag-Aktivierung werden als `.pinefetch-local-dropzone`/`.pinefetch-drop-active` gepflegt, obwohl OJ 0.3.0 die öffentliche `.oj-dropzone` mit `data-oj-state="drag-active"`, Loading- und Disabled-Darstellung enthält. Zwei visuelle Verträge müssen parallel mit Theme und Fokusumgebung konsistent bleiben.
+
+Lösung: Die OJ-CSS-Komponente und ihren Zustandsmarker verwenden; nur das Produkticon ergänzen. Finder-/Tauri-Events, Pfadvalidierung, nativen Browse-Button und Importzustand in PineFetch erhalten: Die Designsystem-Komponente übernimmt ausschließlich Darstellung und keine Dateiübernahme. Quelle: [Components / Feedback and progress](https://github.com/oliverjessner/oj-designsystem/blob/acb70cadfe925f35944db0386fdfc829ccde9263/docs/COMPONENTS.md#feedback-and-progress), 0.3.0. Kein Update nötig; bestehende Finder-/Picker-Tests weiterverwenden.
+
+# Tag-Suche überschreibt Home und End im Eingabefeld
+
+WO: `src/quick-tags.js:346–375`, Keydown-Handler der Tag-Auswahl.
+
+Problem: Home/End werden auch dann abgefangen, wenn das Suchfeld fokussiert ist, und verschieben den Fokus auf eine Tagoption. Dadurch lässt sich der Cursor im Suchtext mit diesen nativen Bearbeitungstasten nicht an Anfang/Ende bewegen. Der öffentliche OJ-Multiselect unterscheidet Suchfeldbearbeitung und Checkboxnavigation bereits ausdrücklich.
+
+Lösung: Im Suchfeld nur die vorgesehenen Up/Down-Wechsel behandeln; Home/End dort dem Eingabefeld überlassen und nur auf Optionen zur Listennavigation verwenden. Verhalten und öffentliche Vergleichs-API: [createMultiselect, JS-API](https://github.com/oliverjessner/oj-designsystem/blob/acb70cadfe925f35944db0386fdfc829ccde9263/docs/JS-API.md#multiselect), 0.3.0. Ein kompletter Austausch ist kein unmittelbarer Ersatz: OJ sucht NFC-/case-insensitiv, PineFetch nutzt Unicode-Faltung; Create-&-Add, Tagfarben und asynchrone Zuordnungsfehler bleiben zusätzliche Anwendungslogik.
+
+# Fortschritt ersetzt unveränderte OCR-Textknoten
+
+WO: `src/history-ocr-view.js:299–305,760–762`; `src/history-text-view.js:8–19`, `highlightText()`.
+
+Problem: Der Zeilencache verhindert den Listenneubau, danach baut `highlightText()` trotzdem bei jedem Render alle sichtbaren Textzeilen erneut auf. Auch reine Jobfortschritte lösen diesen Pfad aus. Beim erneuten Analysieren mit sichtbaren früheren Ergebnissen werden die Knoten einer laufenden Textauswahl ersetzt und die Auswahl geht verloren. Die zusätzliche DOM-Arbeit ist belegt; ihre Laufzeitwirkung wurde nicht gemessen.
+
+Lösung: Highlights nur bei verändertem Suchbegriff, Zeilentext oder Trefferbereichen erneuern. Fortschrittsänderungen auf Status/Controls beschränken und eine erhaltene Textauswahl während eines Fortschrittsereignisses prüfen.
+
+# Chatkontext liest zunächst die gesamte Konversation
+
+WO: `src-tauri/src/video_ai_store.rs:141–165,307–341`; `video_ai.rs:220–231`; Begrenzung in `codex.rs:1140–1152`.
+
+Problem: Performanceverdacht, nicht gemessen: Vor jeder Frage werden alle bisherigen Fragen/Antworten aus SQLite geladen und als Austauschpaare geklont. Erst anschließend begrenzt `answer_prompt()` den verwendeten Kontext auf zwölf Paare beziehungsweise 16 KiB. Der Aufwand für längst nicht mehr verwendeten Kontext wächst damit mit der vollständigen Konversation.
+
+Lösung: Den Eingabekontext bereits beim Lesen auf die letzten zwölf Paare begrenzen und die Bytegrenze früh anwenden. Vollständige Anzeige, Chatrevision und Stale-Commit-Schutz erhalten. Vor Aussagen über eine Beschleunigung mit einer langen synthetischen Konversation messen.
+
+# Queueänderungen materialisieren denselben Zustand mehrfach
+
+WO: `src-tauri/src/queue.rs:89–102`, `QueueState::update()`; anschließende Serialisierung in `QueueStore::save()`.
+
+Problem: Performanceverdacht, nicht gemessen: Unter der Queue-Sperre wird der gesamte Zustand geklont und für den Änderungsvergleich zweimal in `serde_json::Value` umgewandelt; beim Speichern folgt eine weitere Serialisierung. Mit großen Queues wächst die Arbeit unter der Sperre auch bei kleinen Änderungen. Der Vergleich erfüllt allerdings eine wichtige Aufgabe: reine Laufzeitänderungen sollen nicht persistiert werden.
+
+Lösung: Zunächst mit einer großen synthetischen Queue messen. Bei relevantem Aufwand den tatsächlich persistierten Änderungsumfang gezielt bestimmen oder eine geprüfte Serialisierung weiterverwenden. Vorhandene No-op-/Cancel-Persistenzregeln und persistieren-vor-Memory/Event erhalten; keine pauschale Speicherung jeder Laufzeitänderung.
+
+# Abbruch eines einzelnen Prozesskontexts ist doppelt implementiert
+
+WO: `src-tauri/src/history_transcription.rs:113–122` und `src-tauri/src/video_ai.rs:119–128`.
+
+Problem: Beide Helfer setzen dasselbe `ProcessState.shutting_down`-Flag und sperren identisch `current_child`, um dessen Prozessbaum zu beenden. Änderungen an dieser gemeinsamen Abbruch-/Lockverantwortung müssen in beiden Kopien erfolgen. Globale Queue-/OCR-Register besitzen dagegen weitere Aufgaben.
+
+Lösung: Einen kleinen gemeinsamen Helfer in `process.rs` für genau diesen einzelnen Prozesskontext verwenden. Registry-Sperren, Worker-Join-Reihenfolge und zusätzliche OCR-Kinder in ihren Modulen belassen; Cancellation-Tests beider Aufrufketten beibehalten.
+
+# Runtime-Vorbereitung und Cleanup sind nicht gegenseitig gesperrt
+
+WO: `scripts/cleanup.mjs:101–106,152–207`; `scripts/prepare-social-runtime.mjs`; `scripts/prepare-ffmpeg-runtime.sh`; `scripts/prepare-deno-runtime.sh`; `scripts/prepare-windows-runtime.ps1`; Lock in `prepare-whisper-runtime.mjs`.
+
+Problem: Cleanup hält den Publish-Lock, prüft aber lediglich die Existenz des separaten Whisper-Locks. Die anderen Vorbereiter nehmen keinen gemeinsamen Lock. Ein parallel gestartetes Prepare kann daher in gerade gelöschte Ressourcen schreiben, während Cleanup neue Dateien entfernt. Auch der Whisper-Existenzcheck reserviert den Zeitraum bis zum Löschende nicht gegen einen anschließend startenden Vorbereiter. Die vorhandenen Tests prüfen nur einen schon vor Cleanup bestehenden Whisper-Lock.
+
+Lösung: Für Ressourcenmutationen und Cleanup dasselbe, während der gesamten Operation gehaltene Lockprotokoll verwenden und den bereits laufenden Publisher als Besitzer berücksichtigen. Beide Startreihenfolgen mit gehaltenem Prepare/Cleanup im isolierten Fixture testen; keine realen Laufzeiten löschen.
+
+# FFmpeg- und Deno-Ersetzung verliert den letzten gültigen Runtime-Stand
+
+WO: `scripts/prepare-ffmpeg-runtime.sh:150–181`; `scripts/prepare-deno-runtime.sh:40–61`; `scripts/prepare-windows-runtime.ps1`, `Reset-Directory()` und Runtimekopien.
+
+Problem: Der bestehende Runtimeordner wird vor dem Kopieren beziehungsweise Prüfen der Ersatzdateien gelöscht. Scheitern Kopie, Bibliotheksanpassung oder Versionsaufruf, bleibt ein unvollständiger Stand zurück. Whisper besitzt bereits ein isoliertes Staging mit Validierung und Wiederherstellung; diese Schutzverantwortung fehlt bei den anderen Vorbereitern.
+
+Lösung: Zuerst neben dem Ziel vorbereiten und prüfen, erst danach veröffentlichen und bei Fehler den vorigen Stand wiederherstellen. Die vorhandene Whisper-Strategie als enges Vorbild verwenden; plattformspezifische Tool-/Bibliotheksaufbereitung getrennt lassen.
+
+# Social-Runtime stellt unterbrochenen Verzeichnistausch nicht wieder her
+
+WO: `scripts/prepare-social-runtime.mjs:58,144–155`; Vergleich `prepare-whisper-runtime.mjs:137–146`.
+
+Problem: Wird der Prozess zwischen `rename(runtime, previous)` und `rename(stage, runtime)` beendet, liegt der gültige Stand nur noch unter `.previous`. Der nächste Start erzeugt stattdessen einen leeren Runtimeordner und versucht Downloads/Neuaufbau. Ohne Netz kann er den vorhandenen gültigen Stand nicht nutzen. Die Wiederherstellung greift nur im Catch des noch laufenden ursprünglichen Prozesses.
+
+Lösung: Vor Cacheprüfung und Neuaufbau einen vorhandenen `.previous`-Stand validieren und nach einem unterbrochenen Tausch wiederherstellen, analog zur bestehenden Whisper-Vorbereitung. Abbruch zwischen den beiden Renames gezielt als Wiederanlauffall prüfen.
+
+# Designsystem-Synchronisation ersetzt Assets nicht atomar
+
+WO: `scripts/sync-design-system.mjs:17–24`; Importseiteneffekt in `scripts/dev-server.mjs:7`.
+
+Problem: Jeder Devserver-/UI-Testimport entfernt zuerst `src/vendor/oj` und kopiert anschließend neu. Parallel laufende Devserver, Builds oder UI-Suites können dabei fehlende CSS-/ESM-/Fontdateien sehen oder gegenseitige Copy-/Remove-Fehler auslösen. Ein unterbrochener Kopiervorgang hinterlässt außerdem einen unvollständigen Vendorstand.
+
+Lösung: Unveränderte, vollständig geprüfte Distributionen wiederverwenden; Ersetzungen in ein Stagingverzeichnis kopieren und koordiniert veröffentlichen. Das Syncskript ändern, niemals die generierten Kopien direkt. Parallele Aufrufe und Kopierfehler im temporären Verzeichnis prüfen.
+
+# Vorhandene Browserprüfungen laufen nicht in der CI
+
+WO: `.github/workflows/quality.yml:15–61`; `package.json`, `check:fast`, `test:integration` und `test:*ui`.
+
+Problem: Die CI führt JS-Unit-/Rust-Tests und den Release-Compile aus, aber keine der vorhandenen Playwright-Suites. Tastatur-, Fokus-, OJ-Komponenten- und Layoutregressionen können damit trotz grüner Pipeline durchgehen. Die bestehenden Browserprüfungen sind separat aufrufbar, werden vom JS-Glob `test/*.test.mjs` jedoch nicht erfasst.
+
+Lösung: Eine vorhandene repräsentative Browser-Suite samt benötigten Chromium-/WebKit-Binaries in CI ausführen und die gezielten Settings-/Tags-/Local-Import-Prüfungen sinnvoll zuordnen. Browserfehler als echte Gatefehler behandeln; keine neuen duplizierenden Testsuiten anlegen.
+
+# Social-Relokationstest verändert nur das Arbeitsverzeichnis
+
+WO: `test/social-browser.integration.mjs:90–100`, „the relocated native runtime launches from an unrelated working directory“.
+
+Problem: Der Test startet weiterhin Node und Adapter über absolute Pfade im ursprünglichen Runtimeordner und setzt lediglich `cwd` auf das Tempverzeichnis. Er belegt CWD-Unabhängigkeit, aber keine Relokation des Runtimebaums. Absolute Verweise auf den ursprünglichen Installationspfad würden diesen Test deshalb nicht zwingend scheitern lassen.
+
+Lösung: Die bestehende Prüfung präzise benennen und für die behauptete Relokationsgarantie den vollständigen Runtimebaum in ein isoliertes anderes Verzeichnis kopieren und ausschließlich von dort starten. Originalbaum und persönliche Browser dürfen keine Auflösungshilfe liefern; die Kopie nach dem Test entfernen.
+
+# Transport-Vertragstest lässt fünfzehn Command-Wrapper aus
+
+WO: `test/tauri-client.test.mjs:5–107`; `src/tauri-client.js:35–47,56–57,77`.
+
+Problem: Der Test „every command forwards …“ prüft 72 von 87 Invoke-Wrappern. Alle zwölf Tag-Methoden, beide Keyword-Evidence-Methoden und `retryInterruptedDownload` fehlen in seiner handgepflegten Tabelle. Falsche Commandnamen oder Payloadweitergabe in diesen Methoden würden vom behaupteten vollständigen Vertragstest nicht erkannt. Aktuell wurde dort kein Produktionsfehler festgestellt.
+
+Lösung: Die fünfzehn vorhandenen Wrapper ergänzen und die Vollständigkeit der Tabelle gegenüber der Clientoberfläche prüfen. Zustandsfelder, Eventabonnements, `fileSource` und `readClipboardPlugin` ausdrücklich ausnehmen; kein Produktions-API-Refactor nötig.
+
+# Local-Import-Test liefert falsche History-Zeitstempeltypen
+
+WO: `test/local-media-import-ui.mjs:67–69`; nativer Vertrag `src-tauri/src/models.rs:230–232`; Verbraucher `src/history-view.js:254–268,449`.
+
+Problem: Die Fixture setzt `created_at` und `completed_at` als lange Ziffern-Strings statt als native JSON-Zahlen. `new Date(timestamp)` behandelt diese anders als Epochmillisekunden; die Historyzeile kann „Invalid Date“ zeigen, während die Suite grün bleibt. Dies ist ein Fixture-/Abdeckungsfehler, kein bestätigter Fehler mit nativen Produktionsdaten. `imported_at` ist im Modell dagegen ausdrücklich ein String.
+
+Lösung: Nur `created_at`/`completed_at` in der Fixture als Zahlen setzen und eine plausible Datumsanzeige prüfen. `imported_at` unverändert als String belassen.
+
+# Screenshotfehler entfernen zuvor vorhandene Mockups
+
+WO: `scripts/screenshots.mjs:87–110`, Löschen vorhandener Bilder vor dem ersten Browserstart; `capture()` und folgende Aufnahmen.
+
+Problem: Alle Bilder in `src/images/mockups` werden vor Browserstart und erfolgreicher erster Aufnahme gelöscht. Fehlt Chromium oder schlägt später eine Fixture-/Screenshotprüfung fehl, bleiben die bisherigen, versionierten Mockups gelöscht beziehungsweise nur teilweise ersetzt. Eine fehlgeschlagene Generierung beschädigt so den bisher vollständigen lokalen Bildsatz.
+
+Lösung: Den neuen Satz in einem temporären Verzeichnis vollständig aufnehmen und prüfen; erst danach die vorgesehenen Mockups austauschen. Bei Fehler die alten Bilder erhalten und nur das eigene Staging entfernen. Den vorhandenen Schutz gegen umgeleitete Ausgabeordner beibehalten.
+
+# Ungenutzte interne Controller-Eigenschaften
+
+WO: Rückgabeobjekte in `src/settings-view.js`, `src/local-media-import-view.js` und `src/tags.js`.
+
+Problem: `save: saveSettings`, `addPaths` und `assigned: id => assigned.get(id) || []` waren unbelegte zusätzliche Controllerzugänge. Die einzigen Factory-Aufrufketten sind `main.js` beziehungsweise `history-view.js` mit Weitergabe an Details-/Tags-View. Alle dortigen Verbraucher sowie Tests, Tools, HTML, dynamische Zugriffe und öffentliche Packageexports wurden geprüft; keine dieser drei Eigenschaften wird verwendet. Die internen Funktionen und die Assignment-Map werden weiterhin benötigt.
+
+Lösung: Bereits entfernt: ausschließlich die drei Rückgabe-Eigenschaften. Interne Aufrufe, Events, Datenfelder und Initialisierungsseiteneffekte erhalten. Repoweite Referenz-/Aufrufkettenprüfung, ESLint, JS-Tests und die vorhandenen Settings-/Local-Import-/Tags-Browsersuites vor und nach der Entfernung durchgeführt; Ergebnisse und bestehende Testfehler siehe Prüfumfang.
+
+# Unerreichbarer Deleted-Status im Connection-Lister
+
+WO: `src-tauri/src/link_dump_store.rs:87–113`, `list_link_dump_secrets_from_conn()`.
+
+Problem: Die Abfrage liefert ausschließlich Zeilen mit `deleted_at IS NULL`. Der unmittelbar folgende Zweig `if deleted_at.is_some() { "deleted" }` kann deshalb unabhängig von Aufrufer, Plattform oder gespeicherten Altdaten nicht erreicht werden. Der Zweig besitzt keine Seiteneffekte; das Feld selbst ist Teil des bestehenden Antwortformats.
+
+Lösung: Bereits entfernt: nur den unerreichbaren Statuszweig. SQL-Filter, Antwortfeld, Soft-delete, Authentifizierung und sonstige Deleted-Behandlung erhalten. Bestehende List-/Revoke-/Delete-/HTTP-Tests sowie alle Rust-Tests und Clippy vor und nach der Entfernung geprüft; Ergebnisse siehe Prüfumfang.

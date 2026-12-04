@@ -65,6 +65,11 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
         element.textContent = message;
         element.classList.toggle('oj-status-error', error);
     };
+    const updateDropzoneBusy = () =>
+        elements.localMediaDropzone.setAttribute(
+            'aria-busy',
+            String(browsing || [...selection.values()].some(file => file.inspecting))
+        );
     const action = (label, callback, { disabled = false, secondary = false } = {}) => {
         const button = document.createElement('button');
         button.type = 'button';
@@ -75,6 +80,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
         return button;
     };
     const renderSelection = () => {
+        updateDropzoneBusy();
         const files = [...selection.values()];
         const { valid, bytes, videos } = localSelectionSummary(files);
         const fragment = document.createDocumentFragment();
@@ -311,11 +317,13 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
             option.addEventListener('change', syncOutputDirectory);
         elements.sourceOnline.addEventListener('change', () => setSource('online'));
         elements.sourceLocal.addEventListener('change', () => setSource('local'));
+        elements.localMediaDropzone.setAttribute('aria-disabled', String(!api.available));
         elements.localMediaBrowseBtn.disabled = !api.available;
         elements.localMediaTranscribe.disabled = !api.available;
         elements.localMediaBrowseBtn.addEventListener('click', async () => {
             if (browsing) return;
             browsing = true;
+            updateDropzoneBusy();
             elements.localMediaBrowseBtn.disabled = true;
             try {
                 await addPaths(await api.pickMediaFiles());
@@ -324,6 +332,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
                 status(elements.localMediaImportStatus, 'The file picker could not be opened. Try again.', true);
             } finally {
                 browsing = false;
+                updateDropzoneBusy();
                 elements.localMediaBrowseBtn.disabled = !api.available;
                 if (isActive() && source === 'local') elements.localMediaBrowseBtn.focus({ preventScroll: true });
             }
@@ -377,13 +386,13 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
         };
         await subscribe('onLocalImports', event => applyJobs(event.payload));
         await subscribe('onFileDrop', event => {
-            elements.localMediaDropzone.classList.remove('pinefetch-drop-active');
+            delete elements.localMediaDropzone.dataset.ojState;
             if (isActive() && source === 'local') void addPaths(event.payload?.paths);
         });
         await subscribe('onFileDragEnter', () => {
-            if (isActive() && source === 'local') elements.localMediaDropzone.classList.add('pinefetch-drop-active');
+            if (isActive() && source === 'local') elements.localMediaDropzone.dataset.ojState = 'drag-active';
         });
-        await subscribe('onFileDragLeave', () => elements.localMediaDropzone.classList.remove('pinefetch-drop-active'));
+        await subscribe('onFileDragLeave', () => delete elements.localMediaDropzone.dataset.ojState);
         const request = revision;
         try {
             const snapshot = await api.getLocalImports();

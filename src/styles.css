@@ -2686,17 +2686,6 @@ button.pinefetch-tag-name,
 .pinefetch-source-selector span {
     flex: 1;
 }
-.pinefetch-local-dropzone {
-    align-items: center;
-    padding: 1.5rem;
-    text-align: center;
-    border: 2px dashed var(--oj-border);
-    border-radius: var(--oj-radius-md, 0.5rem);
-}
-.pinefetch-local-dropzone.pinefetch-drop-active {
-    border-color: var(--oj-accent);
-    background: var(--oj-surface-active);
-}
 .pinefetch-local-dropzone > i {
     font-size: 1.6rem;
     color: var(--oj-accent);

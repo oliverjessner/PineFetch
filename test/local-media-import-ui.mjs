@@ -188,7 +188,7 @@ const installImportFixture = () => {
     };
 };
 
-const output = '/tmp/pinefetch-local-import-qa';
+const output = process.env.PINEFETCH_LOCAL_IMPORT_ARTIFACTS || '/tmp/pinefetch-local-import-qa';
 await mkdir(output, { recursive: true });
 const server = createDevServer();
 server.listen(0, '127.0.0.1');
@@ -229,6 +229,12 @@ try {
                         globalThis.__localImportUi.calls.some(call => call.command === 'get_local_imports')
                 );
                 assert(await page.locator('#sourceOnline').isChecked());
+                const dropzone = page.locator('#localMediaDropzone');
+                await page.evaluate(() => {
+                    globalThis.__localImportUi.emit('tauri://drag-enter', { paths: ['/media/ignored.mp4'] });
+                    globalThis.__localImportUi.emit('tauri://drag-drop', { paths: ['/media/ignored.mp4'] });
+                });
+                assert.equal(await dropzone.getAttribute('data-oj-state'), null);
                 await page.locator('#sourceOnline').focus();
                 await page.keyboard.press('ArrowRight');
                 assert(await page.locator('#sourceLocal').isChecked());
@@ -237,6 +243,21 @@ try {
                 assert.equal(await page.locator('#localMediaTranscribe').isChecked(), false);
                 assert.equal(await page.locator('#localMediaOcr').isChecked(), false);
                 assert(await page.locator('#localMediaOcr').isDisabled());
+                assert(await dropzone.evaluate(element => element.classList.contains('oj-dropzone')));
+                assert.equal(await dropzone.getAttribute('aria-disabled'), 'false');
+                assert.equal(await dropzone.getAttribute('aria-busy'), 'false');
+                const nativeCalls = await page.evaluate(() => globalThis.__localImportUi.calls.length);
+                const prevented = await dropzone.evaluate(element =>
+                    ['dragenter', 'dragover', 'drop'].map(name => {
+                        const event = new Event(name, { bubbles: true, cancelable: true });
+                        element.dispatchEvent(event);
+                        return event.defaultPrevented;
+                    })
+                );
+                assert.deepEqual(prevented, [true, true, true]);
+                assert.equal(await page.evaluate(() => globalThis.__localImportUi.calls.length), nativeCalls);
+                assert.equal(await dropzone.getAttribute('data-oj-state'), null);
+                await dropzone.screenshot({ path: `${output}/${engine.name()}-${colorScheme}-dropzone-idle.png` });
                 const copyChoice = page.locator('#localStorageCopy');
                 const referenceChoice = page.locator('#localStorageReference');
                 await copyChoice.focus();
@@ -292,8 +313,24 @@ try {
                 );
                 await page.evaluate(() => {
                     globalThis.__localImportUi.picker = ['/media/Interview.wav', '/media/readme.txt'];
+                    globalThis.__localImportUi.holdInspect = true;
                 });
                 await page.locator('#localMediaBrowseBtn').click();
+                await page.waitForFunction(() => typeof globalThis.__localImportUi.finishInspect === 'function');
+                assert(await page.locator('#localMediaBrowseBtn').isDisabled());
+                assert.equal(await dropzone.getAttribute('aria-busy'), 'true');
+                assert.equal(await dropzone.getAttribute('aria-disabled'), 'false');
+                assert.equal(
+                    await dropzone.evaluate(element => globalThis.getComputedStyle(element).cursor),
+                    'progress'
+                );
+                await dropzone.screenshot({ path: `${output}/${engine.name()}-${colorScheme}-dropzone-busy.png` });
+                await page.evaluate(() => {
+                    globalThis.__localImportUi.holdInspect = false;
+                    globalThis.__localImportUi.finishInspect();
+                });
+                await page.waitForFunction(() => !globalThis.document.getElementById('localMediaBrowseBtn').disabled);
+                assert.equal(await dropzone.getAttribute('aria-busy'), 'false');
                 await page.waitForFunction(() =>
                     globalThis.document
                         .getElementById('localMediaSelectionStatus')
@@ -313,13 +350,38 @@ try {
                 await page.evaluate(() =>
                     globalThis.__localImportUi.emit('tauri://drag-enter', { paths: ['/media/Field recording.mov'] })
                 );
-                assert.match(await page.locator('#localMediaDropzone').getAttribute('class'), /pinefetch-drop-active/);
+                assert.equal(await dropzone.getAttribute('data-oj-state'), 'drag-active');
+                assert.equal(
+                    await dropzone.evaluate(element => globalThis.getComputedStyle(element).borderTopStyle),
+                    'solid'
+                );
+                await dropzone.screenshot({ path: `${output}/${engine.name()}-${colorScheme}-dropzone-drag.png` });
+                await dropzone.dispatchEvent('dragover');
+                assert.equal(await dropzone.getAttribute('data-oj-state'), 'drag-active');
+                await page.evaluate(() => globalThis.__localImportUi.emit('tauri://drag-leave', {}));
+                assert.equal(await dropzone.getAttribute('data-oj-state'), null);
                 await page.evaluate(() =>
+                    globalThis.__localImportUi.emit('tauri://drag-enter', { paths: ['/media/Field recording.mov'] })
+                );
+                await page.evaluate(() => {
+                    globalThis.__localImportUi.holdInspect = true;
+                    globalThis.__localImportUi.finishInspect = null;
                     globalThis.__localImportUi.emit('tauri://drag-drop', {
                         paths: ['/media/Field recording.mov', '/media/Interview.wav'],
-                    })
-                );
+                    });
+                });
+                await page.waitForFunction(() => typeof globalThis.__localImportUi.finishInspect === 'function');
+                assert.equal(await dropzone.getAttribute('data-oj-state'), null);
+                assert.equal(await dropzone.getAttribute('aria-busy'), 'true');
+                assert.equal(await dropzone.getAttribute('aria-disabled'), 'false');
+                assert(await page.locator('#localMediaBrowseBtn').isEnabled());
+                await page.evaluate(() => {
+                    globalThis.__localImportUi.holdInspect = false;
+                    globalThis.__localImportUi.finishInspect();
+                });
                 await page.waitForFunction(() => !globalThis.document.getElementById('localMediaOcr').disabled);
+                assert.equal(await dropzone.getAttribute('data-oj-state'), null);
+                assert.equal(await dropzone.getAttribute('aria-busy'), 'false');
                 assert.equal(await page.locator('#localMediaSelection li').count(), 2);
                 await page.locator('#localMediaImportBtn').click();
                 await page.locator('[data-import-id="import-1"]').waitFor();
@@ -544,6 +606,37 @@ try {
                     `[test:local-import-ui] ${engine.name()} ${colorScheme}: picker, Finder drop, batch failure, duplicates, cancellation/retry, local History, audio, relink and responsive screenshots passed.`
                 );
                 await context.close();
+
+                const unavailable = await browser.newContext({
+                    viewport: { width: 1400, height: 1000 },
+                    colorScheme,
+                    reducedMotion: 'reduce',
+                });
+                try {
+                    await unavailable.route('**/*', route =>
+                        new URL(route.request().url()).origin === origin ? route.continue() : route.abort()
+                    );
+                    const fallback = await unavailable.newPage();
+                    const fallbackErrors = [];
+                    fallback.on('pageerror', error => fallbackErrors.push(error.message));
+                    await fallback.goto(origin);
+                    await fallback.waitForFunction(
+                        () =>
+                            globalThis.document.getElementById('localMediaDropzone').getAttribute('aria-disabled') ===
+                            'true'
+                    );
+                    await fallback.locator('#sourceLocal').check();
+                    assert(await fallback.locator('#localMediaDropzone').isVisible());
+                    assert(await fallback.locator('#localMediaBrowseBtn').isDisabled());
+                    assert.equal(await fallback.locator('#localMediaDropzone').getAttribute('aria-busy'), 'false');
+                    assert.equal(await fallback.locator('#localMediaSelection li').count(), 0);
+                    await fallback.locator('#localMediaDropzone').screenshot({
+                        path: `${output}/${engine.name()}-${colorScheme}-dropzone-disabled.png`,
+                    });
+                    assert.deepEqual(fallbackErrors, []);
+                } finally {
+                    await unavailable.close();
+                }
             }
         } finally {
             await browser.close();

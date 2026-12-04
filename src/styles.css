@@ -2344,16 +2344,8 @@ body {
     width: 34rem;
     max-width: calc(100vw - 2rem);
     max-height: calc(100vh - 2rem);
-    overflow: auto;
     margin: auto;
     padding: var(--oj-space-5);
-    color: var(--oj-text);
-    background: var(--oj-surface);
-    border: 1px solid var(--oj-border);
-    border-radius: var(--oj-radius);
-}
-.pinefetch-tag-dialog::backdrop {
-    background: rgb(0 0 0 / 65%);
 }
 .pinefetch-tag-dot {
     background: var(--tag-color);

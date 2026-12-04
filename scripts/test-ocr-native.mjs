@@ -24,6 +24,20 @@ const ffmpeg = process.env.PINEFETCH_FFMPEG_BIN || '/opt/homebrew/bin/ffmpeg';
 const ffprobe = process.env.PINEFETCH_FFPROBE_BIN || '/opt/homebrew/bin/ffprobe';
 const root = await mkdtemp(join(tmpdir(), 'pinefetch-native-ocr-'));
 let child;
+let closed;
+const waitForClose = async timeout => {
+    let timer;
+    try {
+        return await Promise.race([
+            closed,
+            new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error('Vision helper did not close in time')), timeout);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+};
 try {
     // Compile the actual geometry code independently of Vision. Golden cases
     // include native observations that previously aborted a real 4K video.
@@ -110,7 +124,8 @@ try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWi
         { timeout: 30000 }
     );
     const probe = JSON.parse(
-        (await run(ffprobe, ['-v', 'error', '-show_frames', '-show_format', '-of', 'json', video])).stdout
+        (await run(ffprobe, ['-v', 'error', '-show_frames', '-show_format', '-of', 'json', video], { timeout: 30000 }))
+            .stdout
     );
     const origin = Number(probe.format.start_time);
     assert(origin >= 5, 'Fixture must contain a nonzero timestamp origin');
@@ -165,19 +180,25 @@ try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWi
     await copyFile(helper, localHelper);
     // Empty developer PATH and an unrelated cwd demonstrate native runtime use.
     child = spawn(localHelper, [], { cwd: root, env: { PATH: '/usr/bin:/bin' }, stdio: ['pipe', 'pipe', 'pipe'] });
-    const exited = once(child, 'exit');
+    closed = once(child, 'close');
+    // Keep an early spawn failure handled while the protocol reader is active.
+    // waitForClose still propagates that failure before reporting success.
+    void closed.catch(() => {});
     let diagnostics = '';
     child.stderr.on('data', chunk => {
         diagnostics += chunk;
     });
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-    const read = async () => {
+    const read = async (phase, timeout = 30000) => {
         let timer;
         try {
             const response = await Promise.race([
                 lines.next(),
                 new Promise((_, reject) => {
-                    timer = setTimeout(() => reject(new Error(`Vision response timed out: ${diagnostics}`)), 30000);
+                    timer = setTimeout(
+                        () => reject(new Error(`Vision ${phase} response timed out: ${diagnostics}`)),
+                        timeout
+                    );
                 }),
             ]);
             assert.equal(response.done, false, diagnostics);
@@ -186,7 +207,7 @@ try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWi
             clearTimeout(timer);
         }
     };
-    const ready = await read();
+    const ready = await read('startup');
     assert.equal(ready.type, 'ready');
     assert.equal(ready.engine, 'apple_vision');
     assert.equal(ready.engine_version.helper_version, '2');
@@ -199,7 +220,9 @@ try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWi
         const path = join(root, `frame-${String(frame.id + 1).padStart(4, '0')}.png`);
         await readFile(path);
         child.stdin.write(`${JSON.stringify({ frame_id: frame.id, path })}\n`);
-        const recognized = await read();
+        // Match ocr.rs RESPONSE_TIMEOUT: Vision may initialize its recognition
+        // model on the first frame, after the separate ready handshake.
+        const recognized = await read(`frame ${frame.id}`, 120000);
         assert.equal(recognized.frame_id, frame.id);
         assert(
             recognized.observations.some(observation => observation.text.includes('12 Kilometer neue Radwege')),
@@ -219,14 +242,18 @@ try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWi
         );
     }
     child.stdin.end();
-    const [code] = await exited;
+    const [code] = await waitForClose(30000);
     assert.equal(code, 0, diagnostics);
-    const dependencies = (await run('/usr/bin/otool', ['-L', localHelper])).stdout;
+    const dependencies = (await run('/usr/bin/otool', ['-L', localHelper], { timeout: 10000 })).stdout;
     assert(!dependencies.includes('/opt/homebrew/') && !dependencies.includes('/Library/Developer/'), dependencies);
     console.log(
         `[OCR native] Native edge-box regressions passed; Vision revision ${ready.engine_version.vision_request_revision}; languages ${ready.settings.recognition_languages.join(', ')}; VFR observations ${observations.map(frame => frame.ms).join(', ')} ms; native helper passed with isolated cwd/PATH.`
     );
 } finally {
-    if (child && child.exitCode === null) child.kill('SIGKILL');
-    await rm(root, { recursive: true, force: true });
+    try {
+        if (child && child.exitCode === null) child.kill('SIGKILL');
+        if (closed) await waitForClose(5000);
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
 }

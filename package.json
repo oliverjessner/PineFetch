@@ -27,6 +27,7 @@
         "screenshots": "node scripts/screenshots.mjs",
         "prepare:whisper-runtime": "node scripts/prepare-whisper-runtime.mjs",
         "test:whisper-runtime": "node scripts/test-whisper-runtime.mjs",
+        "test:ocr-native": "node scripts/test-ocr-native.mjs",
         "prepare:ffmpeg-runtime": "bash scripts/prepare-ffmpeg-runtime.sh",
         "prepare:social-runtime": "node scripts/prepare-social-runtime.mjs",
         "prepare:deno-runtime": "bash scripts/prepare-deno-runtime.sh",
@@ -45,6 +46,7 @@
         "sync:design-system": "node scripts/sync-design-system.mjs",
         "test:social-browser": "node --test --test-timeout=60000 test/social-browser.integration.mjs",
         "test:queue-ui": "node test/queue-restart-ui.mjs",
+        "test:frontend-failures": "node test/frontend-failures-ui.mjs",
         "test:settings-ui": "node test/settings-ui.mjs",
         "test:tags-ui": "node test/tags-ui.mjs",
         "test:local-import-ui": "node test/local-media-import-ui.mjs"

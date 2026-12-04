@@ -387,6 +387,13 @@ mod tests {
         validate(&reply).unwrap();
         reply.data["status"] = "invented".into();
         assert!(validate(&reply).is_err());
+        reply.data["status"] = "partial".into();
+        for version in [String::new(), "v".repeat(65)] {
+            reply.fetchary_version = version;
+            assert!(validate(&reply).is_err());
+        }
+        reply.fetchary_version = "v".repeat(64);
+        validate(&reply).unwrap();
     }
     #[test]
     fn optional_fetchary_score_round_trips_while_legacy_and_count_rules_remain_valid() {

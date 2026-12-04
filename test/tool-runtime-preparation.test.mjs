@@ -245,7 +245,9 @@ test('Windows preparation uses the shared staged publisher and defers stale-copy
         assert(source.includes(`"publish", $RootDir, "${kind}"`));
         assert(source.includes(`"abort", $RootDir, "${kind}"`));
     }
-    assert(
-        source.lastIndexOf('Remove-StaleResourceCopies') > source.lastIndexOf('Standalone Whisper runtime preparation')
-    );
+    const whisperPreparation = source.lastIndexOf('"prepare-whisper-runtime.mjs"');
+    const staleRemoval = source.lastIndexOf('Remove-StaleResourceCopies');
+    assert(whisperPreparation >= 0, 'Windows preparation must include the Whisper phase');
+    assert(staleRemoval >= 0, 'Windows preparation must include stale-copy cleanup');
+    assert(staleRemoval > whisperPreparation, 'Stale copies may be removed only after Whisper preparation');
 });

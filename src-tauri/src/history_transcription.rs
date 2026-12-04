@@ -951,6 +951,16 @@ mod tests {
     }
 
     #[cfg(unix)]
+    struct StopTestTranscription(Arc<HistoryTranscriptionState>);
+
+    #[cfg(unix)]
+    impl Drop for StopTestTranscription {
+        fn drop(&mut self) {
+            self.0.stop();
+        }
+    }
+
+    #[cfg(unix)]
     #[test]
     fn integration_local_pipeline_uses_configured_model_and_saves_detected_language() {
         if crate::runtime::ensure_whisper_platform().is_err() {
@@ -962,6 +972,7 @@ mod tests {
             python: fake_tool(&root, "python", "test \"$7\" = 'small'\ntest \"$8\" = '1'\nprintf 'pinefetch_language:de\\n'\nprintf '[00:00:01 → 00:00:03] Erkannter Text\\n' > \"$6\""),
         };
         let state = Arc::new(HistoryTranscriptionState::default());
+        let _cleanup = StopTestTranscription(state.clone());
         let (sender, receiver) = std::sync::mpsc::channel();
         let started = start(
             db.clone(),
@@ -1016,10 +1027,11 @@ mod tests {
             python: fake_tool(
                 &root,
                 "python",
-                "printf 'pinefetch_language:en\\n'\nsleep 30\nprintf 'must not be saved' > \"$6\"",
+                "printf 'pinefetch_language:en\\n'\nsleep 30 &\nchild=$!\nprintf '%s %s\\n' \"$$\" \"$child\" > \"$6.started\"\nwait \"$child\"\nprintf 'must not be saved' > \"$6\"",
             ),
         };
         let state = Arc::new(HistoryTranscriptionState::default());
+        let _cleanup = StopTestTranscription(state.clone());
         let (sender, receiver) = std::sync::mpsc::channel();
         let started = start(
             db.clone(),
@@ -1040,6 +1052,30 @@ mod tests {
                 break;
             }
         }
+        // The phase event precedes Python spawn. Wait for the actual shell and
+        // descendant before cancelling so this case proves process-tree cleanup.
+        let started_path = std::env::temp_dir()
+            .join(format!("pinefetch-transcription-{}", started.attempt_id))
+            .join("transcript.txt.started");
+        let deadline = std::time::Instant::now() + crate::test_support::TEST_TIMEOUT;
+        let (parent_pid, child_pid) = loop {
+            if let Ok(text) = fs::read_to_string(&started_path) {
+                let pids = text
+                    .split_whitespace()
+                    .map(str::parse::<u32>)
+                    .collect::<Result<Vec<_>, _>>();
+                if let Ok(pids) = pids {
+                    if let [parent, child] = pids.as_slice() {
+                        break (*parent, *child);
+                    }
+                }
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "Whisper fixture did not start its child"
+            );
+            thread::sleep(Duration::from_millis(5));
+        };
         let processes = state
             .registry
             .lock()
@@ -1059,6 +1095,8 @@ mod tests {
         state.stop();
         assert_eq!(terminal.status, "cancelled");
         assert!(processes.current_child.lock().unwrap().is_none());
+        crate::test_support::assert_process_stopped(parent_pid);
+        crate::test_support::assert_process_stopped(child_pid);
         assert!(crate::history::get_history_transcript_from_db(&db, "video")
             .unwrap()
             .is_none());

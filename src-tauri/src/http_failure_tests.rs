@@ -5,10 +5,9 @@ use crate::browser_import::serve_link_dump_request;
 use crate::browser_import::LINK_DUMP_MAX_BODY_BYTES;
 use crate::browser_import::LINK_DUMP_MAX_CONNECTIONS;
 use crate::browser_import::LINK_DUMP_MAX_HEADER_BYTES;
-use crate::download_rules::prepare_download_job;
-use crate::download_rules::DownloadOptions;
 use crate::models::AppConfig;
 use crate::state::AppState;
+use crate::test_support::TempRoot;
 use rusqlite::Connection;
 use serde_json::json;
 use std::io::{Cursor, Read, Write};
@@ -181,7 +180,13 @@ fn corrupted_external_http_bytes_never_panic() {
 fn test_state() -> Arc<AppState> {
     let connection = Connection::open_in_memory().unwrap();
     crate::database::initialize(&connection).unwrap();
-    Arc::new(AppState::new(AppConfig::default(), connection))
+    Arc::new(AppState::new(
+        AppConfig {
+            default_output_dir: Some("/synthetic/http-output".into()),
+            ..AppConfig::default()
+        },
+        connection,
+    ))
 }
 
 struct LoopbackServer {
@@ -224,33 +229,19 @@ impl LoopbackServer {
                 if fail_enqueue {
                     return Err("controlled queue failure".into());
                 }
-                let config = state.config.lock().unwrap().clone();
                 let candidates = urls
                     .iter()
-                    .enumerate()
-                    .map(|(index, url)| {
+                    .map(|url| {
                         let request = crate::browser_import::build_link_dump_download_request(
                             &state.config,
                             url,
                         )?;
-                        let job = prepare_download_job(
-                            request,
-                            DownloadOptions::from(&config),
-                            "isolated-unused-output".into(),
-                            format!("http-{index}"),
-                        );
+                        let job = crate::worker::build_download_job(&state.config, request)?;
                         Ok((url.key.clone(), job))
                     })
                     .collect::<Result<Vec<_>, String>>()?;
-                let mut data = state.queue.data.lock().unwrap();
-                let active = data.active_video_key.clone();
-                let queue = &mut data.pending;
-                summary.added += crate::queue::insert_unique_video_jobs(
-                    queue,
-                    active.as_deref(),
-                    candidates,
-                    summary,
-                );
+                let added = crate::queue::enqueue_unique(&state.queue, candidates, summary)?;
+                summary.added += added;
                 Ok(())
             });
         });
@@ -332,6 +323,143 @@ fn integration_loopback_requests_use_real_auth_normalization_and_queue_deduplica
     assert_eq!(queue[0].url, VIDEO_URL);
     assert_eq!(queue[1].url, "https://www.instagram.com/reel/Fixture123/");
     assert_eq!(server.active.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn integration_loopback_queue_save_failure_preserves_state_and_retry_survives_restart() {
+    fn saved_queue(state: &AppState) -> (i64, String) {
+        state
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT revision,snapshot_json FROM queue_state",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap()
+    }
+
+    let root = TempRoot::new("http-persistent-queue");
+    let data = root.path("data");
+    let config = root.path("config");
+    let output = root.path("unused-output").to_string_lossy().into_owned();
+    let state = Arc::new(crate::startup::load_from_dirs(&data, &config).unwrap());
+    crate::config::update_config(&state.config, |config| {
+        config.default_output_dir = Some(output.clone());
+        config.selected_preset_key = Some("audio_opus".into());
+        config.faster_whisper_model = "small".into();
+        config.save_captions = true;
+        config.save_thumbnails = true;
+        config.save_creator_subtitles = true;
+    })
+    .unwrap();
+    crate::queue::set_queue_auto_start(&state.queue, false).unwrap();
+    let secret = crate::link_dump_store::create_link_dump_secret_in_db(&state.db, None)
+        .unwrap()
+        .secret;
+    let server = LoopbackServer::new(Arc::clone(&state));
+    let first = serde_json::to_vec(&json!({"secret":secret,"url":VIDEO_URL})).unwrap();
+    let (status, response) =
+        server.exchange(&request("POST", "/addVideoLinkToQueue", &first), false);
+    assert_eq!(status, 200);
+    assert_eq!(response["added"], 1);
+    let before = serde_json::to_value(&*state.queue.data.lock().unwrap()).unwrap();
+    let persisted_before = saved_queue(&state);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&persisted_before.1).unwrap(),
+        before
+    );
+
+    state
+        .db
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER fail_http_queue BEFORE UPDATE ON queue_state
+         BEGIN SELECT RAISE(ABORT,'synthetic HTTP queue save failure'); END;",
+        )
+        .unwrap();
+    let batch = serde_json::to_vec(&json!({
+        "secret":secret,
+        "urls":[VIDEO_URL, "https://www.instagram.com/reel/Persist123/"]
+    }))
+    .unwrap();
+    let (status, response) =
+        server.exchange(&request("POST", "/addVideoLinksToQueue", &batch), false);
+    assert_eq!(status, 500);
+    assert_eq!(
+        response,
+        json!({"ok":false,"error":"Internal server error"})
+    );
+    assert_eq!(
+        serde_json::to_value(&*state.queue.data.lock().unwrap()).unwrap(),
+        before
+    );
+    assert_eq!(saved_queue(&state), persisted_before);
+    assert_eq!(server.active.load(Ordering::SeqCst), 0);
+    // Schema validation deliberately refuses injected triggers on reopen.
+    state
+        .db
+        .lock()
+        .unwrap()
+        .execute_batch("DROP TRIGGER fail_http_queue")
+        .unwrap();
+    drop(server);
+    drop(state);
+
+    let state = Arc::new(crate::startup::load_from_dirs(&data, &config).unwrap());
+    assert_eq!(
+        serde_json::to_value(&*state.queue.data.lock().unwrap()).unwrap(),
+        before
+    );
+    assert_eq!(saved_queue(&state), persisted_before);
+    let server = LoopbackServer::new(Arc::clone(&state));
+    let (status, response) =
+        server.exchange(&request("POST", "/addVideoLinksToQueue", &batch), false);
+    assert_eq!(status, 200);
+    assert_eq!(response["received"], 2);
+    assert_eq!(response["added"], 1);
+    assert_eq!(response["skipped"], 1);
+    assert_eq!(response["invalid"], 0);
+    let expected = serde_json::to_value(&*state.queue.data.lock().unwrap()).unwrap();
+    {
+        let queue = state.queue.data.lock().unwrap();
+        assert_eq!(queue.pending.len(), 2);
+        assert_ne!(queue.pending[0].id, queue.pending[1].id);
+        assert_eq!(
+            queue.pending[0].id,
+            before["pending"][0]["id"].as_str().unwrap()
+        );
+        assert_eq!(queue.pending[0].url, VIDEO_URL);
+        assert_eq!(
+            queue.pending[1].url,
+            "https://www.instagram.com/reel/Persist123/"
+        );
+        assert!(!queue.auto_start && !queue.worker_running && !queue.paused);
+        for job in &queue.pending {
+            assert_eq!(job.output_dir, output);
+            assert_eq!(job.format, "ba/b");
+            assert!(job.extract_audio);
+            assert_eq!(job.audio_format.as_deref(), Some("opus"));
+            assert_eq!(job.faster_whisper_model, "small");
+            assert!(job.save_captions && job.save_thumbnails && job.save_creator_subtitles);
+        }
+    }
+    let persisted_after = saved_queue(&state);
+    assert!(persisted_after.0 > persisted_before.0);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&persisted_after.1).unwrap(),
+        expected
+    );
+    drop(server);
+    drop(state);
+    let reopened = crate::startup::load_from_dirs(&data, &config).unwrap();
+    assert_eq!(
+        serde_json::to_value(&*reopened.queue.data.lock().unwrap()).unwrap(),
+        expected
+    );
+    assert_eq!(saved_queue(&reopened), persisted_after);
 }
 
 #[test]

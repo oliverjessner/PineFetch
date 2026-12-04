@@ -259,3 +259,33 @@ pub(crate) fn assert_process_stopped(pid: u32) {
         thread::yield_now();
     }
 }
+
+/// Real host tools for isolated media fixtures, not a bundled-runtime check.
+pub(crate) fn media_tool(name: &str) -> PathBuf {
+    let executable = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    if let Some(directory) = std::env::var_os("PINEFETCH_TEST_FFMPEG_DIR") {
+        let path = PathBuf::from(directory).join(&executable);
+        assert!(
+            path.is_file(),
+            "PINEFETCH_TEST_FFMPEG_DIR must contain {executable}: {}",
+            path.display()
+        );
+        return path;
+    }
+    let mut directories = std::env::var_os("PATH")
+        .map(|paths| std::env::split_paths(&paths).collect::<Vec<_>>())
+        .unwrap_or_default();
+    directories.extend([
+        PathBuf::from("/opt/homebrew/bin"),
+        PathBuf::from("/usr/local/bin"),
+    ]);
+    directories
+        .into_iter()
+        .map(|directory| directory.join(&executable))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| {
+            panic!(
+                "Real media integration tests require {executable}; install host FFmpeg or set PINEFETCH_TEST_FFMPEG_DIR"
+            )
+        })
+}

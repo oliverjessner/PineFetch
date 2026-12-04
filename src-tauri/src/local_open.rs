@@ -172,13 +172,8 @@ mod tests {
         use crate::process;
         use std::process::Command;
         use std::time::Duration;
-        let (Some(ffmpeg), Some(ffprobe)) = (
-            crate::runtime::find_in_path(crate::runtime::ffmpeg_tool_name()),
-            crate::runtime::find_in_path(crate::runtime::ffprobe_tool_name()),
-        ) else {
-            eprintln!("Script/audio guard integration requires FFmpeg and ffprobe in PATH.");
-            return;
-        };
+        let ffmpeg = crate::test_support::media_tool("ffmpeg");
+        let ffprobe = crate::test_support::media_tool("ffprobe");
         let root = crate::test_support::TempRoot::new("local-open-polyglot");
         let ordinary = root.path("ordinary.mp3");
         let mut generate = Command::new(ffmpeg);

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAppState, updateJobState, applyDownloadState, applyDownloadProgress } from '../src/app-state.js';
+import {
+    createAppState,
+    updateJobState,
+    mergeQueueSnapshot,
+    applyDownloadState,
+    applyDownloadProgress,
+} from '../src/app-state.js';
 
 test('late running states cannot reactivate a completed, failed or cancelled job', () => {
     for (const terminal of ['success', 'error', 'cancelled']) {
@@ -51,9 +57,21 @@ test('progress before a queue snapshot remains usable and malformed progress is 
     const result = applyDownloadProgress(state, { id: 'early', percent: 42, speed: '2MiB/s', eta: '10s' });
     assert.equal(result.kind, 'updated');
     updateJobState(state, result.id, result.patch, 10);
-    updateJobState(state, 'early', { state: 'downloading', label: 'Clip' }, 20);
+    mergeQueueSnapshot(
+        state,
+        {
+            revision: 1,
+            pending: [],
+            active: { job: { id: 'early', url: 'https://example.com/early' }, state: 'downloading' },
+            interrupted: [],
+        },
+        () => ({ label: 'Clip' }),
+        20
+    );
     assert.equal(state.jobs.get('early').percent, 42);
     assert.equal(state.jobs.get('early').createdAt, 10);
+    assert.equal(state.jobs.get('early').state, 'downloading');
+    assert.equal(state.jobs.get('early').label, 'Clip');
     for (const payload of [null, undefined, {}, { id: '' }]) {
         assert.equal(applyDownloadProgress(state, payload).kind, 'ignored');
     }

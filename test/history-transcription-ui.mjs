@@ -179,6 +179,14 @@ try {
             };
             const waitReady = () =>
                 page.waitForFunction(() => !globalThis.document.getElementById('historyTranscribeBtn').disabled);
+            const assertNoUnrelatedActions = async () => {
+                const calls = await page.evaluate(() => globalThis.__transcriptionUi.calls);
+                assert.deepEqual(
+                    calls.filter(({ command }) => ['enqueue_download', 'analyze_video'].includes(command)),
+                    [],
+                    'Transcribing and asking about a saved video must not download it or generate a summary'
+                );
+            };
             await page.goto(origin);
             await page.waitForFunction(() => globalThis.__pinefetchScreenshot?.ready);
             await open('history-1');
@@ -227,14 +235,22 @@ try {
             });
             await action.click();
             await waitReady();
-            await page.waitForFunction(
-                () => globalThis.document.getElementById('historyTranscriptionStatus').textContent.length > 0
+            await page.waitForFunction(() =>
+                globalThis.document
+                    .getElementById('historyTranscriptionStatus')
+                    .textContent.includes('Local transcription tools are unavailable')
             );
+            assert.match(await status.textContent(), /Whisper in Settings/);
+            assert.equal(await page.locator('#historyTranscriptText').textContent(), '');
+            assert(await page.locator('#historyTranscriptionControls').isVisible());
             await action.click();
             await cancel.waitFor({ state: 'visible' });
             await cancel.click();
             await cancel.waitFor({ state: 'hidden' });
             await waitReady();
+            assert.match(await status.textContent(), /Transcription cancelled/);
+            assert.equal(await page.locator('#historyTranscriptText').textContent(), '');
+            assert(await page.locator('#historyTranscriptionControls').isVisible());
             await action.click();
             await cancel.waitFor({ state: 'visible' });
             await page.locator('#historyAiTab').click();
@@ -246,6 +262,7 @@ try {
             await page.waitForFunction(() => !globalThis.document.querySelector('[data-ai-question]').disabled);
             assert.equal(await ai('question').inputValue(), 'A draft to preserve');
             assert.equal(await ai('summary').isHidden(), true);
+            await assertNoUnrelatedActions();
 
             // Local persistence is available after a new frontend session.
             await page.reload();
@@ -258,15 +275,7 @@ try {
             await page.waitForFunction(
                 () => globalThis.document.querySelector('[data-ai-messages]').children.length === 2
             );
-            const calls = await page.evaluate(() => globalThis.__transcriptionUi.calls);
-            assert.equal(
-                calls.some(({ command }) => command === 'enqueue_download'),
-                false
-            );
-            assert.equal(
-                calls.some(({ command }) => command === 'analyze_video'),
-                false
-            );
+            await assertNoUnrelatedActions();
             assert.deepEqual(errors, []);
             console.log(
                 `${engine.name()}: local transcription, missing media, retry/cancel, background navigation, AI refresh and persistence passed`

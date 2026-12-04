@@ -198,3 +198,59 @@ test('cancellation losing a completion race reloads the saved result instead of 
     assert.equal(jobs.get('video-a').transcript_available, true);
     assert.equal(jobs.get('video-a').error, '');
 });
+
+test('concurrent status reads share their request and a failed read allows a fresh check', async t => {
+    const firstReply = deferred();
+    let reads = 0;
+    const { jobs } = fixture({
+        getHistoryTranscriptionStatus: () => {
+            reads++;
+            return reads === 1
+                ? firstReply.promise
+                : Promise.resolve({
+                      history_id: 'video-a',
+                      transcript_available: false,
+                      can_transcribe: true,
+                      progress: null,
+                  });
+        },
+    });
+    t.after(() => jobs.dispose());
+    const first = jobs.load('video-a');
+    assert.equal(jobs.load('video-a'), first);
+    await Promise.resolve();
+    assert.equal(reads, 1);
+    assert.equal(jobs.get('video-a').loading, true);
+    firstReply.reject(new Error('Synthetic check failure'));
+    await first;
+    assert.equal(jobs.get('video-a').loading, false);
+    assert.match(jobs.get('video-a').error, /Check again/);
+    await jobs.load('video-a');
+    assert.equal(reads, 2);
+    assert.equal(jobs.get('video-a').error, '');
+    assert.equal(jobs.get('video-a').can_transcribe, true);
+});
+
+test('disposing before event registration settles releases its listener and ignores late events', async () => {
+    const registration = deferred();
+    let handler;
+    let stopped = 0;
+    const { jobs, cancellations } = fixture({
+        onHistoryTranscription: listener => {
+            handler = listener;
+            return registration.promise;
+        },
+    });
+    const publications = [];
+    jobs.subscribe((...args) => publications.push(args));
+    jobs.dispose();
+    handler({ payload: progress() });
+    registration.resolve(() => stopped++);
+    await registration.promise;
+    await Promise.resolve();
+    handler({ payload: progress('completed') });
+    assert.equal(stopped, 1);
+    assert.equal(jobs.get('video-a'), null);
+    assert.deepEqual(publications, []);
+    assert.deepEqual(cancellations, []);
+});

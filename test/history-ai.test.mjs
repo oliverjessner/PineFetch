@@ -609,6 +609,73 @@ test('missing transcript disables both actions but preserves the visible Ask thi
     assert.deepEqual(calls, []);
 });
 
+test('a transcript without a verified hash blocks both actions until an explicit reload restores it', async t => {
+    let hash = null;
+    const { view, ui, calls, question, send } = setup(t, {
+        getVideoAi: async () => ({
+            transcript_available: true,
+            transcript_hash: hash,
+            summary,
+            messages: conversation,
+        }),
+    });
+    await view.load();
+    await settle();
+    assert.equal(ui('question').disabled, true);
+    assert.equal(ui('analyze').disabled, true);
+    assert.equal(ui('reload').hidden, false);
+    assert.match(ui('load-status').textContent, /transcript revision could not be verified/);
+    assert.equal(ui('summary-text').textContent, summary.quick_summary);
+    assert.equal(ui('messages').children.length, 2);
+    question('Wait for a verified source');
+    send();
+    ui('analyze').click();
+    assert.deepEqual(calls, []);
+    hash = 'b'.repeat(64);
+    ui('reload').click();
+    await settle();
+    assert.equal(ui('question').disabled, false);
+    assert.equal(ui('analyze').disabled, false);
+    assert.equal(ui('reload').hidden, true);
+    assert.equal(ui('load-status').textContent, '');
+    send();
+    await settle();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], 'ask');
+    assert.equal(calls[0][1].transcriptHash, hash);
+});
+
+test('a transcript completion during the first saved read triggers one current-source refresh', async t => {
+    const initial = deferred();
+    const freshSource = deferred();
+    const reads = [];
+    const { view, ui, calls } = setup(t, {
+        getVideoAi: args => {
+            reads.push(args);
+            return reads.length === 1 ? initial.promise : freshSource.promise;
+        },
+    });
+    const loading = view.load();
+    await view.refreshTranscript();
+    assert.equal(reads.length, 1, 'Completion must wait for the pending first read');
+    initial.resolve({ transcript_available: false, transcript_hash: null, summary, messages: conversation });
+    await loading;
+    await settle();
+    assert.deepEqual(reads, [{ historyId: 'video-a' }, { historyId: 'video-a' }]);
+    assert.equal(ui('question').disabled, true);
+    const firstMessage = ui('messages').children[0];
+    freshSource.resolve({ transcript_available: true, transcript_hash: 'c'.repeat(64), summary: null, messages: [] });
+    await settle();
+    assert.equal(reads.length, 2);
+    assert.equal(ui('question').disabled, false);
+    assert.equal(ui('analyze').disabled, false);
+    assert.equal(ui('transcript-controls').hidden, true);
+    assert.equal(ui('summary-text').textContent, summary.quick_summary);
+    assert.equal(ui('messages').children[0], firstMessage);
+    assert.equal(ui('messages').children.length, 2);
+    assert.deepEqual(calls, []);
+});
+
 test('a newly saved transcript unlocks AI without replacing the cached summary, messages or draft', async t => {
     let available = false;
     const { view, ui, question, calls } = setup(t, {

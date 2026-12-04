@@ -397,6 +397,13 @@ let logDomDirty = false;
 let settingsLogRenderReady = false;
 let viewActivationId = 0;
 let clearQueueInFlight = false;
+const pendingQueueRemovalIds = new Set();
+let latestQueueSnapshot = null;
+let queueSelectionRevision = 0;
+const selectQueueJob = id => {
+    state.selectedId = id;
+    queueSelectionRevision += 1;
+};
 const playlistImports = new Map();
 let playlistImportSequence = 0;
 
@@ -640,6 +647,7 @@ const syncQueueContextMenuState = () => {
     els.queueContextCancelBtn.disabled = !canCancel;
     els.queueContextCancelBtn.textContent = isCancelling ? 'Cancelling...' : 'Cancel download';
     els.queueContextRemoveBtn.hidden = !canRemove;
+    els.queueContextRemoveBtn.disabled = clearQueueInFlight || pendingQueueRemovalIds.has(job?.id);
     els.queueContextRetryBtn.hidden = !job?.recovered;
 };
 
@@ -739,7 +747,8 @@ const renderQueueControls = () => {
     els.queueAutoStartBtn.setAttribute('aria-pressed', String(state.queueAutoStartEnabled));
 
     els.startQueueBtn.disabled = (state.queueAutoStartEnabled && !state.queuePaused) || queuedCount === 0 || isBusy;
-    els.clearQueueBtn.disabled = state.jobs.size === 0 || clearQueueInFlight;
+    els.clearQueueBtn.disabled = state.jobs.size === 0 || clearQueueInFlight || pendingQueueRemovalIds.size > 0;
+    syncQueueContextMenuState();
     els.pauseQueueBtn.disabled = !state.queuePaused && queuedCount === 0 && !isBusy;
     els.pauseQueueBtn.textContent = state.queuePaused ? 'Resume queue' : 'Pause after current';
 
@@ -795,13 +804,13 @@ const renderQueue = () => {
         if (job.id === state.selectedId) item.dataset.ojState = 'selected';
         item.oncontextmenu = event => {
             event.preventDefault();
-            state.selectedId = job.id;
+            selectQueueJob(job.id);
             scheduleQueueRender();
             openQueueContextMenu(job, event.clientX, event.clientY);
         };
         item.onclick = async () => {
             hideQueueContextMenu();
-            state.selectedId = job.id;
+            selectQueueJob(job.id);
             scheduleQueueRender();
             if ((job.state === 'success' || job.state === 'transcribing') && job.outputPath && api.available) {
                 try {
@@ -864,7 +873,7 @@ const renderQueue = () => {
         moreBtn.onclick = event => {
             event.stopPropagation();
             const rect = moreBtn.getBoundingClientRect();
-            state.selectedId = job.id;
+            selectQueueJob(job.id);
             scheduleQueueRender();
             openQueueContextMenu(job, rect.right, rect.bottom);
         };
@@ -1409,30 +1418,65 @@ const enqueueDownloadForUrl = async (url, presetKey, options = {}) => {
 };
 
 const removeJobFromQueue = async job => {
+    if (clearQueueInFlight || pendingQueueRemovalIds.has(job.id)) return;
     const existingJob = state.jobs.get(job.id);
     if (!existingJob) return;
 
-    const previousQueueIds = [...state.queueIds];
     const previousSelectedId = state.selectedId;
     const wasSuppressed = state.suppressedJobIds.has(job.id);
+    const previousSnapshot = latestQueueSnapshot;
+    const previousQueueRevision = state.queueRevision;
+    const cancelsNativeJob = existingJob.state === 'queued' || existingJob.recovered;
+    if (cancelsNativeJob) pendingQueueRemovalIds.add(job.id);
 
     state.suppressedJobIds.add(job.id);
     state.jobs.delete(job.id);
     state.queueIds = state.queueIds.filter(id => id !== job.id);
-    if (state.selectedId === job.id) state.selectedId = null;
+    if (state.selectedId === job.id) selectQueueJob(null);
+    const selectionRevision = queueSelectionRevision;
+    renderQueueControls();
     scheduleQueueRender();
 
-    if (job.state !== 'queued' && !job.recovered) return;
+    if (!cancelsNativeJob) return;
 
     try {
         await api.cancelDownload({ id: job.id });
     } catch (err) {
-        if (!wasSuppressed) state.suppressedJobIds.delete(job.id);
-        state.jobs.set(job.id, existingJob);
-        state.queueIds = previousQueueIds;
-        state.selectedId = previousSelectedId;
-        scheduleQueueRender();
         appendLog(`[remove] ${err}`, true);
+        let refreshed = false;
+        try {
+            applyQueueSnapshot(await api.getQueue());
+            refreshed = true;
+        } catch (refreshError) {
+            appendLog(`[remove] Could not refresh queue: ${refreshError}`, true);
+        }
+        const snapshot = latestQueueSnapshot;
+        const nativeJobs = Array.isArray(snapshot)
+            ? snapshot
+            : [
+                  ...(snapshot?.pending || []),
+                  ...(snapshot?.active?.job ? [snapshot.active.job] : []),
+                  ...(snapshot?.interrupted || []).map(entry => entry.job),
+              ];
+        // A cancelled job can already be durable even if its acknowledgement
+        // failed. Keep its suppression when the current snapshot confirms that.
+        const snapshotConfirmed =
+            refreshed || snapshot !== previousSnapshot || state.queueRevision > previousQueueRevision;
+        if (wasSuppressed || (snapshotConfirmed && !nativeJobs.some(entry => entry?.id === job.id))) return;
+        state.suppressedJobIds.delete(job.id);
+        if (!state.jobs.has(job.id)) state.jobs.set(job.id, existingJob);
+        if (snapshot) applyQueueSnapshot(snapshot);
+        if (state.jobs.get(job.id)?.state === 'queued' && !state.queueIds.includes(job.id)) state.queueIds.push(job.id);
+        if (
+            state.selectedId === null &&
+            queueSelectionRevision === selectionRevision &&
+            state.jobs.has(previousSelectedId)
+        )
+            selectQueueJob(previousSelectedId);
+    } finally {
+        pendingQueueRemovalIds.delete(job.id);
+        renderQueueControls();
+        scheduleQueueRender();
     }
 };
 
@@ -1585,7 +1629,7 @@ const importTxtLinks = async () => {
 };
 
 const clearQueue = async () => {
-    if (clearQueueInFlight) return;
+    if (clearQueueInFlight || pendingQueueRemovalIds.size) return;
     clearQueueInFlight = true;
     renderQueueControls();
     const idsToCancel = new Set(state.queueIds);
@@ -1637,7 +1681,7 @@ const clearQueue = async () => {
             state.jobs.delete(id);
         }
         state.queueIds = state.queueIds.filter(id => !confirmed.has(id));
-        if (state.selectedId && !state.jobs.has(state.selectedId)) state.selectedId = null;
+        if (state.selectedId && !state.jobs.has(state.selectedId)) selectQueueJob(null);
 
         if (cancelFailed && api.available) {
             try {
@@ -1849,7 +1893,7 @@ const bindEvents = () => {
                 const queuedId = await api.retryInterruptedDownload({ id: job.id });
                 state.suppressedJobIds.add(job.id);
                 state.jobs.delete(job.id);
-                if (state.selectedId === job.id) state.selectedId = queuedId;
+                if (state.selectedId === job.id) selectQueueJob(queuedId);
                 scheduleQueueRender();
                 requestAnimationFrame(() => {
                     queueCardElements
@@ -1942,6 +1986,8 @@ const bindEvents = () => {
 };
 
 const applyQueueSnapshot = jobs => {
+    if (Number.isSafeInteger(jobs?.revision) && jobs.revision < state.queueRevision) return;
+    latestQueueSnapshot = jobs;
     const changed = mergeQueueSnapshot(state, jobs, (job, existing) => {
         const preset = findPresetForDownloadJob(job);
         const fallbackThumbnail = resolveYouTubeThumbnail(job.url);
@@ -1966,8 +2012,16 @@ const bindBackendEvents = async () => {
         navigationRevision = request.revision;
         setActiveView(request.view);
     };
-    await api.onNavigationRequested(event => applyNavigationRequest(event.payload));
-    applyNavigationRequest(await api.getNavigationRequest());
+    try {
+        await api.onNavigationRequested(event => applyNavigationRequest(event.payload));
+    } catch (error) {
+        appendLog(`[navigation] Could not subscribe to navigation requests: ${error}`, true);
+    }
+    try {
+        applyNavigationRequest(await api.getNavigationRequest());
+    } catch (error) {
+        appendLog(`[navigation] Could not restore the startup view: ${error}`, true);
+    }
     await api.onLinkDumpServerStatus(event => {
         applyLinkDumpServerStatus(event.payload);
     });

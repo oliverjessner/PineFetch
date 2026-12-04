@@ -3,6 +3,7 @@ use crate::history_query::{self, HistoryFilter};
 use crate::tags::{self, TagInput};
 use crate::test_support::TempRoot;
 use rusqlite::{params, Connection};
+use std::collections::HashSet;
 use std::time::Instant;
 fn input(name: &str, color: &str) -> TagInput {
     TagInput {
@@ -149,10 +150,17 @@ fn counts_derive_current_creator_ids_keep_unverified_separate_and_exclude_missin
     );
     let mut cursor = None;
     let mut entries = Vec::new();
+    let mut seen_cursors = HashSet::new();
     loop {
         let page = tags::accounts(&db, &tag.id, "", 1, cursor.as_deref()).unwrap();
         assert_eq!(page.total_count, 4);
+        assert_eq!(page.has_more, page.next_cursor.is_some());
+        if let Some(next) = &page.next_cursor {
+            assert!(seen_cursors.insert(next.clone()), "cursor repeated");
+            assert!(seen_cursors.len() <= 4, "pagination did not finish");
+        }
         entries.extend(page.entries);
+        assert!(entries.len() <= 4, "pagination repeated accounts");
         if !page.has_more {
             break;
         }

@@ -2,6 +2,7 @@
 use crate::database::{self, Database};
 use crate::history::{get_history_stats_from_db, search_history_page_from_db};
 use crate::test_support::TempRoot;
+use std::collections::HashSet;
 use std::time::Instant;
 
 fn archive() -> (TempRoot, Database) {
@@ -114,11 +115,20 @@ fn cursor_pages_keep_sqlite_order_with_ties_nulls_and_signed_64_bit_keys() {
     for limit in [1, 2, 7, 20, 100] {
         let mut cursor = None;
         let mut actual = Vec::new();
+        let mut seen_cursors = HashSet::new();
         loop {
             let page = read_page(&db, limit, 0, all_filter(), cursor.as_deref()).unwrap();
             assert_eq!(page.total_count, expected.len() as u64);
             actual.extend(page.entries.into_iter().map(|entry| entry.id));
+            assert!(actual.len() <= expected.len(), "pagination repeated rows");
             assert_eq!(page.has_more, page.next_cursor.is_some());
+            if let Some(next) = &page.next_cursor {
+                assert!(seen_cursors.insert(next.clone()), "cursor repeated");
+                assert!(
+                    seen_cursors.len() <= expected.len(),
+                    "pagination did not finish"
+                );
+            }
             cursor = page.next_cursor;
             if cursor.is_none() {
                 break;
@@ -148,10 +158,18 @@ fn cursor_navigation_does_not_repeat_or_skip_rows_after_inserts_and_deletions() 
     }
     let mut actual: Vec<_> = first.entries.into_iter().map(|entry| entry.id).collect();
     let mut cursor = first.next_cursor;
+    let mut seen_cursors = HashSet::new();
     while let Some(after) = cursor {
+        assert!(seen_cursors.insert(after.clone()), "cursor repeated");
+        assert!(
+            seen_cursors.len() <= original.len(),
+            "pagination did not finish"
+        );
         let page = read_page(&db, 7, 0, all_filter(), Some(&after)).unwrap();
         assert_eq!(page.total_count, original.len() as u64); // first-page count
+        assert_eq!(page.has_more, page.next_cursor.is_some());
         actual.extend(page.entries.into_iter().map(|entry| entry.id));
+        assert!(actual.len() <= original.len(), "pagination repeated rows");
         cursor = page.next_cursor;
     }
     assert_eq!(actual, original);
@@ -208,22 +226,34 @@ fn account_cursor_keeps_exact_creator_case_platform_and_complete_results() {
     let first = crate::accounts::get_page(&db, "row-001", 0, None).unwrap();
     let mut page = serde_json::to_value(first).unwrap();
     let mut ids = Vec::new();
+    let expected = ordered_ids(&small_archive());
+    let mut seen_cursors = HashSet::new();
     loop {
         for entry in page["saved"]["entries"].as_array().unwrap() {
             assert_eq!(entry["uploader"], "Creator");
             assert_eq!(entry["source"], "youtube");
             ids.push(entry["id"].as_str().unwrap().to_owned());
         }
+        assert!(ids.len() <= expected.len(), "pagination repeated rows");
+        assert_eq!(
+            page["saved"]["has_more"],
+            page["saved"]["next_cursor"].is_string()
+        );
         let Some(cursor) = page["saved"]["next_cursor"].as_str() else {
             break;
         };
+        assert!(seen_cursors.insert(cursor.to_owned()), "cursor repeated");
+        assert!(
+            seen_cursors.len() <= expected.len(),
+            "pagination did not finish"
+        );
         page = serde_json::to_value(
             crate::accounts::get_page(&db, "row-001", 0, Some(cursor)).unwrap(),
         )
         .unwrap();
         assert_eq!(crate::history_query::last_query_work().count_steps, 0);
     }
-    assert_eq!(ids, ordered_ids(&small_archive()));
+    assert_eq!(ids, expected);
 }
 
 #[test]

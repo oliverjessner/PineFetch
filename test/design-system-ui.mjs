@@ -4244,7 +4244,7 @@ try {
             await idInput.fill('dQw4w9WgXcQ');
             await page.locator('#loadInfoBtn').click();
             await idInput.press('Enter');
-            await page.waitForTimeout(750);
+            await page.clock.fastForward(750);
             assert.match(await page.locator('#videoInputError').textContent(), /Enable ID import/);
             assert.equal(
                 await page.evaluate(
@@ -4335,7 +4335,7 @@ try {
             const beforeAmbiguousId = await historyCommandCount();
             await idInput.fill('7421234567890123456');
             await idInput.press('Enter');
-            await page.waitForTimeout(750);
+            await page.clock.fastForward(750);
             assert.match(await page.locator('#videoInputError').textContent(), /Specify the platform/);
             assert.equal(
                 await page.evaluate(
@@ -4378,7 +4378,7 @@ try {
                 globalThis.__pinefetchUi.clipboard = 'instagram:ABC123xyz';
                 globalThis.dispatchEvent(new globalThis.Event('focus'));
             });
-            await page.waitForTimeout(750);
+            await page.clock.fastForward(750);
             assert.equal(await idInput.inputValue(), '');
             await page.evaluate(() => {
                 globalThis.__pinefetchUi.clipboard = '';
@@ -4444,7 +4444,7 @@ try {
             assert(await page.locator('#startDownloadBtn').isDisabled());
             await playlistInput.press('Enter');
             await playlistInput.dispatchEvent('input');
-            await page.waitForTimeout(750);
+            await page.clock.fastForward(750);
             assert.equal(await playlistCalls(), beforePlaylist + 1);
             assert.equal(await page.locator('.pinefetch-queue-item').count(), playlistQueueCount);
             await page.evaluate(() => globalThis.__pinefetchUi.releasePlaylist());
@@ -4533,7 +4533,7 @@ try {
             assert.equal(await playlistInput.inputValue(), '');
             const afterPlaylists = await playlistCalls();
             await playlistInput.fill(videos[1].url);
-            await page.waitForTimeout(750);
+            await page.clock.fastForward(750);
             assert.equal(await playlistCalls(), afterPlaylists);
             assert.equal(await page.locator('.pinefetch-queue-item').count(), playlistQueueCount);
             assert.equal(await playlistInput.inputValue(), videos[1].url);
@@ -4582,7 +4582,7 @@ try {
             assert(await page.locator('#loadInfoBtn').isEnabled());
             assert(await page.locator('#startDownloadBtn').isVisible());
             assert(await page.locator('#startDownloadBtn').isEnabled());
-            await page.waitForTimeout(750);
+            await page.clock.fastForward(750);
             assert.equal(await metadataCallsSince(manualInfoLinks.unknown, beforeUnknownInfo), 0);
             await page.locator('#loadInfoBtn').click();
             await waitForCheckedLink(manualInfoLinks.unknown);
@@ -4614,7 +4614,7 @@ try {
             const beforeUnknownQueue = await historyCommandCount();
             await manualInfoInput.fill(manualInfoLinks.queue);
             assert(await manualInfoHint.isVisible());
-            await page.waitForTimeout(750);
+            await page.clock.fastForward(750);
             assert.equal(await metadataCallsSince(manualInfoLinks.queue, beforeUnknownQueue), 0);
             await page.locator('#startDownloadBtn').click();
             await page.waitForFunction(
@@ -4653,7 +4653,7 @@ try {
             await manualInfoInput.fill(manualInfoLinks.unknown);
             await page.evaluate(url => globalThis.__pinefetchUi.releaseManualInfo[url](), manualInfoLinks.known);
             await page.waitForFunction(() => !globalThis.document.querySelector('#loadInfoBtn').disabled);
-            await page.waitForTimeout(750);
+            await page.clock.fastForward(750);
             assert.equal(await metadataCallsSince(manualInfoLinks.known, beforeStaleKnown), 1);
             assert.equal(await metadataCallsSince(manualInfoLinks.unknown, beforeStaleKnown), 0);
             assert.equal(await manualInfoBadge.textContent(), 'Not checked');
@@ -4688,7 +4688,7 @@ try {
                 await manualInfoInput.fill(invalid);
                 await page.locator('#loadInfoBtn').click();
                 await manualInfoInput.press('Enter');
-                await page.waitForTimeout(750);
+                await page.clock.fastForward(750);
                 assert(await manualInfoHint.isHidden());
                 assert(await page.locator('#videoInputError').isVisible());
                 assert.equal(

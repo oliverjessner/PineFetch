@@ -220,7 +220,7 @@ WO: `.github/workflows/quality.yml:15–61`; `package.json`, `check:fast`, `test
 
 Problem: Die CI führt JS-Unit-/Rust-Tests und den Release-Compile aus, aber keine der vorhandenen Playwright-Suites. Tastatur-, Fokus-, OJ-Komponenten- und Layoutregressionen können damit trotz grüner Pipeline durchgehen. Die bestehenden Browserprüfungen sind separat aufrufbar, werden vom JS-Glob `test/*.test.mjs` jedoch nicht erfasst.
 
-Lösung: Eine vorhandene repräsentative Browser-Suite samt benötigten Chromium-/WebKit-Binaries in CI ausführen und die gezielten Settings-/Tags-/Local-Import-Prüfungen sinnvoll zuordnen. Browserfehler als echte Gatefehler behandeln; keine neuen duplizierenden Testsuiten anlegen.
+Lösung: **Erledigt** auf `ci/review-28-browser-quality-gate`: Ein eigener macOS-Browserjob nach dem schnellen Gate installiert die passenden Chromium-/WebKit-Binaries und führt die bestehenden Komponenten-/History-, Settings-, Tags-, Local-Import- und Review-Regressionssuiten aus. Einzelne fehlschlagende Schritte scheitern als CI-Gate; es gibt keine duplizierte neue Testsuite. YAML/Prettier, verfügbare Playwright-CLI-Optionen und Diffprüfung validiert; die referenzierten Browserprüfungen werden zusätzlich lokal ausgeführt.
 
 # Social-Relokationstest verändert nur das Arbeitsverzeichnis
 

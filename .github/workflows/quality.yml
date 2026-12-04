@@ -59,3 +59,27 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Compile and link the release application
         run: npm run build:check
+
+  browser-macos:
+    name: Browser behavior and layout (macOS)
+    needs: checks-macos
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install Chromium and WebKit
+        run: npx playwright install --with-deps chromium webkit
+      - name: Check shared components and History
+        run: npm run test:ui
+      - name: Check Settings
+        run: npm run test:settings-ui
+      - name: Check Tags
+        run: npm run test:tags-ui
+      - name: Check local media import
+        run: npm run test:local-import-ui
+      - name: Check review regressions
+        run: node test/ux-audit-ui.mjs

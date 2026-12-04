@@ -103,25 +103,14 @@ impl VideoAiState {
         }) else {
             return Ok(false);
         };
-        stop(&request.processes);
+        process::stop_single_process(&request.processes);
         Ok(true)
     }
 
     pub(crate) fn stop(&self) {
         if let Ok(requests) = self.requests.lock() {
             for request in requests.values() {
-                stop(&request.processes);
-            }
-        }
-    }
-}
-
-fn stop(processes: &ProcessState) {
-    processes.shutting_down.store(true, Ordering::SeqCst);
-    if let Ok(child) = processes.current_child.lock() {
-        if let Some(child) = child.as_ref() {
-            if let Ok(mut child) = child.lock() {
-                let _ = process::terminate_child_process_tree(&mut child);
+                process::stop_single_process(&request.processes);
             }
         }
     }

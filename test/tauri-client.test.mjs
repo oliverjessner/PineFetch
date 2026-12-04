@@ -27,6 +27,18 @@ const commands = {
     cancelVideoAi: 'cancel_video_ai',
     getDownloadPresets: 'get_download_presets',
     getHistoryAccount: 'get_history_account',
+    getTagChoices: 'get_tag_choices',
+    listTags: 'list_tags',
+    getTag: 'get_tag',
+    createTag: 'create_tag',
+    updateTag: 'update_tag',
+    deleteTag: 'delete_tag',
+    getHistoryTags: 'get_history_tags',
+    getHistoryTagsBatch: 'get_history_tags_batch',
+    addHistoryTag: 'add_history_tag',
+    removeHistoryTag: 'remove_history_tag',
+    getTagContent: 'get_tag_content',
+    getTagAccounts: 'get_tag_accounts',
     loadHistoryAccountInsights: 'load_history_account_insights',
     loadHistoryAccountVideos: 'load_history_account_videos',
     getHistory: 'get_history',
@@ -36,6 +48,8 @@ const commands = {
     getHistoryMedia: 'get_history_media',
     releaseHistoryMedia: 'release_history_media',
     getHistoryKeywords: 'get_history_keywords',
+    getHistoryKeywordOccurrences: 'get_history_keyword_occurrences',
+    getHistoryKeywordSource: 'get_history_keyword_source',
     getHistorySocialInsights: 'get_history_social_insights',
     loadHistorySocialInsights: 'load_history_social_insights',
     getHistoryOcr: 'get_history_ocr',
@@ -55,6 +69,7 @@ const commands = {
     getLinkDumpOverview: 'get_link_dump_overview',
     getNavigationRequest: 'get_navigation_request',
     getQueue: 'get_queue',
+    retryInterruptedDownload: 'retry_interrupted_download',
     getQueueStatus: 'get_queue_status',
     getYtDlpInstalledVersion: 'get_yt_dlp_installed_version',
     initializeCli: 'initialize_cli',
@@ -77,6 +92,23 @@ const commands = {
     updateLinkDumpSettings: 'update_link_dump_settings',
 };
 
+const events = {
+    onLocalImports: 'local:imports',
+    onFileDrop: 'tauri://drag-drop',
+    onFileDragEnter: 'tauri://drag-enter',
+    onFileDragLeave: 'tauri://drag-leave',
+    onDownloadLog: 'download:log',
+    onDownloadProgress: 'download:progress',
+    onDownloadState: 'download:state',
+    onHistoryChanged: 'history:changed',
+    onHistoryOcr: 'history:ocr',
+    onHistoryTranscription: 'history:transcription',
+    onLinkDumpServerStatus: 'link-dump:server-status',
+    onNavigationRequested: 'navigation:requested',
+    onQueueStatus: 'queue:status',
+    onQueueUpdate: 'queue:update',
+};
+
 test('every command forwards its existing name, payload and result unchanged', async () => {
     const calls = [];
     const response = { synthetic: true };
@@ -89,6 +121,15 @@ test('every command forwards its existing name, payload and result unchanged', a
         },
     });
     const payload = { id: 'synthetic-job', mediaPath: '/synthetic/Grüße 🌲.mp4', changes: { yt_dlp_path: null } };
+    const separateMethods = new Set(['fileSource', 'readClipboardPlugin', ...Object.keys(events)]);
+    assert.deepEqual(
+        Object.entries(client)
+            .filter(([name, value]) => typeof value === 'function' && !separateMethods.has(name))
+            .map(([name]) => name)
+            .sort(),
+        Object.keys(commands).sort(),
+        'The command table must cover every public invoke wrapper'
+    );
     for (const [method, command] of Object.entries(commands)) {
         assert.equal(await client[method](payload), response);
         assert.equal(calls.at(-1).command, command);
@@ -101,22 +142,6 @@ test('every command forwards its existing name, payload and result unchanged', a
 });
 
 test('subscriptions preserve names, callbacks and unsubscribe functions', async () => {
-    const events = {
-        onLocalImports: 'local:imports',
-        onFileDrop: 'tauri://drag-drop',
-        onFileDragEnter: 'tauri://drag-enter',
-        onFileDragLeave: 'tauri://drag-leave',
-        onDownloadLog: 'download:log',
-        onDownloadProgress: 'download:progress',
-        onDownloadState: 'download:state',
-        onHistoryChanged: 'history:changed',
-        onHistoryOcr: 'history:ocr',
-        onHistoryTranscription: 'history:transcription',
-        onLinkDumpServerStatus: 'link-dump:server-status',
-        onNavigationRequested: 'navigation:requested',
-        onQueueStatus: 'queue:status',
-        onQueueUpdate: 'queue:update',
-    };
     const handler = () => {};
     const unsubscribe = () => {};
     const calls = [];

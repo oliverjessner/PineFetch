@@ -260,7 +260,7 @@ WO: Rückgabeobjekte in `src/settings-view.js`, `src/local-media-import-view.js`
 
 Problem: `save: saveSettings`, `addPaths` und `assigned: id => assigned.get(id) || []` waren unbelegte zusätzliche Controllerzugänge. Die einzigen Factory-Aufrufketten sind `main.js` beziehungsweise `history-view.js` mit Weitergabe an Details-/Tags-View. Alle dortigen Verbraucher sowie Tests, Tools, HTML, dynamische Zugriffe und öffentliche Packageexports wurden geprüft; keine dieser drei Eigenschaften wird verwendet. Die internen Funktionen und die Assignment-Map werden weiterhin benötigt.
 
-Lösung: Bereits entfernt: ausschließlich die drei Rückgabe-Eigenschaften. Interne Aufrufe, Events, Datenfelder und Initialisierungsseiteneffekte erhalten. Repoweite Referenz-/Aufrufkettenprüfung, ESLint, JS-Tests und die vorhandenen Settings-/Local-Import-/Tags-Browsersuites vor und nach der Entfernung durchgeführt; Ergebnisse und bestehende Testfehler siehe Prüfumfang.
+Lösung: **Erledigt**; Codeänderung bereits in deinem Commit `ef59f14`, Nachprüfung auf `chore/review-33-controller-api-verification`: Ausschließlich die drei unbenutzten Rückgabe-Eigenschaften sind entfernt. Interne Funktionen und Aufrufketten bleiben erhalten. Aktuell erneut geprüft: 221/221 JS-Tests, vollständige Settings-/Local-Import-/Tags-Browsersuites in Chromium und WebKit sowie Referenzen der Factory-Aufrufer. Dieser Branch dokumentiert die Verifikation, ohne deine vorhandene Änderung erneut anzuwenden.
 
 # Unerreichbarer Deleted-Status im Connection-Lister
 

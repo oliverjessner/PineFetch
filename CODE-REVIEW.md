@@ -244,7 +244,7 @@ WO: `test/local-media-import-ui.mjs:67–69`; nativer Vertrag `src-tauri/src/mod
 
 Problem: Die Fixture setzt `created_at` und `completed_at` als lange Ziffern-Strings statt als native JSON-Zahlen. `new Date(timestamp)` behandelt diese anders als Epochmillisekunden; die Historyzeile kann „Invalid Date“ zeigen, während die Suite grün bleibt. Dies ist ein Fixture-/Abdeckungsfehler, kein bestätigter Fehler mit nativen Produktionsdaten. `imported_at` ist im Modell dagegen ausdrücklich ein String.
 
-Lösung: Nur `created_at`/`completed_at` in der Fixture als Zahlen setzen und eine plausible Datumsanzeige prüfen. `imported_at` unverändert als String belassen.
+Lösung: **Erledigt** auf `test/review-31-local-history-timestamps`: Die Importfixture liefert `created_at` und `completed_at` als native JSON-Zahlen; `imported_at` bleibt ein String. Die Browserprüfung verlangt eine nichtleere gültige Datumsanzeige in der History-Metazeile. Geprüft: komplette Local-Import-Suite in Chromium/WebKit, jeweils Dark/Light, sowie ESLint, Prettier und Diffprüfung bestanden.
 
 # Screenshotfehler entfernen zuvor vorhandene Mockups
 

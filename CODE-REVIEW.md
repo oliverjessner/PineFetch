@@ -156,7 +156,7 @@ WO: `src/history-ocr-view.js:299–305,760–762`; `src/history-text-view.js:8�
 
 Problem: Der Zeilencache verhindert den Listenneubau, danach baut `highlightText()` trotzdem bei jedem Render alle sichtbaren Textzeilen erneut auf. Auch reine Jobfortschritte lösen diesen Pfad aus. Beim erneuten Analysieren mit sichtbaren früheren Ergebnissen werden die Knoten einer laufenden Textauswahl ersetzt und die Auswahl geht verloren. Die zusätzliche DOM-Arbeit ist belegt; ihre Laufzeitwirkung wurde nicht gemessen.
 
-Lösung: Highlights nur bei verändertem Suchbegriff, Zeilentext oder Trefferbereichen erneuern. Fortschrittsänderungen auf Status/Controls beschränken und eine erhaltene Textauswahl während eines Fortschrittsereignisses prüfen.
+Lösung: **Erledigt** auf `perf/review-20-stable-ocr-text`: Der vorhandene lokale Zeilencache berücksichtigt jetzt Suchbegriff und Ergebnisrevision. Neue Zeilentexte oder Trefferbereiche bauen weiterhin die Zeilen neu auf; ein geänderter Suchbegriff aktualisiert bestehende Highlights einmal. Reiner Jobfortschritt erhält die Textknoten und aktualisiert weiterhin Zähler und Controls. Eine neue Browserregression mit 100 Frames prüft echte DOM-Identitäten, Range-Anker/-Offsets/-Text und Scrollposition vor und nach Fortschritten, auch innerhalb eines Highlights. Suchwechsel aktualisieren die Markierung bereits vor dem Debounce; neue Inhalte und Ergebnisrevisionen ersetzen Text und Framebezug. Neue Regression und bestehende Design-System-/OCR-Suite in Chromium/WebKit sowie ESLint, Prettier und Diffprüfung bestanden. Eine Laufzeitbeschleunigung wurde nicht quantifiziert.
 
 # Chatkontext liest zunächst die gesamte Konversation
 

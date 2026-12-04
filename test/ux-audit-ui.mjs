@@ -103,6 +103,195 @@ const openDetails = async (page, id = 'history-1') => {
     await page.locator('#historyDetailsContent').waitFor({ state: 'visible' });
 };
 const cases = {
+    'ocr-stable-text': async page => {
+        await page.setViewportSize({ width: 1000, height: 960 });
+        await page.evaluate(image => {
+            const ui = globalThis.__ux;
+            ui.ocrContent = {
+                history_entry_id: 'history-1',
+                text: null,
+                result_format: 'frames',
+                result_revision: 'saved-result-1',
+                result_created_at: 100,
+                last_attempt_id: 'saved-attempt',
+                last_attempt_at: 90,
+                last_attempt_status: 'completed',
+                last_error: null,
+                frames: Array.from({ length: 100 }, (_, index) => ({
+                    id: `stable-frame-${index}`,
+                    timestamp_ms: index * 1000,
+                    full_text: `Nintendo original row ${index}. Retained source text.`,
+                })),
+                total_count: 100,
+                matched_count: 100,
+                offset: 0,
+                has_more: false,
+            };
+            ui.responses.get_history_ocr = ({ search = '', resultRevision }) => {
+                if (resultRevision && resultRevision !== ui.ocrContent.result_revision)
+                    throw new Error('OCR results changed.');
+                const frames = ui.ocrContent.frames.filter(frame =>
+                    frame.full_text.toLowerCase().includes(search.toLowerCase())
+                );
+                return { ...ui.ocrContent, frames, matched_count: frames.length };
+            };
+            ui.responses.get_history_ocr_progress = () => ui.ocrProgress || null;
+            ui.responses.get_history_ocr_frame = ({ selection }) => {
+                if (selection.result_revision !== ui.ocrContent.result_revision)
+                    throw new Error('OCR results changed.');
+                return image;
+            };
+            ui.emitOcrProgress = (revision, status = 'running', attempt = 'rerun', at = 200) => {
+                ui.ocrProgress = {
+                    history_id: 'history-1',
+                    attempt_id: attempt,
+                    attempt_at: at,
+                    revision,
+                    status,
+                    frames_checked: revision,
+                    observed_at_ms: revision * 1000,
+                    total_duration_ms: 100000,
+                    total_frames: 100,
+                    total_frames_is_estimate: true,
+                };
+                ui.emit('history:ocr', ui.ocrProgress);
+            };
+        }, videos[0].thumbnail);
+        const captureSelection = () =>
+            page.evaluate(() => {
+                const paragraphs = [...globalThis.document.querySelectorAll('#historyOcrText .oj-text')];
+                const paragraph = paragraphs[5];
+                const text = paragraph.querySelector('mark')?.firstChild || paragraph.firstChild;
+                const range = globalThis.document.createRange();
+                range.setStart(text, 0);
+                range.setEnd(text, 6);
+                const selection = globalThis.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+                const viewport = globalThis.document.getElementById('historyOcrListViewport');
+                viewport.scrollTop = 180;
+                globalThis.__ux.ocrSelection = {
+                    paragraphs,
+                    children: paragraphs.map(element => [...element.childNodes]),
+                    anchor: selection.anchorNode,
+                    focus: selection.focusNode,
+                    anchorOffset: selection.anchorOffset,
+                    focusOffset: selection.focusOffset,
+                    text: selection.toString(),
+                    scrollTop: viewport.scrollTop,
+                };
+                return { text: selection.toString(), scrollTop: viewport.scrollTop };
+            });
+        const assertStable = async (revision, attempt = 'rerun', at = 200) => {
+            await page.evaluate(
+                ({ revision, attempt, at }) => globalThis.__ux.emitOcrProgress(revision, 'running', attempt, at),
+                { revision, attempt, at }
+            );
+            await page.waitForFunction(
+                revision => globalThis.document.getElementById('historyOcrFrames').textContent === String(revision),
+                revision
+            );
+            const stable = await page.evaluate(() => {
+                const saved = globalThis.__ux.ocrSelection;
+                const paragraphs = [...globalThis.document.querySelectorAll('#historyOcrText .oj-text')];
+                const selection = globalThis.getSelection();
+                return {
+                    nodes:
+                        paragraphs.length === saved.paragraphs.length &&
+                        paragraphs.every(
+                            (paragraph, index) =>
+                                paragraph === saved.paragraphs[index] &&
+                                paragraph.childNodes.length === saved.children[index].length &&
+                                [...paragraph.childNodes].every((node, child) => node === saved.children[index][child])
+                        ),
+                    range:
+                        selection.anchorNode === saved.anchor &&
+                        selection.focusNode === saved.focus &&
+                        selection.anchorOffset === saved.anchorOffset &&
+                        selection.focusOffset === saved.focusOffset &&
+                        selection.toString() === saved.text,
+                    scroll: globalThis.document.getElementById('historyOcrListViewport').scrollTop === saved.scrollTop,
+                };
+            });
+            assert.deepEqual(stable, { nodes: true, range: true, scroll: true });
+        };
+        const waitRows = () =>
+            page.waitForFunction(
+                () =>
+                    globalThis.document.querySelectorAll('#historyOcrText .oj-text').length === 100 &&
+                    globalThis.document.getElementById('historyOcrListViewport').getAttribute('aria-busy') ===
+                        'false' &&
+                    globalThis.document.getElementById('historyOcrPreview').getAttribute('aria-busy') === 'false'
+            );
+        const changeQuery = async query => {
+            const updated = await page.evaluate(query => {
+                const paragraph = globalThis.document.querySelector('#historyOcrText .oj-text');
+                const previous = paragraph.firstChild;
+                const input = globalThis.document.getElementById('historyOcrSearchInput');
+                input.value = query;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                return {
+                    paragraph: paragraph === globalThis.document.querySelector('#historyOcrText .oj-text'),
+                    changed: previous !== paragraph.firstChild,
+                    marks: [...paragraph.querySelectorAll('mark')].map(mark => mark.textContent),
+                };
+            }, query);
+            assert.deepEqual(updated, { paragraph: true, changed: true, marks: [query] });
+            await page.waitForFunction(
+                () => globalThis.document.getElementById('historyOcrResultCount').textContent === '100 frames found'
+            );
+            await waitRows();
+        };
+        await openDetails(page);
+        await page.locator('#historyOcrTab').click();
+        await waitRows();
+        const selection = await captureSelection();
+        assert.equal(selection.text, 'Ninten');
+        assert(selection.scrollTop > 0);
+        await assertStable(1);
+        await assertStable(2);
+
+        await changeQuery('Nintendo');
+        await captureSelection();
+        await assertStable(3);
+
+        await page.evaluate(() => {
+            const ui = globalThis.__ux;
+            ui.previousOcrParagraph = globalThis.document.querySelector('#historyOcrText .oj-text');
+            Object.assign(ui.ocrContent, {
+                result_revision: 'saved-result-2',
+                result_created_at: 300,
+                last_attempt_id: 'rerun',
+                last_attempt_at: 200,
+                frames: ui.ocrContent.frames.map(frame => ({
+                    ...frame,
+                    full_text: frame.full_text.replace('original', 'updated'),
+                })),
+            });
+            ui.emitOcrProgress(4, 'completed');
+        });
+        await page.waitForFunction(() =>
+            globalThis.document.querySelector('#historyOcrText .oj-text')?.textContent.includes('updated')
+        );
+        await waitRows();
+        assert(
+            await page.evaluate(
+                () =>
+                    !globalThis.__ux.previousOcrParagraph.isConnected &&
+                    globalThis.__ux.calls.findLast(call => call.command === 'get_history_ocr_frame')?.args.selection
+                        .result_revision === 'saved-result-2'
+            )
+        );
+        assert.equal(
+            await page.locator('#historyOcrText .oj-text').first().textContent(),
+            'Nintendo updated row 0. Retained source text.'
+        );
+        await changeQuery('updated');
+        const highlightedSelection = await captureSelection();
+        assert.equal(highlightedSelection.text, 'update');
+        await assertStable(1, 'third-attempt', 400);
+        await assertStable(2, 'third-attempt', 400);
+    },
     'history-stats-order': async page => {
         await page.evaluate(async () => {
             const ui = globalThis.__ux;

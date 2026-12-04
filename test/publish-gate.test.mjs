@@ -111,7 +111,7 @@ const createPublishFixture = async (
         git(root, 'init', '--bare', '-b', 'main', `${directory}.git`);
         git(directory, 'remote', 'add', 'origin', `${directory}.git`);
     }
-    for (const file of ['publish.sh', 'update-homebrew-tap.mjs', 'cleanup.mjs']) {
+    for (const file of ['publish.sh', 'update-homebrew-tap.mjs', 'cleanup.mjs', 'mutation-lock.mjs']) {
         await writeFile(join(repo, 'scripts', file), await readFile(new URL(`../scripts/${file}`, import.meta.url)));
     }
     await Promise.all([

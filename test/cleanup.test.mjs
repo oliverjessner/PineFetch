@@ -123,7 +123,7 @@ test('cleanup removes its generated allowlist and runtime contents while preserv
     assert.equal(cleanupBuildArtifacts({ directory }).entries.length, 0);
 });
 
-test('preview reports the planned paths and sizes without deleting files or creating a lock', t => {
+test('preview reports the planned paths and sizes without deletion or leaving a lock', t => {
     const directory = fixture(t);
     write(directory, 'src-tauri/target/debug/output', '123456');
     write(directory, 'coverage/result.json', '1234');
@@ -136,6 +136,7 @@ test('preview reports the planned paths and sizes without deleting files or crea
     assert.equal(readFileSync(join(directory, 'src-tauri/target/debug/output'), 'utf8'), '123456');
     assert.equal(readFileSync(join(directory, 'coverage/result.json'), 'utf8'), '1234');
     assert.equal(existsSync(join(directory, '.pinefetch-publish.lock')), false);
+    assert.equal(existsSync(join(directory, '.pinefetch-runtime.lock')), false);
     assert.match(formatCleanupReport(report), /Would remove/i);
     assert.match(formatCleanupReport(report), /src-tauri\/target/);
 });

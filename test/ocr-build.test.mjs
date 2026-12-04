@@ -25,6 +25,7 @@ const fixture = t => {
     const stamp = `${helper}.build`;
     const calls = join(root, 'compiler-calls');
     copyFileSync(new URL('../scripts/prepare-ocr-runtime.sh', import.meta.url), script);
+    copyFileSync(new URL('../scripts/mutation-lock.mjs', import.meta.url), join(root, 'scripts/mutation-lock.mjs'));
     writeFileSync(source, 'synthetic Swift source');
     writeFileSync(boundsSource, 'synthetic bounds source');
     const executable = (name, body) => {

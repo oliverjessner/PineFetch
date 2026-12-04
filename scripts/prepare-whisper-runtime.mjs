@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withMutationLock } from './mutation-lock.mjs';
 import {
     checkWhisperPortability,
     checkWhisperRuntimeTree,
@@ -41,7 +42,13 @@ export function whisperEnvironment(home, platform = process.platform) {
     return environment;
 }
 
-export async function prepareWhisperRuntime({
+export async function prepareWhisperRuntime(options = {}) {
+    return withMutationLock(options.root ?? repositoryRoot, () => prepareLockedWhisperRuntime(options), {
+        allowDelegation: true,
+    });
+}
+
+async function prepareLockedWhisperRuntime({
     root = repositoryRoot,
     platform = process.platform,
     arch = process.arch,

@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { acquireMutationLock } from './mutation-lock.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const publishLock = '.pinefetch-publish.lock';
@@ -180,14 +181,20 @@ export function planCleanup(directory = root) {
 }
 
 export function cleanupBuildArtifacts({ directory = root, dryRun = false } = {}) {
-    const plan = planCleanup(directory);
-    if (!dryRun) {
-        for (const entry of plan.entries) {
-            const filename = safeTarget(plan.root, entry.path);
-            if (filename) rmSync(filename, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    const absolute = projectRoot(directory);
+    const release = acquireMutationLock(absolute);
+    try {
+        const plan = planCleanup(absolute);
+        if (!dryRun) {
+            for (const entry of plan.entries) {
+                const filename = safeTarget(plan.root, entry.path);
+                if (filename) rmSync(filename, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+            }
         }
+        return { ...plan, dryRun };
+    } finally {
+        release();
     }
-    return { ...plan, dryRun };
 }
 
 export function runCleanup({ directory = root, dryRun = false, afterPublish = false } = {}) {

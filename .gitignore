@@ -21,6 +21,7 @@ coverage/
 src-tauri/vendor/glib/target/
 src-tauri/vendor/glib/Cargo.lock
 /.pinefetch-publish.lock/
+/.pinefetch-runtime.lock/
 
 src-tauri/resources/whisper-runtime/*
 !src-tauri/resources/whisper-runtime/.keep

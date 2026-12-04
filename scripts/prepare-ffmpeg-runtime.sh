@@ -2,6 +2,10 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -z "${PINEFETCH_MUTATION_LOCK:-}" ]]; then
+  exec node "$ROOT_DIR/scripts/mutation-lock.mjs" run "$ROOT_DIR" -- bash "${BASH_SOURCE[0]}" "$@"
+fi
+node "$ROOT_DIR/scripts/mutation-lock.mjs" verify "$ROOT_DIR"
 RUNTIME_DIR="$ROOT_DIR/src-tauri/resources/ffmpeg-runtime"
 RUNTIME_BIN_DIR="$RUNTIME_DIR/bin"
 RUNTIME_LIB_DIR="$RUNTIME_DIR/lib"

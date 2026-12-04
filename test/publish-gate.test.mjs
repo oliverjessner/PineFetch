@@ -59,7 +59,10 @@ exit 99
     });
 }
 
-const createPublishFixture = async (t, { currentCask = false, releaseStatus = 0, openStatus = 0 } = {}) => {
+const createPublishFixture = async (
+    t,
+    { currentCask = false, releaseStatus = 0, openStatus = 0, tagSha = '', changeBuildHead = false } = {}
+) => {
     const root = await mkdtemp(join(tmpdir(), 'pinefetch-publish-tap-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const repo = join(root, 'repo');
@@ -74,6 +77,9 @@ const createPublishFixture = async (t, { currentCask = false, releaseStatus = 0,
         QA_PUBLISH_LOG: log,
         QA_RELEASE_STATUS: String(releaseStatus),
         QA_OPEN_STATUS: String(openStatus),
+        QA_RELEASE_TARGET: join(root, 'release-target'),
+        QA_RELEASE_TAG_SHA: tagSha,
+        QA_CHANGE_BUILD_HEAD: changeBuildHead ? '1' : '0',
         GIT_CONFIG_NOSYSTEM: '1',
         GIT_CONFIG_GLOBAL: '/dev/null',
         GIT_ALLOW_PROTOCOL: 'file',
@@ -148,11 +154,23 @@ const createPublishFixture = async (t, { currentCask = false, releaseStatus = 0,
     await Promise.all([
         stub(
             'npm',
-            'if [ "$*" = "run build -- --bundles app" ]; then mkdir -p src-tauri/target/release/bundle/macos/PineFetch.app; fi'
+            'if [ "$*" = "run build -- --bundles app" ]; then mkdir -p src-tauri/target/release/bundle/macos/PineFetch.app; if [ "$QA_CHANGE_BUILD_HEAD" = 1 ]; then git commit --allow-empty -m "Concurrent source change"; fi; fi'
         ),
         stub(
             'gh',
-            'case "$1 $2" in "release view") exit 1 ;; "release create") exit "$QA_RELEASE_STATUS" ;; *) exit 99 ;; esac'
+            `case "$1 $2" in
+                "release view") exit 1 ;;
+                "release create")
+                    while [ "$#" -gt 0 ]; do
+                        if [ "$1" = --target ]; then shift; printf '%s\\n' "$1" > "$QA_RELEASE_TARGET"; fi
+                        shift
+                    done
+                    test -s "$QA_RELEASE_TARGET"
+                    exit "$QA_RELEASE_STATUS" ;;
+                "api repos/oliverjessner/PineFetch/git/ref/tags/v2.5.0")
+                    if [ -n "$QA_RELEASE_TAG_SHA" ]; then printf '%s\\n' "$QA_RELEASE_TAG_SHA"; else cat "$QA_RELEASE_TARGET"; fi ;;
+                *) exit 99 ;;
+            esac`
         ),
         stub('codesign', 'exit 0'),
         stub('hdiutil', 'for output_path do :; done\nprintf fixture-dmg > "$output_path"'),
@@ -171,8 +189,41 @@ const createPublishFixture = async (t, { currentCask = false, releaseStatus = 0,
         assert.ifError(result.error);
         return result;
     };
-    return { repo, tap, log, base, git, publish };
+    return { repo, tap, log, base, git, publish, releaseTarget: env.QA_RELEASE_TARGET };
 };
+
+test('release tags target the built feature commit while remote main remains different', async t => {
+    const { repo, git, publish, releaseTarget } = await createPublishFixture(t);
+    const defaultHead = git(`${repo}.git`, 'rev-parse', 'main');
+    git(repo, 'switch', '-c', 'release-candidate');
+    git(repo, 'commit', '--allow-empty', '-m', 'Feature release');
+    const built = git(repo, 'rev-parse', 'HEAD');
+    assert.notEqual(built, defaultHead);
+    const result = publish();
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.equal((await readFile(releaseTarget, 'utf8')).trim(), built);
+    assert.equal(git(`${repo}.git`, 'rev-parse', 'main'), defaultHead);
+    assert.equal(git(`${repo}.git`, 'rev-parse', 'release-candidate'), built);
+});
+
+test('a mismatched release tag preserves artifacts before changing the Homebrew cask', async t => {
+    const { repo, tap, git, publish, base } = await createPublishFixture(t, { tagSha: 'b'.repeat(40) });
+    const result = publish();
+    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /release tag does not match the built commit/);
+    assert.equal(git(tap, 'rev-parse', 'HEAD'), base);
+    assert.equal(existsSync(join(repo, 'src-tauri/target/release/bundle/dmg/PineFetch_2.5.0_aarch64_adhoc.dmg')), true);
+});
+
+test('source changes during the build stop before publishing the branch or release', async t => {
+    const { repo, git, publish, log } = await createPublishFixture(t, { changeBuildHead: true });
+    const remoteHead = git(`${repo}.git`, 'rev-parse', 'main');
+    const result = publish();
+    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /Source changed during the build/);
+    assert.equal(git(`${repo}.git`, 'rev-parse', 'main'), remoteHead);
+    assert.doesNotMatch(await readFile(log, 'utf8'), /gh release create/);
+});
 
 for (const currentCask of [false, true]) {
     test(`publishing commits only PineFetch tap edits and pushes them when cask is ${currentCask ? 'current' : 'outdated'}`, async t => {

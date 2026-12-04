@@ -12,7 +12,7 @@ WO: `scripts/publish.sh:137–154`, Push und `gh release create`; `test/publish-
 
 Problem: Das Skript baut den aktuellen Checkout und pusht `HEAD`, erzeugt den Release aber ohne `--target`. Laut lokal geprüftem `gh release create --help` entsteht ein fehlender Tag am neuesten Stand des Standardbranches. Beim Publizieren von einem anderen Branch oder bei einem zwischenzeitlichen Main-Push können Tag/Quellarchiv und angehängte DMG verschiedene Revisionen beschreiben. Der Teststub prüft den Zielcommit nicht.
 
-Lösung: Den gebauten Commit festhalten, seinen Push verifizieren und genau diesen SHA als `--target` übergeben; anschließend das Tagziel prüfen. Den abweichenden Branch und einen fortgeschrittenen Standardbranch im vorhandenen Publisher-Fixture abdecken.
+Lösung: **Erledigt** auf `fix/review-02-release-commit-target`: Der Publisher bindet Build, Branch-Push und Release-Tag an den vorher erfassten Commit. Quellenänderungen während des Builds und ein abweichendes Tagziel stoppen vor Homebrew/Cleanup und erhalten die Artefakte. Geprüft: 13 isolierte Publisher-Tests einschließlich Featurebranch, falschem Tagziel und geändertem Build-HEAD sowie ESLint, Shellsyntax und Diffprüfung bestanden.
 
 # Download-Fallback kann einen Text-Sidecar als Medium speichern
 

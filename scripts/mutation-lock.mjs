@@ -149,7 +149,17 @@ export async function runMutationCommand(directory, command, args, { name = defa
         });
         const completed = new Promise((resolve, reject) => {
             child.once('error', reject);
-            child.once('close', (code, signal) => resolve(code ?? (signal ? 1 : 0)));
+            child.once('close', (code, signal) => {
+                if (signal) {
+                    // A signalled shell may leave a writing descendant alive.
+                    // No successful completion joined that process tree.
+                    retainLock = true;
+                    console.error(
+                        `Child ended with ${signal}; mutation lock retained at ${lock}. Inspect remaining processes before removing it.`
+                    );
+                }
+                resolve(code ?? (signal ? 1 : 0));
+            });
         });
         completed.catch(() => {});
         if (child.pid) {

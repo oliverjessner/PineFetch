@@ -438,3 +438,71 @@ test('social cache reuse releases its Node-owned shared lock without downloads',
     assert.match(result.stdout, /Reusing bundled/);
     assert(!existsSync(join(root, lockName)));
 });
+
+test(
+    'a signal-ended child retains its lock while a surviving grandchild can still write',
+    { skip: !unix, timeout: 30000 },
+    async t => {
+        const root = fixture(t);
+        const ready = join(root, 'grandchild-ready');
+        const release = join(root, 'grandchild-release');
+        const output = join(root, 'grandchild-output');
+        const pidFile = join(root, 'grandchild-pid');
+        const writer = write(
+            root,
+            'writer.cjs',
+            `
+const fs = require('node:fs');
+(async () => {
+    fs.writeFileSync(${JSON.stringify(ready)}, 'ready');
+    const deadline = Date.now() + 10000;
+    while (!fs.existsSync(${JSON.stringify(release)})) {
+        if (Date.now() >= deadline) return;
+        await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    fs.writeFileSync(${JSON.stringify(output)}, 'written after the lock holder exited');
+})();
+`
+        );
+        const childScript = write(
+            root,
+            'signalled.cjs',
+            `
+const fs = require('node:fs');
+const {spawn} = require('node:child_process');
+(async () => {
+    const writer = spawn(process.execPath, [${JSON.stringify(writer)}], {detached:true,stdio:'ignore'});
+    writer.unref();
+    fs.writeFileSync(${JSON.stringify(pidFile)}, String(writer.pid));
+    while (!fs.existsSync(${JSON.stringify(ready)})) await new Promise(resolve => setTimeout(resolve, 10));
+    process.kill(process.pid, 'SIGTERM');
+})();
+`
+        );
+        const running = trackedChild(t, process.execPath, [
+            join(root, 'scripts/mutation-lock.mjs'),
+            'run',
+            root,
+            '--',
+            process.execPath,
+            childScript,
+        ]);
+        onCleanup(t, async () => {
+            if (existsSync(ready) && !existsSync(output)) {
+                writeFileSync(release, 'continue');
+                await waitForFile(output);
+            }
+        });
+        await waitForFile(ready, running);
+        const ended = await running.done;
+        assert.equal(ended.code, 1, ended.stderr);
+        assert(existsSync(join(root, lockName)), 'Signal termination must not unlock an unjoined process tree.');
+        assert.match(ended.stderr, /lock retained/i);
+        process.kill(Number(readFileSync(pidFile, 'utf8')), 0);
+        assert.throws(() => runCleanup({ directory: root }), /Resource mutation is locked/);
+        writeFileSync(release, 'continue');
+        await waitForFile(output);
+        assert.equal(readFileSync(output, 'utf8'), 'written after the lock holder exited');
+        assert(existsSync(join(root, lockName)));
+    }
+);

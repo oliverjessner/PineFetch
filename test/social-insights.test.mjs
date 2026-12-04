@@ -5,7 +5,8 @@ import { test } from 'node:test';
 const require = createRequire(import.meta.url);
 const { loadSocialInsights } = require('../native/social-insights.cjs');
 const { extractSocialInsights, FetcharyBrowserError } = require('fetchary');
-const { dependencies } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+const { packages } = JSON.parse(await readFile(new URL('../package-lock.json', import.meta.url), 'utf8'));
+const fetcharyVersion = packages['node_modules/fetchary'].version;
 const url = 'https://www.youtube.com/watch?v=AbC123';
 
 test('Fetchary library extracts only matching public video metrics and preserves zero and unavailable values', async () => {
@@ -32,7 +33,7 @@ test('Fetchary library extracts only matching public video metrics and preserves
         });
     });
     assert.equal(requests, 1);
-    assert.equal(result.fetchary_version, dependencies.fetchary);
+    assert.equal(result.fetchary_version, fetcharyVersion);
     assert.equal(result.data.metrics.views, 12345);
     assert.equal(result.data.metrics.likes, 0);
     assert.equal(result.data.metrics.comments, 56);
@@ -118,7 +119,7 @@ test('Instagram browser resource failures retry public HTTP metadata through the
         });
     });
     assert.deepEqual(modes, ['browser', 'http']);
-    assert.equal(result.fetchary_version, dependencies.fetchary);
+    assert.equal(result.fetchary_version, fetcharyVersion);
     assert.equal(result.data.status, 'partial');
     assert.equal(result.data.url, target);
     assert.equal(result.data.metrics.likes, 9);

@@ -132,7 +132,7 @@ WO: `src/index.html:194–227`, File storage und Optional processing; `src/style
 
 Problem: Labelausrichtung, Radio-/Checkbox-Abstände und Akzent werden lokal nachgebaut. Dafür existieren in der eingebundenen Version `.oj-check`, `.oj-radio` und `.oj-checkbox`, einschließlich Disabled- und Textauswahlzustand. Die eigenen Styles müssen diese Zustände bislang separat berücksichtigen.
 
-Lösung: Die bestehenden nativen Controls, Fieldsets, Beschreibungen und Handler mit den öffentlichen OJ-Klassen versehen. Nur die zweizeilige Beschreibungskomposition lokal behalten und deren IDs/`aria-describedby` erhalten beziehungsweise zuordnen. Öffentliche Quelle: [Components / Forms](https://github.com/oliverjessner/oj-designsystem/blob/acb70cadfe925f35944db0386fdfc829ccde9263/docs/COMPONENTS.md#buttons-and-forms), 0.3.0. Native Tastaturbedienung und Importlogik bleiben an derselben Stelle; kein Update nötig.
+Lösung: **Erledigt** auf `refactor/review-17-oj-local-storage-options`: Die vorhandenen Labels, Radios und Checkboxen nutzen `oj-check`, `oj-radio` und `oj-checkbox`; nur das zweizeilige Beschreibungsraster bleibt lokal. Jede Zusatzbeschreibung ist per ID/`aria-describedby` zugeordnet. Native Pfeiltasten/Space, unveränderte Importrequests, Disabled-Darstellung, auswählbare Hilfetexte und responsive Layouts bestehen in Chromium/WebKit, jeweils hell/dunkel; schmale Screenshot-Stichprobe, ESLint, Prettier und Diffprüfung ebenfalls bestanden.
 
 # Dropzone pflegt einen zweiten visuellen Zustandsvertrag
 

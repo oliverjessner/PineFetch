@@ -20,7 +20,7 @@ WO: `src-tauri/src/download.rs:469–490,501–511,544–609`, Ausgabepfad-Fallb
 
 Problem: Fehlt eine verwertbare Ausgabepfadzeile, werden neben dem erwarteten Medium alle Dateien mit demselben Stamm gesammelt, alphabetisch sortiert und zuletzt der letzte Nicht-Formatpart gewählt. Liegen `clip.mp4` und ein vorhandenes `clip.txt` oder `clip.srt` nebeneinander, kann der Text-Sidecar gewinnen. Der Pfad fließt anschließend in Completion/History und gegebenenfalls Transkription ein. Die bisherigen Fallbacktests prüfen Formatteile, aber keine gleichnamigen Sidecars.
 
-Lösung: Erwartete finale Medienpfade vor zufällig gefundenen Nachbarn bevorzugen und verwandte Kandidaten auf passende Medien-/Formatparttypen begrenzen. Ausdrücklich unterstützte Audio- und Timestamp-Cut-Ausgaben erhalten. Einen erfolgreichen Download ohne Pfadzeile mit danebenliegender TXT-/SRT-Datei testen.
+Lösung: **Erledigt** auf `fix/review-03-media-output-fallback`: Ein separater Fallback priorisiert angeforderte Audioenddatei, expliziten Originalpfad und Cutvarianten vor gefilterten Mediennachbarn. Seltene explizite Medienformate und die zeitliche stdout-Auswahl bleiben erhalten; Sidecars und fremde Formatpart-Stämme sind ausgeschlossen. Geprüft: fünf neue Fallbackfälle mit echtem Streaming-/Filenameprobe-/Completion-/Historypfad, 15 Persistenz- und 36 Outputtests, Clippy, Rustformat und Diffprüfung bestanden.
 
 # Browser-Import-Aktionen können sich überholen
 

@@ -507,8 +507,21 @@ pub(super) fn resolve_existing_output_path_fallback(
 ) -> Option<String> {
     let expected_path =
         probe_expected_output_filename(state, job, yt_dlp, deno_path, output_template).ok()??;
-    let candidates = existing_output_candidates_from_expected(&expected_path, job);
-    select_existing_output_path(&candidates)
+    select_existing_output_fallback(&expected_path, job)
+}
+
+pub(super) fn select_existing_output_fallback(
+    expected_path: &str,
+    job: &DownloadJob,
+) -> Option<String> {
+    // Filename probes identify explicit outputs, not a time-ordered stdout log.
+    // Preserve their priority instead of choosing the last sorted neighbour.
+    existing_output_candidates_from_expected(expected_path, job)
+        .into_iter()
+        .find(|candidate| Path::new(candidate).is_file())
+        .or_else(|| {
+            select_existing_output_path(&related_existing_output_paths(Path::new(expected_path)))
+        })
 }
 
 pub(super) fn probe_expected_output_filename(
@@ -545,7 +558,7 @@ pub(super) fn existing_output_candidates_from_expected(
     expected_path: &str,
     job: &DownloadJob,
 ) -> Vec<String> {
-    let mut candidates = vec![expected_path.to_string()];
+    let mut candidates = Vec::new();
     let expected = Path::new(expected_path);
 
     if job.extract_audio {
@@ -558,7 +571,11 @@ pub(super) fn existing_output_candidates_from_expected(
             );
         }
     }
+    candidates.push(expected_path.to_string());
+    candidates.dedup();
 
+    // The local cut runs after output resolution. Prefer its original input
+    // when it exists, but retain the explicitly supported cut-file fallback.
     if let Some(cut_start_time) = job.cut_start_time {
         for candidate in candidates.clone() {
             if let Ok(cut_path) =
@@ -568,11 +585,31 @@ pub(super) fn existing_output_candidates_from_expected(
             }
         }
     }
-
-    candidates.extend(related_existing_output_paths(expected));
-    candidates.sort();
-    candidates.dedup();
     candidates
+}
+
+fn is_related_media_output(path: &Path) -> bool {
+    crate::ocr_source::has_video_extension(path)
+        || path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| {
+                matches!(
+                    extension.to_ascii_lowercase().as_str(),
+                    "aac"
+                        | "aiff"
+                        | "alac"
+                        | "flac"
+                        | "m4a"
+                        | "mka"
+                        | "mp3"
+                        | "ogg"
+                        | "opus"
+                        | "wav"
+                        | "wma"
+                        | "weba"
+                )
+            })
 }
 
 pub(super) fn related_existing_output_paths(expected: &Path) -> Vec<String> {
@@ -582,25 +619,30 @@ pub(super) fn related_existing_output_paths(expected: &Path) -> Vec<String> {
     let Some(expected_stem) = expected.file_stem().and_then(|value| value.to_str()) else {
         return Vec::new();
     };
-    let format_part_prefix = format!("{expected_stem}.f");
-
-    fs::read_dir(parent)
+    let mut related: Vec<_> = fs::read_dir(parent)
         .ok()
         .into_iter()
         .flat_map(|entries| entries.flatten())
         .filter_map(|entry| {
             let path = entry.path();
-            if !path.is_file() {
+            if !path.is_file() || !is_related_media_output(&path) {
                 return None;
             }
             let stem = path.file_stem().and_then(|value| value.to_str())?;
-            if stem == expected_stem || stem.starts_with(&format_part_prefix) {
+            if stem == expected_stem
+                || (stem
+                    .rsplit_once(".f")
+                    .is_some_and(|(base, _)| base == expected_stem)
+                    && is_format_part_path(&path))
+            {
                 Some(path.to_string_lossy().to_string())
             } else {
                 None
             }
         })
-        .collect()
+        .collect();
+    related.sort();
+    related
 }
 
 pub(super) fn run_faster_whisper_transcription(

@@ -156,6 +156,25 @@ fn main() {
             eprintln!("ERROR: controlled external process failure");
             process::exit(23);
         }
+        "success-without-path" => {
+            let path = output.expect("synthetic download output path");
+            fs::write(&path, b"PineFetch synthetic media\n").unwrap();
+            fs::write(
+                path.with_extension("txt"),
+                b"Existing transcript preserved\n",
+            )
+            .unwrap();
+            fs::write(
+                path.with_extension("srt"),
+                b"Existing subtitles preserved\n",
+            )
+            .unwrap();
+            println!("[download] 100.0% at 1.0MiB/s ETA 00:00");
+        }
+        "--simulate" => {
+            assert_eq!(option(&args, "--print").as_deref(), Some("filename"));
+            println!("{}", option(&args, "-o").expect("filename probe output"));
+        }
         "success" => {
             checkpoint(address.as_deref(), None);
             println!("[download] 42.0% at 2.1MiB/s ETA 00:13");

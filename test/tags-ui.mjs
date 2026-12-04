@@ -490,6 +490,11 @@ try {
             await page.getByRole('button', { name: 'Actions for tag Unused', exact: true }).click();
             await page.getByRole('menuitem', { name: 'Delete Tag', exact: true }).click();
             const confirmation = page.getByRole('dialog', { name: 'Delete tag?', exact: true });
+            assert(
+                await confirmation
+                    .getByRole('button', { name: 'Delete Tag', exact: true })
+                    .evaluate(button => button.classList.contains('oj-button-danger'))
+            );
             await confirmation.waitFor();
             assert.match(await confirmation.textContent(), /0 saved items/);
             await confirmation.getByRole('button', { name: 'Delete Tag', exact: true }).click();

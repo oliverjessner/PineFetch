@@ -237,6 +237,24 @@ export const createHistoryDetailsView = ({
         els.historyOverviewList.append(term, description);
     };
 
+    const transcriptFileNotice = content => {
+        if (content?.file_available) return null;
+        if (content?.file_unavailable_reason === 'transcript_file_missing')
+            return {
+                label: 'transcript file missing',
+                message: 'The transcript file is missing. The saved text is still available.',
+            };
+        if (content?.file_unavailable_reason === 'media_file_missing')
+            return {
+                label: 'media file missing',
+                message: 'The media file is missing. The saved AI transcript is still available.',
+            };
+        return {
+            label: 'saved file unavailable',
+            message: 'The saved file is unavailable. The saved text is still available.',
+        };
+    };
+
     const renderOverview = details => {
         const entry = details.entry || {};
         const source = entry.source || detectPlatform(entry.url);
@@ -249,7 +267,7 @@ export const createHistoryDetailsView = ({
         const downloaded = formatDateTime(entry.completed_at || entry.created_at);
         const transcript = details.transcript;
         const transcriptLabel = transcript
-            ? ['Saved', transcript.language?.toUpperCase(), transcript.file_available ? null : 'media file missing']
+            ? ['Saved', transcript.language?.toUpperCase(), transcriptFileNotice(transcript)?.label]
                   .filter(Boolean)
                   .join(' · ')
             : null;
@@ -324,9 +342,9 @@ export const createHistoryDetailsView = ({
             return;
         }
 
-        if (!content.file_available) {
-            els.historyTranscriptNotice.textContent =
-                'The media file is missing. The saved AI transcript is still available.';
+        const notice = transcriptFileNotice(content);
+        if (notice) {
+            els.historyTranscriptNotice.textContent = notice.message;
             els.historyTranscriptNotice.hidden = false;
         }
         if (!content.text) {

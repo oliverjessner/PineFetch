@@ -261,10 +261,20 @@ pub(crate) struct HistoryDetails {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum HistoryTranscriptFileUnavailableReason {
+    TranscriptFileMissing,
+    MediaFileMissing,
+    FileUnavailable,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub(crate) struct HistoryTranscriptSummary {
     pub(crate) transcription_type: String,
     pub(crate) language: Option<String>,
     pub(crate) file_available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) file_unavailable_reason: Option<HistoryTranscriptFileUnavailableReason>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -283,6 +293,8 @@ pub(crate) struct HistoryTranscriptContent {
     pub(crate) transcription_type: String,
     pub(crate) language: Option<String>,
     pub(crate) file_available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) file_unavailable_reason: Option<HistoryTranscriptFileUnavailableReason>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

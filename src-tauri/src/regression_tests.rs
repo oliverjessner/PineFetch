@@ -1589,6 +1589,7 @@ fn history_details_load_metadata_and_text_content_separately() {
             transcription_type: "text".to_string(),
             language: Some("en".to_string()),
             file_available: true,
+            file_unavailable_reason: None,
         })
     );
     assert_eq!(details.captions.len(), 2);

@@ -193,19 +193,34 @@
                             ></ul>
                             <fieldset class="oj-stack pinefetch-local-options">
                                 <legend class="oj-label">File storage</legend>
-                                <label class="pinefetch-local-storage"
-                                    ><input type="radio" name="localStorage" value="copy" checked /><span
+                                <label class="oj-check"
+                                    ><input
+                                        id="localStorageCopy"
+                                        class="oj-radio"
+                                        type="radio"
+                                        name="localStorage"
+                                        value="copy"
+                                        aria-describedby="localStorageCopyHelp"
+                                        checked
+                                    /><span class="pinefetch-local-choice-description"
                                         ><span class="oj-text">Copy to PineFetch folder</span
-                                        ><span class="oj-helper"
+                                        ><span id="localStorageCopyHelp" class="oj-helper"
                                             >Save a managed copy in the Download folder. The original stays
                                             untouched.</span
                                         ></span
                                     ></label
                                 >
-                                <label class="pinefetch-local-storage"
-                                    ><input type="radio" name="localStorage" value="reference" /><span
+                                <label class="oj-check"
+                                    ><input
+                                        id="localStorageReference"
+                                        class="oj-radio"
+                                        type="radio"
+                                        name="localStorage"
+                                        value="reference"
+                                        aria-describedby="localStorageReferenceHelp"
+                                    /><span class="pinefetch-local-choice-description"
                                         ><span class="oj-text">Keep original location</span
-                                        ><span class="oj-helper"
+                                        ><span id="localStorageReferenceHelp" class="oj-helper"
                                             >Use the existing file. Keep it in place so PineFetch can find it.</span
                                         ></span
                                     ></label
@@ -213,16 +228,25 @@
                             </fieldset>
                             <fieldset class="oj-stack pinefetch-local-options">
                                 <legend class="oj-label">Optional processing</legend>
-                                <label class="pinefetch-local-storage"
-                                    ><input id="localMediaTranscribe" class="oj-checkbox" type="checkbox" /><span
-                                        >Generate transcript</span
-                                    ></label
+                                <label class="oj-check"
+                                    ><input
+                                        id="localMediaTranscribe"
+                                        class="oj-checkbox"
+                                        type="checkbox"
+                                        aria-describedby="localMediaTranscribeHint"
+                                    /><span>Generate transcript</span></label
                                 >
-                                <p class="oj-helper">Use the local Whisper model selected in Settings.</p>
-                                <label class="pinefetch-local-storage"
-                                    ><input id="localMediaOcr" class="oj-checkbox" type="checkbox" disabled /><span
-                                        >Run OCR</span
-                                    ></label
+                                <p id="localMediaTranscribeHint" class="oj-helper">
+                                    Use the local Whisper model selected in Settings.
+                                </p>
+                                <label class="oj-check"
+                                    ><input
+                                        id="localMediaOcr"
+                                        class="oj-checkbox"
+                                        type="checkbox"
+                                        aria-describedby="localMediaOcrHint"
+                                        disabled
+                                    /><span>Run OCR</span></label
                                 >
                                 <p id="localMediaOcrHint" class="oj-helper">OCR is available for video files.</p>
                             </fieldset>

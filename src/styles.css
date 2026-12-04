@@ -2735,18 +2735,7 @@ button.pinefetch-tag-name,
 .pinefetch-local-options legend {
     margin-bottom: 0.65rem;
 }
-.pinefetch-local-storage {
-    display: flex;
-    gap: 0.65rem;
-    align-items: flex-start;
-    cursor: pointer;
-}
-.pinefetch-local-storage > input {
-    flex-shrink: 0;
-    margin-top: 0.3rem;
-    accent-color: var(--oj-accent);
-}
-.pinefetch-local-storage > span {
+.pinefetch-local-choice-description {
     display: grid;
     gap: 0.25rem;
 }

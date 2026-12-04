@@ -237,6 +237,46 @@ try {
                 assert.equal(await page.locator('#localMediaTranscribe').isChecked(), false);
                 assert.equal(await page.locator('#localMediaOcr').isChecked(), false);
                 assert(await page.locator('#localMediaOcr').isDisabled());
+                const copyChoice = page.locator('#localStorageCopy');
+                const referenceChoice = page.locator('#localStorageReference');
+                await copyChoice.focus();
+                await page.keyboard.press('ArrowRight');
+                assert(await referenceChoice.isChecked());
+                await page.keyboard.press('ArrowLeft');
+                assert(await copyChoice.isChecked());
+                const transcribeChoice = page.locator('#localMediaTranscribe');
+                await transcribeChoice.focus();
+                await page.keyboard.press('Space');
+                assert(await transcribeChoice.isChecked());
+                await page.keyboard.press('Space');
+                assert.equal(await transcribeChoice.isChecked(), false);
+                for (const id of [
+                    'localStorageCopy',
+                    'localStorageReference',
+                    'localMediaTranscribe',
+                    'localMediaOcr',
+                ]) {
+                    const choice = page.locator(`#${id}`);
+                    const hint = await choice.getAttribute('aria-describedby');
+                    assert(hint && (await page.locator(`#${hint}`).textContent()).trim());
+                    assert.equal(
+                        await choice.locator('..').evaluate(node => globalThis.getComputedStyle(node).userSelect),
+                        'none'
+                    );
+                }
+                assert.equal(
+                    await page
+                        .locator('#localStorageCopyHelp')
+                        .evaluate(node => globalThis.getComputedStyle(node).userSelect),
+                    'text'
+                );
+                assert.equal(
+                    await page
+                        .locator('#localMediaOcr')
+                        .locator('..')
+                        .evaluate(node => globalThis.getComputedStyle(node).cursor),
+                    'not-allowed'
+                );
                 const networkBefore = external.length;
                 await page.evaluate(() => {
                     globalThis.__localImportUi.clipboard = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';

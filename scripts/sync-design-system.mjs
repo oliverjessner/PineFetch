@@ -78,7 +78,7 @@ export const syncDesignSystem = async ({
             const distribution = join(packageRoot, 'dist');
             const { version } = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
             const expected = await manifest(distribution);
-            for (const name of ['styles.css', 'index.js', 'assets', 'licenses']) {
+            for (const name of ['styles.css', 'index.js', 'theme-init.js', 'assets', 'licenses']) {
                 assert(
                     expected.some(([path]) => path === name),
                     `Incomplete design-system distribution: ${name}`

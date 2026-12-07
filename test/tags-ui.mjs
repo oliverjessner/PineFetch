@@ -273,7 +273,26 @@ try {
                 if (!(await page.locator('#historyFiltersPopover').evaluate(panel => panel.matches(':popover-open'))))
                     await page.locator('#historyFiltersBtn').click();
             };
-            await page.locator('#viewHistoryBtn').click();
+            const navigate = async id => {
+                // Allow the shared header to finish moving links after a viewport resize.
+                await page.evaluate(
+                    () =>
+                        new Promise(resolve =>
+                            globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))
+                        )
+                );
+                await page.waitForFunction(() => {
+                    const header = globalThis.document.querySelector('[data-oj-app-header]');
+                    const nav = header.querySelector('.oj-app-header-nav');
+                    return header.scrollWidth <= header.clientWidth && nav.scrollWidth <= nav.clientWidth;
+                });
+                const link = page.locator('#' + id);
+                if (await link.evaluate(node => Boolean(node.closest('[data-oj-dropdown-menu][hidden]')))) {
+                    await page.locator('.oj-app-header-more [data-oj-dropdown-trigger]').click();
+                }
+                await link.click();
+            };
+            await navigate('viewHistoryBtn');
             await page.locator('#historyList [data-history-id="tag-entry-60"]').waitFor();
             assert.equal(
                 await page
@@ -318,7 +337,7 @@ try {
             await page.evaluate(() => {
                 globalThis.__tagsUi.failListRead = true;
             });
-            await page.locator('#viewTagsBtn').click();
+            await navigate('viewTagsBtn');
             await page.locator('[data-tags-retry]').waitFor();
             assert.match(await page.locator('[data-tags-status]').textContent(), /tag list failed/);
             await page.evaluate(() => {
@@ -333,7 +352,7 @@ try {
                 await page.getByRole('navigation', { name: 'Main view' }).locator('[aria-current="page"]').count(),
                 1
             );
-            await page.locator('#viewHistoryBtn').click();
+            await navigate('viewHistoryBtn');
             await page.locator('#historyView').waitFor();
             assert.equal(await page.locator('#historyList .pinefetch-history-item').count(), 40);
             assert.equal(await page.locator('#viewHistoryBtn').getAttribute('aria-current'), 'page');
@@ -341,7 +360,7 @@ try {
                 await page.locator('.pinefetch-history-sections, #historyAllContentBtn, #historyTagsBtn').count(),
                 0
             );
-            await page.locator('#viewTagsBtn').click();
+            await navigate('viewTagsBtn');
             await page.locator('[data-tags-definitions] article').first().waitFor();
             assert.equal(await page.locator('#viewTagsBtn').getAttribute('aria-current'), 'page');
             assert.equal(await page.locator('[data-tags-definitions] article').count(), 2);
@@ -425,9 +444,9 @@ try {
 
             await page.locator('#tagsQuery').fill('unused');
             assert.equal(await page.locator('[data-tags-definitions] article').count(), 1);
-            await page.locator('#viewDownloadBtn').click();
+            await navigate('viewDownloadBtn');
             assert(await page.locator('#tagsView').isHidden());
-            await page.locator('#viewTagsBtn').click();
+            await navigate('viewTagsBtn');
             assert.equal(await page.locator('#tagsQuery').inputValue(), 'unused');
             assert.equal(await page.locator('[data-tags-definitions] article').count(), 1);
             await page.locator('#tagsQuery').fill('');
@@ -519,8 +538,8 @@ try {
             await page.locator('[data-tags-scroll]').evaluate(node => {
                 node.scrollTop = 140;
             });
-            await page.locator('#viewDownloadBtn').click();
-            await page.locator('#viewTagsBtn').click();
+            await navigate('viewDownloadBtn');
+            await navigate('viewTagsBtn');
             assert.equal(await page.locator('[data-tags-content] .pinefetch-history-item').count(), 30);
             assert.equal(await page.locator('[data-tags-scroll]').evaluate(node => node.scrollTop), 140);
             assert.equal(
@@ -933,7 +952,7 @@ try {
             await page.keyboard.press('Escape');
             await page.locator('#historyDetailsView .pinefetch-tag-return').click();
 
-            await page.locator('#viewHistoryBtn').click();
+            await navigate('viewHistoryBtn');
             await page.locator('#historyView').waitFor();
             await openFilters();
             await page.locator('#historyTagFilter').selectOption(researchId());
@@ -987,7 +1006,7 @@ try {
             assert(
                 await page.locator('#historyFiltersBtn').evaluate(node => node === globalThis.document.activeElement)
             );
-            await page.locator('#viewTagsBtn').click();
+            await navigate('viewTagsBtn');
             assert.equal(await page.locator('[data-tags-crumb]').textContent(), 'Research');
             await page.locator('[data-tags-overview]').click();
             await page.getByRole('button', { name: 'Open tag Research', exact: true }).waitFor();
@@ -1024,7 +1043,7 @@ try {
             await page.setViewportSize({ width: 520, height: 800 });
             assert(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth));
             await page.screenshot({ path: `/tmp/pinefetch-tags-${engine.name()}.png` });
-            await page.locator('#viewHistoryBtn').click();
+            await navigate('viewHistoryBtn');
             assert.equal(await page.locator('#historyVideoCount').textContent(), '60');
             for (const width of [1440, 1000, 800, 520, 380]) {
                 await page.setViewportSize({ width, height: 900 });
@@ -1221,7 +1240,7 @@ try {
             });
             await page.locator('[data-tags-content] .pinefetch-history-open-btn').first().click();
             await page.waitForFunction(() => typeof globalThis.__tagsUi.releaseTagsRead === 'function');
-            await page.locator('#viewHistoryBtn').click();
+            await navigate('viewHistoryBtn');
             await page.locator('#historySearchInput').fill('');
             await page.locator('#historyList [data-history-id="tag-entry-57"]').waitFor();
             await page.evaluate(() => {
@@ -1237,7 +1256,7 @@ try {
             await page.evaluate(() => globalThis.__tagsUi.releaseTagsRead());
             assert.equal(await page.locator('#historyDetailsTitle').textContent(), 'Clip 57');
             assert.equal(await overviewTags.locator('.pinefetch-tag-chip').count(), 0);
-            await page.locator('#viewTagsBtn').click();
+            await navigate('viewTagsBtn');
             await page.locator('[data-tags-overview]').click();
             for (const width of [1440, 1000, 800, 620, 520, 380]) {
                 await page.setViewportSize({ width, height: 900 });
@@ -1302,7 +1321,7 @@ try {
                 one.thumbnail = null;
                 ui.assignments.set(one.id, new Set([ui.definitions.find(tag => tag.name === 'Research').id]));
             });
-            await page.locator('#viewHistoryBtn').click();
+            await navigate('viewHistoryBtn');
             await page.locator('#historySearchInput').fill('Layout audit');
             await page.waitForFunction(
                 () => globalThis.document.querySelectorAll('#historyList [data-history-id]').length === 3
@@ -1422,10 +1441,10 @@ try {
                 () => globalThis.document.querySelector('[data-tags-crumb]').textContent === 'Research'
             );
             assert.equal(await page.locator('#viewTagsBtn').getAttribute('aria-current'), 'page');
-            await page.locator('#viewHistoryBtn').click();
+            await navigate('viewHistoryBtn');
             assert.equal(await page.locator('#historySearchInput').inputValue(), 'Layout audit');
             assert.equal(await page.locator('#historyList [data-history-id]').count(), 3);
-            await page.locator('#viewTagsBtn').click();
+            await navigate('viewTagsBtn');
             await page.locator('[data-tags-overview]').click();
             // Delete through the UI: automatic synchronization must reach the no-tags state.
             while (await page.locator('[data-tags-definitions] article').count()) {

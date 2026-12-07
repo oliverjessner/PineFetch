@@ -22,6 +22,7 @@ pub(crate) const METRICS: &[&str] = &[
     "posts",
     "subscribers",
 ];
+const OPTIONAL_METRICS: &[&str] = &["score", "stars", "forks", "karma"];
 
 #[derive(Default)]
 pub(crate) struct SocialInsightsState {
@@ -122,8 +123,9 @@ pub(crate) fn validate_data(version: &str, payload: &Value) -> Result<(), String
         data.get("url")?.as_str()?;
         data.get("kind")?.as_str()?;
         let metrics = data.get("metrics")?.as_object()?;
-        let score = metrics.get("score");
-        if metrics.len() != METRICS.len() + usize::from(score.is_some()) {
+        if metrics.keys().any(|name| {
+            !METRICS.contains(&name.as_str()) && !OPTIONAL_METRICS.contains(&name.as_str())
+        }) {
             return None;
         }
         for name in METRICS {
@@ -136,15 +138,24 @@ pub(crate) fn validate_data(version: &str, payload: &Value) -> Result<(), String
                 return None;
             }
         }
-        // Fetchary 2.0.7 adds Reddit's signed score. Older snapshots do not
-        // contain this field; ordinary metric counts remain nonnegative.
-        if score.is_some_and(|value| {
-            !value.is_null()
-                && value
+        // Earlier snapshots contain only the required nine counts, optionally
+        // score. Fetchary also reports stars/forks and signed Hacker News karma.
+        for name in OPTIONAL_METRICS {
+            let Some(value) = metrics.get(*name).filter(|value| !value.is_null()) else {
+                continue;
+            };
+            let valid = if matches!(*name, "score" | "karma") {
+                value
                     .as_i64()
-                    .is_none_or(|score| score.unsigned_abs() > 9_007_199_254_740_991)
-        }) {
-            return None;
+                    .is_some_and(|value| value.unsigned_abs() <= 9_007_199_254_740_991)
+            } else {
+                value
+                    .as_u64()
+                    .is_some_and(|value| value <= 9_007_199_254_740_991)
+            };
+            if !valid {
+                return None;
+            }
         }
         data.get("sources")?.as_object()?;
         data.get("unavailable")?.as_object()?;
@@ -441,6 +452,116 @@ mod tests {
         invalid.data["metrics"]["score"] = 0.into();
         assert!(save(&db, invalid).is_err());
     }
+
+    #[test]
+    fn optional_fetchary_repository_counts_and_signed_karma_preserve_safe_integer_rules() {
+        let db = db();
+        for name in ["stars", "forks", "karma"] {
+            let mut values = vec![Value::Null, 0.into(), 9_007_199_254_740_991_i64.into()];
+            if name == "karma" {
+                values.extend([(-3).into(), (-9_007_199_254_740_991_i64).into()]);
+            }
+            for count in values {
+                let mut value = snapshot(123);
+                value.fetchary_version = "3.2.0".into();
+                value.data["metrics"][name] = count.clone();
+                save(&db, value).unwrap();
+                assert_eq!(
+                    get(&db, "video").unwrap().unwrap().data["metrics"][name],
+                    count
+                );
+            }
+            let mut invalid = vec![
+                serde_json::json!(1.25),
+                serde_json::json!("3"),
+                serde_json::json!(true),
+                serde_json::json!(9_007_199_254_740_992_i64),
+                serde_json::json!(-9_007_199_254_740_992_i64),
+            ];
+            if name != "karma" {
+                invalid.push((-1).into());
+            }
+            let previous = get(&db, "video").unwrap().unwrap();
+            for count in invalid {
+                let mut value = snapshot(456);
+                value.data["metrics"][name] = count;
+                assert!(save(&db, value).is_err());
+                let retained = get(&db, "video").unwrap().unwrap();
+                assert_eq!(retained.fetched_at, previous.fetched_at);
+                assert_eq!(retained.data, previous.data);
+            }
+        }
+    }
+
+    #[test]
+    fn integration_real_fetchary_payloads_survive_atomic_save_and_reopen() {
+        // These captures come from the installed public Fetchary API over the
+        // controlled YouTube/Hacker News HTML. The Node contract test replays
+        // those inputs, so its parser output and this persistence boundary
+        // cannot silently disagree about newly added metric fields.
+        let fixtures: serde_json::Map<String, Value> = serde_json::from_str(include_str!(
+            "../../test/fixtures/fetchary-social-insights-3.2.0.json"
+        ))
+        .unwrap();
+        let root = TempRoot::new("fetchary-social-schema");
+        let path = root.path("history.sqlite");
+        let db = Database::new(database::open(&path).unwrap());
+        for (id, payload) in &fixtures {
+            let reply: Reply = serde_json::from_value(payload.clone()).unwrap();
+            validate(&reply).unwrap();
+            let source_url = reply.data["url"].as_str().unwrap().to_string();
+            db.lock()
+                .unwrap()
+                .execute(
+                    "INSERT INTO history_entries(id,url,created_at) VALUES (?1,?2,1)",
+                    params![id, source_url],
+                )
+                .unwrap();
+            save(
+                &db,
+                SocialInsightsSnapshot {
+                    history_entry_id: id.clone(),
+                    source_url,
+                    fetched_at: 123,
+                    fetchary_version: reply.fetchary_version,
+                    data: reply.data,
+                },
+            )
+            .unwrap();
+            assert_eq!(get(&db, id).unwrap().unwrap().data, payload["data"]);
+        }
+        assert_eq!(
+            get(&db, "hackernews").unwrap().unwrap().data["metrics"]["karma"],
+            -3
+        );
+        db.lock().unwrap().execute_batch("CREATE TRIGGER reject_fetchary_refresh BEFORE UPDATE ON history_social_insights BEGIN SELECT RAISE(ABORT,'synthetic refresh failure'); END;").unwrap();
+        let mut refresh = get(&db, "youtube").unwrap().unwrap();
+        refresh.fetched_at = 456;
+        assert!(save(&db, refresh).is_err());
+        assert_eq!(get(&db, "youtube").unwrap().unwrap().fetched_at, 123);
+        let mut unknown = get(&db, "youtube").unwrap().unwrap();
+        let metrics = unknown.data["metrics"].as_object_mut().unwrap();
+        let value = metrics.remove("forks").unwrap();
+        metrics.insert("unknown".into(), value);
+        assert!(validate_data(&unknown.fetchary_version, &unknown.data).is_err());
+        assert!(save(&db, unknown).is_err());
+        db.lock()
+            .unwrap()
+            .execute_batch("DROP TRIGGER reject_fetchary_refresh")
+            .unwrap();
+        drop(db);
+        let reopened = Database::new(database::open(&path).unwrap());
+        for (id, payload) in fixtures {
+            let stored = get(&reopened, &id).unwrap().unwrap();
+            assert_eq!(
+                stored.fetchary_version,
+                payload["fetchary_version"].as_str().unwrap()
+            );
+            assert_eq!(stored.data, payload["data"]);
+            assert_eq!(stored.fetched_at, 123);
+        }
+    }
+
     #[test]
     fn integration_schema_four_upgrade_backs_up_preserves_results_and_rolls_back_on_failure() {
         let root = TempRoot::new("social-migration");

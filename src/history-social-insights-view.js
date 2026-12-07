@@ -12,7 +12,13 @@ const labels = {
     posts: 'Posts',
     subscribers: 'Subscribers',
     score: 'Score',
+    stars: 'Stars',
+    forks: 'Forks',
+    karma: 'Karma',
 };
+const optionalMetrics = new Set(['score', 'stars', 'forks', 'karma']);
+const signedMetrics = new Set(['score', 'karma']);
+const metricAvailable = (name, value) => Number.isSafeInteger(value) && (value >= 0 || signedMetrics.has(name));
 const reasons = {
     unsupported: 'Not supported',
     not_exposed: 'Not exposed publicly',
@@ -69,7 +75,7 @@ export const createHistorySocialInsightsView = ({ els, api, appendLog, profileMe
         };
         const entries = Object.entries(labels).filter(
             ([name]) =>
-                (name !== 'score' || Number.isSafeInteger(content.data.metrics[name])) &&
+                (!optionalMetrics.has(name) || metricAvailable(name, content.data.metrics[name])) &&
                 (!profileMetrics ||
                     ['followers', 'following', 'posts', 'subscribers'].includes(name) ||
                     Number.isSafeInteger(content.data.metrics[name]))
@@ -83,7 +89,7 @@ export const createHistorySocialInsightsView = ({ els, api, appendLog, profileMe
         let missing = 0;
         for (const [name, label] of entries) {
             const count = content.data.metrics[name];
-            const available = Number.isSafeInteger(count) && (count >= 0 || name === 'score');
+            const available = metricAvailable(name, count);
             if (profileMetrics && !available) {
                 missing += 1;
                 const term = document.createElement('dt');
@@ -108,7 +114,9 @@ export const createHistorySocialInsightsView = ({ els, api, appendLog, profileMe
                       ? 'Approximate public count'
                       : name === 'score'
                         ? 'Public score'
-                        : '';
+                        : name === 'karma'
+                          ? 'Public karma'
+                          : '';
             card.append(heading, value);
             if (detailText) {
                 const detail = document.createElement('p');

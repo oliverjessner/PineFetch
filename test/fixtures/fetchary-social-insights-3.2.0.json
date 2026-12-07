@@ -1,0 +1,100 @@
+{
+    "youtube": {
+        "fetchary_version": "3.2.0",
+        "data": {
+            "platform": "youtube",
+            "kind": "video",
+            "url": "https://www.youtube.com/watch?v=AbC123",
+            "metrics": {
+                "likes": 0,
+                "comments": 56,
+                "views": 12345,
+                "shares": null,
+                "saves": null,
+                "followers": null,
+                "following": null,
+                "posts": null,
+                "subscribers": null,
+                "score": null,
+                "stars": null,
+                "forks": null,
+                "karma": null
+            },
+            "status": "available",
+            "sources": {
+                "views": {
+                    "type": "embedded-json",
+                    "field": "videoDetails.viewCount",
+                    "approximate": false
+                },
+                "likes": {
+                    "type": "embedded-json",
+                    "field": "videoPrimaryInfoRenderer.toggleButtonRenderer.defaultText",
+                    "approximate": false
+                },
+                "comments": {
+                    "type": "embedded-json",
+                    "field": "commentsHeaderRenderer.countText",
+                    "approximate": false
+                }
+            },
+            "unavailable": {
+                "shares": "unsupported",
+                "saves": "unsupported",
+                "followers": "unsupported",
+                "following": "unsupported",
+                "posts": "unsupported",
+                "subscribers": "unsupported",
+                "score": "unsupported",
+                "stars": "unsupported",
+                "forks": "unsupported",
+                "karma": "unsupported"
+            }
+        }
+    },
+    "hackernews": {
+        "fetchary_version": "3.2.0",
+        "data": {
+            "platform": "hackernews",
+            "kind": "profile",
+            "url": "https://news.ycombinator.com/user?id=fixture-user",
+            "metrics": {
+                "likes": null,
+                "comments": null,
+                "views": null,
+                "shares": null,
+                "saves": null,
+                "followers": null,
+                "following": null,
+                "posts": null,
+                "subscribers": null,
+                "score": null,
+                "stars": null,
+                "forks": null,
+                "karma": -3
+            },
+            "status": "available",
+            "sources": {
+                "karma": {
+                    "type": "vendor",
+                    "field": "profile.karma",
+                    "approximate": false
+                }
+            },
+            "unavailable": {
+                "likes": "unsupported",
+                "comments": "unsupported",
+                "views": "unsupported",
+                "shares": "unsupported",
+                "saves": "unsupported",
+                "followers": "unsupported",
+                "following": "unsupported",
+                "posts": "unsupported",
+                "subscribers": "unsupported",
+                "score": "unsupported",
+                "stars": "unsupported",
+                "forks": "unsupported"
+            }
+        }
+    }
+}

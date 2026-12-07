@@ -56,7 +56,7 @@
     },
     "devDependencies": {
         "@eslint/js": "10.0.1",
-        "@tauri-apps/cli": "^2.12.6",
+        "@tauri-apps/cli": "2.13.0",
         "eslint": "10.16.0",
         "globals": "17.15.0",
         "playwright": "1.65.2",
@@ -85,8 +85,8 @@
     "homepage": "https://oliverjessner.at/pinefetch",
     "dependencies": {
         "@puppeteer/browsers": "3.3.1",
-        "fetchary": "*",
-        "oj-designsystem": "*",
+        "fetchary": "3.2.0",
+        "oj-designsystem": "1.0.0",
         "puppeteer-core": "26.0.0"
     }
 }

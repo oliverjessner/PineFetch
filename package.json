@@ -1,6 +1,6 @@
 {
     "name": "pinefetch",
-    "version": "3.2.3",
+    "version": "3.2.4",
     "scripts": {
         "check": "npm run check:versions && npm run lint && npm run format:check && npm test",
         "check:versions": "node scripts/check-versions.mjs",
@@ -57,11 +57,11 @@
     "devDependencies": {
         "@eslint/js": "10.0.1",
         "@tauri-apps/cli": "^2.12.6",
-        "eslint": "10.15.0",
-        "globals": "17.14.0",
-        "playwright": "1.65.1",
-        "prettier": "3.10.1",
-        "sharp": "0.35.5"
+        "eslint": "10.16.0",
+        "globals": "17.15.0",
+        "playwright": "1.65.2",
+        "prettier": "3.10.2",
+        "sharp": "0.35.6"
     },
     "contributors": [
         {

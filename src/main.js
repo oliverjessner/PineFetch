@@ -1839,11 +1839,18 @@ const bindEvents = () => {
     els.clearQueueBtn.addEventListener('click', () => {
         void clearQueue();
     });
-    els.viewDownloadBtn.addEventListener('click', () => setActiveView('download'));
-    els.brandHistoryBtn.addEventListener('click', () => setActiveView('history'));
-    els.viewHistoryBtn.addEventListener('click', () => setActiveView('history'));
-    els.viewTagsBtn.addEventListener('click', () => setActiveView('tags'));
-    els.viewSettingsBtn.addEventListener('click', () => setActiveView('settings'));
+    for (const [link, view] of [
+        [els.viewDownloadBtn, 'download'],
+        [els.brandHistoryBtn, 'history'],
+        [els.viewHistoryBtn, 'history'],
+        [els.viewTagsBtn, 'tags'],
+        [els.viewSettingsBtn, 'settings'],
+    ]) {
+        link.addEventListener('click', event => {
+            event.preventDefault();
+            setActiveView(view);
+        });
+    }
     els.queueContextMenu.addEventListener('contextmenu', event => {
         event.preventDefault();
     });

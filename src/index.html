@@ -10,38 +10,37 @@
     </head>
     <body class="oj-app">
         <div class="pinefetch-app-shell pinefetch-shell">
-            <header class="oj-toolbar pinefetch-top-bar">
-                <h1 class="oj-heading-1" aria-label="PineFetch">
-                    <button
-                        id="brandHistoryBtn"
-                        class="pinefetch-brand"
-                        type="button"
-                        aria-label="Open history"
-                        data-oj-tooltip="Open history"
-                    >
-                        <img class="pinefetch-brand-logo" src="images/logo.png" alt="" />
-                    </button>
-                </h1>
-                <div class="pinefetch-top-actions">
-                    <nav class="oj-nav" aria-label="Main view">
-                        <button id="viewDownloadBtn" class="oj-nav-link" type="button" aria-current="page">
+            <header class="oj-app-header" data-oj-app-header>
+                <a id="brandHistoryBtn" class="oj-app-header-brand" href="#history" data-oj-tooltip="Open history">
+                    <img class="oj-app-header-logo" src="images/logo.png" width="32" height="32" alt="" />
+                    <span class="oj-app-header-name">PineFetch</span>
+                </a>
+                <nav class="oj-app-header-nav" aria-label="Main view">
+                    <div class="oj-nav" data-oj-app-header-links>
+                        <a id="viewDownloadBtn" class="oj-nav-link" href="#download" aria-current="page">
                             <i class="fa-solid fa-download" aria-hidden="true"></i>
-                            Download
-                        </button>
-                        <button id="viewHistoryBtn" class="oj-nav-link" type="button">
+                            <span>Download</span>
+                        </a>
+                        <a id="viewHistoryBtn" class="oj-nav-link" href="#history">
                             <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
-                            History
-                        </button>
-                        <button id="viewTagsBtn" class="oj-nav-link" type="button">
+                            <span>History</span>
+                        </a>
+                        <a id="viewTagsBtn" class="oj-nav-link" href="#tags">
                             <i class="fa-solid fa-tag" aria-hidden="true"></i>
-                            Tags
-                        </button>
-                        <button id="viewSettingsBtn" class="oj-nav-link" type="button">
+                            <span>Tags</span>
+                        </a>
+                        <a id="viewSettingsBtn" class="oj-nav-link" href="#settings">
                             <i class="fa-solid fa-gear" aria-hidden="true"></i>
-                            Settings
+                            <span>Settings</span>
+                        </a>
+                    </div>
+                    <div class="oj-dropdown oj-app-header-more" data-oj-dropdown hidden>
+                        <button class="oj-button oj-button-ghost" type="button" data-oj-dropdown-trigger>
+                            More <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
                         </button>
-                    </nav>
-                </div>
+                        <div class="oj-menu" data-oj-dropdown-menu aria-label="More navigation" hidden></div>
+                    </div>
+                </nav>
             </header>
 
             <main class="pinefetch-split">

@@ -4769,6 +4769,12 @@ try {
             // Verify desktop minimum size and compact browser layout after font loading.
             for (const width of [1000, 520]) {
                 await page.setViewportSize({ width, height: 960 });
+                // AppHeader measures and moves links on the next animation frame after resize.
+                await page.waitForFunction(() => {
+                    const header = globalThis.document.querySelector('[data-oj-app-header]');
+                    const nav = header.querySelector('.oj-app-header-nav');
+                    return header.scrollWidth <= header.clientWidth && nav.scrollWidth <= nav.clientWidth;
+                });
                 assert(
                     await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth)
                 );

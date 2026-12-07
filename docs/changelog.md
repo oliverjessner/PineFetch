@@ -1,3 +1,7 @@
+# 3.2.4
+
+- Replaced the app header with the shared responsive oj-designsystem header.
+
 # 3.2.3
 
 # 3.2.0

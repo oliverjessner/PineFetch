@@ -1935,7 +1935,10 @@ try {
                 assert(layout.panel.bottom <= viewport.height + 1, JSON.stringify(layout));
                 assert(layout.list.height > 80 && layout.scrollable, JSON.stringify(layout));
                 assert(layout.tools.bottom <= layout.list.top, JSON.stringify(layout));
-                assert(Math.abs(layout.input.y - layout.copy.y) < 2, JSON.stringify(layout));
+                assert(
+                    Math.abs(layout.input.y + layout.input.height / 2 - (layout.copy.y + layout.copy.height / 2)) < 1,
+                    JSON.stringify(layout)
+                );
                 assert.equal(layout.width, viewport.width);
                 if (viewport.width > 540) assert(layout.media.x >= layout.list.right, JSON.stringify(layout));
                 assert(Math.abs(layout.media.width / layout.media.height - 16 / 9) < 0.01);

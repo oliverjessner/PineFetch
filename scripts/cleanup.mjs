@@ -22,8 +22,6 @@ const publishLock = '.pinefetch-publish.lock';
 export const cleanupPaths = Object.freeze([
     'src-tauri/target',
     'src-tauri/gen/schemas',
-    'src-tauri/vendor/glib/target',
-    'src-tauri/vendor/glib/Cargo.lock',
     'coverage',
     'src-tauri/resources/whisper-runtime.previous',
     'src-tauri/resources/social-runtime.previous',

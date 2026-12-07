@@ -21,8 +21,6 @@ dist/
 build/
 .next/
 coverage/
-src-tauri/vendor/glib/target/
-src-tauri/vendor/glib/Cargo.lock
 /.pinefetch-publish.lock/
 /.pinefetch-runtime.lock/
 

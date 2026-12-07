@@ -1,6 +1,5 @@
-# Dependencies and the deliberately preserved GLib security backport.
+# Dependencies.
 node_modules/
-src-tauri/vendor/glib/
 src/vendor/
 
 # Generated metadata, bundled runtimes, binaries, and build output.

@@ -5,10 +5,6 @@ updates:
     directory: '/src-tauri'
     schedule:
       interval: 'weekly'
-    ignore:
-      # Locally patched security fix; see src-tauri/vendor/README.md
-      - dependency-name: 'glib'
-
   - package-ecosystem: 'npm'
     directory: '/'
     schedule:

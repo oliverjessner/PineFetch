@@ -160,6 +160,10 @@ export const installScreenshotBridge = ({
         },
     };
     globalThis.__TAURI__ = {
+        app: {
+            getName: async () => 'PineFetch',
+            getVersion: async () => version,
+        },
         event: {
             listen: async (name, handler) => {
                 if (!listeners.has(name)) listeners.set(name, new Set());
@@ -170,6 +174,8 @@ export const installScreenshotBridge = ({
         core: {
             invoke: async (command, args = {}) => {
                 switch (command) {
+                    case 'take_about_request':
+                        return false;
                     case 'get_download_presets':
                         return structuredClone(presets);
                     case 'get_config':

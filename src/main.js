@@ -18,6 +18,7 @@ import { createBrowserImportView } from './browser-import-view.js';
 import { createSettingsView } from './settings-view.js';
 import { createHistoryView } from './history-view.js';
 import { createLocalMediaImportView } from './local-media-import-view.js';
+import { createAboutView } from './about-view.js';
 import {
     detectPlatform,
     extractUrlStartTimestamp,
@@ -32,6 +33,7 @@ import {
 
 const state = createAppState();
 const els = Object.seal({
+    aboutBtn: document.getElementById('aboutBtn'),
     brandHistoryBtn: document.getElementById('brandHistoryBtn'),
     magicImportEnabled: document.getElementById('magicImportEnabled'),
     idImportEnabled: document.getElementById('idImportEnabled'),
@@ -2068,6 +2070,15 @@ const bindBackendEvents = async () => {
     });
 };
 
+const about = createAboutView({
+    api,
+    button: els.aboutBtn,
+    onError: (message, error) => {
+        appendLog(`[about] ${error}`, true);
+        toast(message, { type: 'error' });
+    },
+});
+
 const init = async () => {
     els.presetTrigger.disabled = true;
     els.presetTrigger.setAttribute('aria-busy', 'true');
@@ -2080,10 +2091,12 @@ const init = async () => {
     const cleanupOJ = initOJ();
     window.addEventListener('pagehide', cleanupTheme, { once: true });
     window.addEventListener('pagehide', cleanupOJ, { once: true });
+    window.addEventListener('pagehide', () => about.dispose(), { once: true });
     setActiveView('download');
     requestAnimationFrame(() => {
-        els.urlInput.focus();
+        if (!document.querySelector('dialog[open]')) els.urlInput.focus();
     });
+    void about.initialize();
     if (!api.available || !api.eventsAvailable) {
         els.presetValue.textContent = 'Formats unavailable';
         els.presetTrigger.removeAttribute('aria-busy');

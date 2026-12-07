@@ -7,6 +7,14 @@ export const createTauriClient = tauri => {
         available: Boolean(invoke),
         checkYoutubeCookieAccess: args => invoke('check_youtube_cookie_access', args),
         eventsAvailable: Boolean(listen),
+        getAppName: async () => {
+            if (typeof tauri?.app?.getName !== 'function') throw new Error('Tauri app name API is unavailable.');
+            return tauri.app.getName();
+        },
+        getAppVersion: async () => {
+            if (typeof tauri?.app?.getVersion !== 'function') throw new Error('Tauri app version API is unavailable.');
+            return tauri.app.getVersion();
+        },
         readClipboardPlugin: () => (typeof tauri?.clipboard?.readText === 'function' ? tauri.clipboard.readText() : ''),
         cacheLastDownloadUrl: args => invoke('cache_last_download_url', args),
         cancelDownload: args => invoke('cancel_download', args),
@@ -73,6 +81,7 @@ export const createTauriClient = tauri => {
         cancelHistoryTranscription: args => invoke('cancel_history_transcription', args),
         getLinkDumpOverview: args => invoke('get_link_dump_overview', args),
         getNavigationRequest: args => invoke('get_navigation_request', args),
+        takeAboutRequest: args => invoke('take_about_request', args),
         getQueue: args => invoke('get_queue', args),
         retryInterruptedDownload: args => invoke('retry_interrupted_download', args),
         getQueueStatus: args => invoke('get_queue_status', args),
@@ -107,6 +116,7 @@ export const createTauriClient = tauri => {
         onHistoryTranscription: handler => listen('history:transcription', handler),
         onLinkDumpServerStatus: handler => listen('link-dump:server-status', handler),
         onNavigationRequested: handler => listen('navigation:requested', handler),
+        onAboutRequested: handler => listen('about:requested', handler),
         onQueueStatus: handler => listen('queue:status', handler),
         onQueueUpdate: handler => listen('queue:update', handler),
     });

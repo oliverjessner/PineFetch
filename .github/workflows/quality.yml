@@ -87,6 +87,8 @@ jobs:
         run: npm run test:ui
       - name: Check responsive app header and navigation
         run: npm run test:header-ui
+      - name: Check shared About modal and native requests
+        run: npm run test:about-ui
       - name: Check Settings
         run: npm run test:settings-ui
       - name: Check theme startup, preference and appearance

@@ -68,6 +68,7 @@ const commands = {
     cancelHistoryTranscription: 'cancel_history_transcription',
     getLinkDumpOverview: 'get_link_dump_overview',
     getNavigationRequest: 'get_navigation_request',
+    takeAboutRequest: 'take_about_request',
     getQueue: 'get_queue',
     retryInterruptedDownload: 'retry_interrupted_download',
     getQueueStatus: 'get_queue_status',
@@ -105,6 +106,7 @@ const events = {
     onHistoryTranscription: 'history:transcription',
     onLinkDumpServerStatus: 'link-dump:server-status',
     onNavigationRequested: 'navigation:requested',
+    onAboutRequested: 'about:requested',
     onQueueStatus: 'queue:status',
     onQueueUpdate: 'queue:update',
 };
@@ -121,7 +123,13 @@ test('every command forwards its existing name, payload and result unchanged', a
         },
     });
     const payload = { id: 'synthetic-job', mediaPath: '/synthetic/Grüße 🌲.mp4', changes: { yt_dlp_path: null } };
-    const separateMethods = new Set(['fileSource', 'readClipboardPlugin', ...Object.keys(events)]);
+    const separateMethods = new Set([
+        'fileSource',
+        'readClipboardPlugin',
+        'getAppName',
+        'getAppVersion',
+        ...Object.keys(events),
+    ]);
     assert.deepEqual(
         Object.entries(client)
             .filter(([name, value]) => typeof value === 'function' && !separateMethods.has(name))
@@ -139,6 +147,30 @@ test('every command forwards its existing name, payload and result unchanged', a
     assert.equal(calls.at(-1).args, undefined);
     assert.equal(client.available, true);
     assert.equal(client.eventsAvailable, false);
+});
+
+test('runtime name and version use the public Tauri app API and preserve native failures', async () => {
+    const calls = [];
+    const error = new Error('synthetic app metadata failure');
+    const app = {
+        async getName() {
+            assert.equal(this, app);
+            calls.push('name');
+            return 'Native app fixture';
+        },
+        async getVersion() {
+            assert.equal(this, app);
+            calls.push('version');
+            throw error;
+        },
+    };
+    const client = createTauriClient({ app });
+    assert.equal(await client.getAppName(), 'Native app fixture');
+    await assert.rejects(client.getAppVersion(), candidate => candidate === error);
+    assert.deepEqual(calls, ['name', 'version']);
+    const missing = createTauriClient(undefined);
+    await assert.rejects(missing.getAppName(), /Tauri app name API is unavailable/);
+    await assert.rejects(missing.getAppVersion(), /Tauri app version API is unavailable/);
 });
 
 test('subscriptions preserve names, callbacks and unsubscribe functions', async () => {

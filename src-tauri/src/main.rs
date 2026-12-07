@@ -4,6 +4,7 @@ use crate::state::AppState;
 use crate::worker::stop_active_download_on_exit;
 use tauri::Manager;
 
+mod about;
 mod accounts;
 #[cfg(test)]
 mod application_failure_tests;
@@ -142,6 +143,9 @@ fn main() {
         }
     };
     let app = tauri::Builder::default()
+        .manage(about::AboutState::default())
+        .menu(about::menu)
+        .on_menu_event(about::on_menu_event)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -187,6 +191,7 @@ fn main() {
             });
         })
         .invoke_handler(tauri::generate_handler![
+            about::take_about_request,
             cli::initialize_cli,
             navigation::get_navigation_request,
             commands::get_config,

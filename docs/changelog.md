@@ -2,6 +2,7 @@
 
 - Replaced the app header with the shared responsive oj-designsystem header.
 - Added the shared light and dark themes with a saved appearance toggle in Settings.
+- Added the shared About modal with native app information and menu access.
 
 # 3.2.3
 

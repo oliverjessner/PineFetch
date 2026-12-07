@@ -34,6 +34,7 @@ async function fixture(t) {
     for (const [file, content] of Object.entries({
         'dist/styles.css': 'old styles',
         'dist/index.js': 'export default 1;',
+        'dist/theme-init.js': '/* initial theme */',
         'dist/assets/font.woff2': 'font bytes',
         'dist/licenses/font.txt': 'font license',
         LICENSE: 'license',
@@ -55,6 +56,13 @@ test('unchanged verified distributions reuse the installed tree and repair damag
     await syncDesignSystem(options);
     assert.equal(await readFile(file, 'utf8'), 'old styles');
     assert.equal(await readFile(join(options.destination, 'THIRD-PARTY-NOTICES.md'), 'utf8'), 'notices');
+});
+
+test('a distribution without the startup theme script preserves the installed assets', async t => {
+    const options = await fixture(t);
+    await rm(join(options.packageRoot, 'dist/theme-init.js'));
+    await assert.rejects(syncDesignSystem(options), /Incomplete design-system distribution: theme-init\.js/);
+    assert.equal(await readFile(join(options.destination, 'theme-init.js'), 'utf8'), '/* initial theme */');
 });
 
 test('copy or stage-validation failures preserve all installed assets', async t => {

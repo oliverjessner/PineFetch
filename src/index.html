@@ -5,6 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>PineFetch</title>
         <link rel="icon" type="image/png" sizes="32x32" href="images/favicon.png" />
+        <script src="vendor/oj/theme-init.js"></script>
         <link rel="stylesheet" href="vendor/oj/styles.css" />
         <link rel="stylesheet" href="styles.css" />
     </head>
@@ -457,6 +458,17 @@
                                     >
                                         <i class="fa-solid fa-puzzle-piece" aria-hidden="true"></i
                                         ><span>Browser Import</span>
+                                    </button>
+                                    <button
+                                        id="settingsAppearanceTab"
+                                        class="oj-tab pinefetch-settings-tab"
+                                        type="button"
+                                        role="tab"
+                                        aria-selected="false"
+                                        aria-controls="settingsAppearancePanel"
+                                    >
+                                        <i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i
+                                        ><span>Appearance</span>
                                     </button>
                                     <button
                                         id="settingsDiagnosticsTab"
@@ -977,6 +989,45 @@
                                                 </a>
                                             </section>
                                         </div>
+                                    </section>
+                                    <section
+                                        id="settingsAppearancePanel"
+                                        class="oj-tab-panel pinefetch-settings-category"
+                                        role="tabpanel"
+                                        aria-labelledby="settingsAppearanceTab"
+                                        hidden
+                                    >
+                                        <header class="pinefetch-settings-category-header">
+                                            <h3 id="settingsAppearanceTitle" class="oj-heading-2">Appearance</h3>
+                                            <p class="oj-helper">Choose how PineFetch looks.</p>
+                                        </header>
+                                        <section class="oj-panel oj-stack" aria-labelledby="appearanceThemeTitle">
+                                            <div class="oj-cluster">
+                                                <div class="pinefetch-switch-copy">
+                                                    <h4 id="appearanceThemeTitle" class="oj-heading-3">Theme</h4>
+                                                    <p class="oj-helper">Use a light or dark appearance.</p>
+                                                </div>
+                                                <button
+                                                    id="themeToggle"
+                                                    class="oj-icon-button oj-theme-toggle"
+                                                    type="button"
+                                                    data-oj-theme-toggle
+                                                    aria-label="Dark theme"
+                                                    aria-pressed="false"
+                                                >
+                                                    <i
+                                                        class="fa-solid fa-sun"
+                                                        data-oj-theme-icon="light"
+                                                        aria-hidden="true"
+                                                    ></i>
+                                                    <i
+                                                        class="fa-solid fa-moon"
+                                                        data-oj-theme-icon="dark"
+                                                        aria-hidden="true"
+                                                    ></i>
+                                                </button>
+                                            </div>
+                                        </section>
                                     </section>
                                     <section
                                         id="settingsDiagnosticsPanel"

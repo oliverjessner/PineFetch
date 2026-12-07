@@ -3,6 +3,10 @@
     --oj-accent: #5af4d4;
 }
 
+:root[data-oj-theme='light'] {
+    --oj-accent: #007d68;
+}
+
 .pinefetch-app-shell {
     margin: 0 auto;
 }
@@ -96,7 +100,6 @@ body {
     --pinefetch-platform-youtube: #ff3b30;
     --pinefetch-platform-facebook: #1877f2;
     --pinefetch-platform-twitch: #9146ff;
-    --pinefetch-platform-x: #e8edf7;
     --pinefetch-platform-tiktok: #25f4ee;
     --pinefetch-platform-instagram: #f77737;
 
@@ -1022,7 +1025,7 @@ body {
 }
 
 .pinefetch-platform-x {
-    color: var(--pinefetch-platform-x);
+    color: var(--oj-text);
 }
 
 .pinefetch-platform-tiktok {
@@ -1300,7 +1303,7 @@ body {
     white-space: normal;
     text-align: left;
     overflow-wrap: anywhere;
-    color: var(--oj-accent);
+    color: var(--oj-accent-text);
 }
 /* Account details reuse OJ surfaces, controls, typography and spacing. */
 .pinefetch-account-view {
@@ -1426,7 +1429,7 @@ body {
     cursor: pointer;
 }
 .pinefetch-account-video-button:focus-visible {
-    outline: 2px solid var(--oj-accent);
+    outline: var(--oj-focus-width) solid var(--oj-focus-color);
     outline-offset: -2px;
 }
 .pinefetch-account-video-button:disabled {
@@ -2564,7 +2567,7 @@ button.pinefetch-tag-name,
     background: var(--oj-surface);
     border: 1px solid var(--oj-border);
     border-radius: var(--oj-radius, 8px);
-    box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
+    box-shadow: var(--oj-shadow-lg);
 }
 .pinefetch-quick-tags [data-quick-options] {
     max-height: 15rem;
@@ -2682,32 +2685,4 @@ button.pinefetch-tag-name,
 }
 #historyOverviewList dd {
     overflow-wrap: anywhere;
-}
-
-@media (prefers-color-scheme: light) {
-    :root {
-        color-scheme: light;
-        --oj-bg: #f5f7f8;
-        --oj-bg-elevated: #ffffff;
-        --oj-surface: #ffffff;
-        --oj-surface-hover: #f0f3f5;
-        --oj-surface-active: #e6edf0;
-        --oj-border-subtle: #e2e7eb;
-        --oj-border: #cbd4db;
-        --oj-border-strong: #a6b4c0;
-        --oj-border-control: #71808e;
-        --oj-text: #17232d;
-        --oj-text-muted: #526371;
-        --oj-text-soft: #415665;
-        --oj-text-disabled: #697986;
-        --oj-accent: #007d68;
-        --oj-success: #17733e;
-        --oj-warning: #855a00;
-        --oj-danger: #af2437;
-        --oj-info: #245d9c;
-        --oj-focus-color: #007d68;
-    }
-    .pinefetch-shell {
-        --pinefetch-platform-x: #17232d;
-    }
 }

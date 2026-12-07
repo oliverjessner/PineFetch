@@ -1,4 +1,4 @@
-import { initOJ, toast } from './vendor/oj/index.js';
+import { initOJ, initTheme, toast } from './vendor/oj/index.js';
 import { createDropdownChoice } from './dropdown-choice.js';
 import { formatDuration, formatFileSize } from './formatters.js';
 import { createPlatformIcon } from './platform-icons.js';
@@ -2076,7 +2076,9 @@ const init = async () => {
     els.presetValue.textContent = 'Loading formats...';
     renderQueueControls();
     bindEvents();
+    const cleanupTheme = initTheme(document);
     const cleanupOJ = initOJ();
+    window.addEventListener('pagehide', cleanupTheme, { once: true });
     window.addEventListener('pagehide', cleanupOJ, { once: true });
     setActiveView('download');
     requestAnimationFrame(() => {

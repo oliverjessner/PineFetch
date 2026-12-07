@@ -491,6 +491,10 @@ try {
                     .evaluateAll(buttons => buttons.forEach(button => button.click()));
                 for (const width of [1400, 520]) {
                     await page.setViewportSize({ width, height: 1000 });
+                    // Responsive navigation moves overflow links after a resize.
+                    await page.waitForFunction(
+                        () => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth
+                    );
                     assert(
                         await page.evaluate(
                             () => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth

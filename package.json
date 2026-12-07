@@ -49,6 +49,7 @@
         "test:queue-ui": "node test/queue-restart-ui.mjs",
         "test:frontend-failures": "node test/frontend-failures-ui.mjs",
         "test:settings-ui": "node test/settings-ui.mjs",
+        "test:theme-ui": "node test/theme-ui.mjs",
         "test:tags-ui": "node test/tags-ui.mjs",
         "test:local-import-ui": "node test/local-media-import-ui.mjs"
     },
@@ -87,7 +88,7 @@
     "dependencies": {
         "@puppeteer/browsers": "3.3.1",
         "fetchary": "3.2.0",
-        "oj-designsystem": "1.0.0",
+        "oj-designsystem": "*",
         "puppeteer-core": "26.0.0"
     }
 }

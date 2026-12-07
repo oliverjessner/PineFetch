@@ -588,7 +588,7 @@ try {
 
             for (const width of [1000, 760, 600, 390]) {
                 await page.setViewportSize({ width, height: 900 });
-                for (const name of ['Downloads', 'Files', 'Browser', 'Import', 'Diagnostics']) {
+                for (const name of ['Downloads', 'Files', 'Browser', 'Import', 'Appearance', 'Diagnostics']) {
                     await section(name).click();
                     await onePanel();
                     await noOverflow();

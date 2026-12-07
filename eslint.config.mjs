@@ -8,7 +8,6 @@ export default defineConfig([
         '**/target/**',
         'src-tauri/gen/**',
         'src-tauri/resources/**',
-        'src-tauri/vendor/glib/**',
         'src/vendor/**',
         'dist/**',
         'build/**',

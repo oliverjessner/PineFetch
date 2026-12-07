@@ -22,8 +22,6 @@ Cleanup uses an explicit allowlist inside the PineFetch checkout:
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `src-tauri/target`                                          | Cargo build outputs, generated resource copies, and local app and DMG bundles |
 | `src-tauri/gen/schemas`                                     | Generated Tauri schemas                                                       |
-| `src-tauri/vendor/glib/target`                              | Build outputs from testing the vendored GLib library separately               |
-| `src-tauri/vendor/glib/Cargo.lock`                          | The generated lockfile for those standalone GLib tests                        |
 | `coverage`                                                  | Generated coverage reports                                                    |
 | `src-tauri/resources/whisper-runtime.previous`              | A previous generated Whisper runtime                                          |
 | `src-tauri/resources/social-runtime.previous`               | A previous generated social runtime                                           |

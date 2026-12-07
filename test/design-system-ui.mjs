@@ -565,6 +565,10 @@ const installUiResponses = ({ fallbackFrame, playlistVideos, keywordFixture }) =
                 const metrics = Object.fromEntries(names.map(name => [name, null]));
                 if (!ui.unsupportedSocial) Object.assign(metrics, { views: 12345, likes: 0, comments: 56 });
                 if (Number.isSafeInteger(ui.socialScore)) metrics.score = ui.socialScore;
+                for (const name of ['score', 'stars', 'forks', 'karma']) {
+                    if (Object.hasOwn(ui.socialOptionalMetrics || {}, name))
+                        metrics[name] = ui.socialOptionalMetrics[name];
+                }
                 const result = {
                     history_entry_id: args.id,
                     source_url: 'https://www.youtube.com/watch?v=fixture',
@@ -3211,7 +3215,21 @@ try {
             });
             await openOcr('history-1');
             await waitOcrPage();
-            await page.waitForFunction(() => globalThis.document.getElementById('historyOcrVideo').readyState >= 1);
+            // Metadata alone does not make the shared player ready: until a
+            // frame is decoded, selecting OCR text legitimately loads an image.
+            await page.waitForFunction(() => {
+                const video = globalThis.document.getElementById('historyOcrVideo');
+                const preview = video.closest('.pinefetch-history-media');
+                return (
+                    !video.hidden &&
+                    video.readyState >= globalThis.HTMLMediaElement.HAVE_CURRENT_DATA &&
+                    video.videoWidth > 0 &&
+                    !video.seeking &&
+                    preview.querySelector('[data-media-fallback]').hidden &&
+                    preview.querySelector('[data-media-status]').hidden &&
+                    preview.getAttribute('aria-busy') !== 'true'
+                );
+            });
             const frameRequestsWithVideo = await page.evaluate(
                 () => globalThis.__pinefetchUi.commands.filter(call => call.command === 'get_history_ocr_frame').length
             );
@@ -3637,6 +3655,38 @@ try {
                 assert.equal(await card.locator('.oj-heading-2').textContent(), String(score));
                 assert.match(await card.innerText(), /Public score/);
             }
+            await page.evaluate(() => {
+                globalThis.__pinefetchUi.socialScore = null;
+                globalThis.__pinefetchUi.socialOptionalMetrics = { score: null, stars: 0, forks: 12, karma: -3 };
+            });
+            await page.locator('#historySocialLoadBtn').click();
+            await page.waitForFunction(() =>
+                [...globalThis.document.querySelectorAll('#historySocialMetrics .pinefetch-social-metric')].some(
+                    card =>
+                        card.querySelector('h3').textContent === 'Karma' &&
+                        card.querySelector('.oj-heading-2').textContent === '-3'
+                )
+            );
+            for (const [name, value] of [
+                ['Stars', '0'],
+                ['Forks', '12'],
+                ['Karma', '-3'],
+            ]) {
+                const card = page.locator('#historySocialMetrics .pinefetch-social-metric').filter({
+                    has: page.getByRole('heading', { name, exact: true }),
+                });
+                assert.equal(await card.locator('.oj-heading-2').textContent(), value);
+                assert(!/—/.test(await card.textContent()));
+            }
+            assert.equal(await page.getByRole('heading', { name: 'Score', exact: true }).count(), 0);
+            await page.evaluate(() => {
+                globalThis.__pinefetchUi.socialOptionalMetrics = { score: null, stars: null, forks: null, karma: null };
+            });
+            await page.locator('#historySocialLoadBtn').click();
+            await page.waitForFunction(
+                () =>
+                    globalThis.document.querySelectorAll('#historySocialMetrics .pinefetch-social-metric').length === 9
+            );
             await page.evaluate(() => {
                 globalThis.__pinefetchUi.socialScore = null;
                 globalThis.__pinefetchUi.unsupportedSocial = true;

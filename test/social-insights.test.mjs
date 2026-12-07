@@ -9,6 +9,33 @@ const { packages } = JSON.parse(await readFile(new URL('../package-lock.json', i
 const fetcharyVersion = packages['node_modules/fetchary'].version;
 const url = 'https://www.youtube.com/watch?v=AbC123';
 
+test('real Fetchary captures match the shared Rust persistence fixtures, including negative Hacker News karma', async () => {
+    // Generated with loadSocialInsights + the public extractSocialInsights API
+    // from Fetchary 3.2.0. Only transport/DNS are controlled: these checked-in
+    // HTML sources exercise the installed parsers. Rust consumes the same JSON
+    // to validate, atomically save and reopen the complete thirteen-field data.
+    const expected = JSON.parse(
+        await readFile(new URL('./fixtures/fetchary-social-insights-3.2.0.json', import.meta.url), 'utf8')
+    );
+    for (const [name, target, file] of [
+        ['youtube', url, 'youtube.html'],
+        ['hackernews', 'https://news.ycombinator.com/user?id=fixture-user', 'hackernews-profile.html'],
+    ]) {
+        const html = await readFile(new URL(`./fixtures/social-insights/${file}`, import.meta.url), 'utf8');
+        const result = await loadSocialInsights(target, (url, options) =>
+            extractSocialInsights(url, {
+                ...options,
+                mode: 'http',
+                lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+                fetch: async () => new Response(html, { headers: { 'content-type': 'text/html' } }),
+            })
+        );
+        assert.equal(result.fetchary_version, fetcharyVersion);
+        assert.deepEqual(result.data, expected[name].data);
+    }
+    assert.equal(expected.hackernews.data.metrics.karma, -3);
+});
+
 test('Fetchary library extracts only matching public video metrics and preserves zero and unavailable values', async () => {
     const html = await readFile(new URL('./fixtures/social-insights/youtube.html', import.meta.url), 'utf8');
     let requests = 0;

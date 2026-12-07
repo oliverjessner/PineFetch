@@ -110,41 +110,6 @@ body {
     overflow: hidden;
 }
 
-.pinefetch-top-bar {
-    padding: var(--oj-space-5) var(--oj-space-6) var(--oj-space-3);
-}
-
-.pinefetch-top-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-}
-
-.pinefetch-brand {
-    display: flex;
-    align-items: center;
-    margin: calc(var(--oj-space-1) * -1) calc(var(--oj-space-2) * -1);
-    padding: var(--oj-space-1) var(--oj-space-2);
-    border: none;
-    border-radius: var(--oj-radius-lg);
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-    font: inherit;
-    text-align: left;
-    transition: background-color var(--oj-duration-fast) var(--oj-ease);
-}
-
-.pinefetch-brand:hover {
-    background: var(--oj-accent-subtle);
-}
-
-.pinefetch-brand-logo {
-    width: 32px;
-    height: 32px;
-    object-fit: contain;
-}
-
 .pinefetch-split {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
@@ -1098,16 +1063,6 @@ body {
         overflow: visible;
     }
 
-    .pinefetch-top-bar {
-        flex-wrap: wrap;
-        gap: var(--oj-space-3);
-    }
-
-    .pinefetch-top-actions {
-        width: 100%;
-        justify-content: flex-end;
-    }
-
     .pinefetch-split {
         grid-template-columns: minmax(0, 1fr);
         overflow: visible;
@@ -1203,14 +1158,6 @@ body {
 }
 
 @media (min-width: 740px) and (max-width: 900px) {
-    .pinefetch-shell:has(.pinefetch-history-details-active) .pinefetch-top-bar {
-        flex-wrap: nowrap;
-    }
-
-    .pinefetch-shell:has(.pinefetch-history-details-active) .pinefetch-top-actions {
-        width: auto;
-    }
-
     .pinefetch-history-details-view {
         padding: var(--oj-space-3);
         gap: var(--oj-space-2);
@@ -1218,21 +1165,6 @@ body {
 }
 
 @media (max-width: 620px) {
-    .pinefetch-top-bar {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-
-    .pinefetch-top-actions,
-    .pinefetch-top-actions .oj-nav {
-        width: 100%;
-    }
-
-    .pinefetch-top-actions .oj-nav-link {
-        flex: 1 1 auto;
-        justify-content: center;
-    }
-
     .pinefetch-split {
         padding-inline: var(--oj-space-3);
     }

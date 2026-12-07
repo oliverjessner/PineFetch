@@ -85,6 +85,8 @@ jobs:
         run: npx playwright install --with-deps chromium webkit
       - name: Check shared components and History
         run: npm run test:ui
+      - name: Check responsive app header and navigation
+        run: npm run test:header-ui
       - name: Check Settings
         run: npm run test:settings-ui
       - name: Check Tags

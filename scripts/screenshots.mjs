@@ -331,6 +331,7 @@ export async function captureScreenshots(directory = outputDirectory) {
                     filename: 'settings_browser_import',
                     aliases: ['browser_import.webp'],
                 },
+                { category: 'Appearance', title: 'Appearance', filename: 'settings_appearance' },
                 { category: 'Diagnostics', title: 'Diagnostics', filename: 'settings_diagnostics' },
             ];
             assert.deepEqual(

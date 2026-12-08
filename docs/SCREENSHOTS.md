@@ -22,6 +22,7 @@ no account, saved user data, live Codex request or download is used.
 | `settings_files_metadata.webp` | Settings → Files & Metadata                                   |
 | `settings_browser.webp`        | Settings → Browser                                            |
 | `settings_browser_import.webp` | Settings → Browser Import                                     |
+| `settings_appearance.webp`     | Settings → Appearance                                         |
 | `settings_diagnostics.webp`    | Settings → Diagnostics                                        |
 
 Long Settings categories also produce numbered continuation images, such as
@@ -38,3 +39,4 @@ waits for both diagnostics components to finish.
 
 The command replaces images in the mockup directory. It fails on browser errors
 or unsupported fixture commands rather than capturing a broken state.
+The browser CI job also runs it to catch missing Settings captures.

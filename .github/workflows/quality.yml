@@ -91,6 +91,8 @@ jobs:
         run: npm run test:about-ui
       - name: Check Settings
         run: npm run test:settings-ui
+      - name: Check offline screenshot capture
+        run: npm run screenshots
       - name: Check theme startup, preference and appearance
         run: npm run test:theme-ui
       - name: Check Tags

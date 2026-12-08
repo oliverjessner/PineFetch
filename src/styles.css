@@ -11,6 +11,10 @@
     margin: 0 auto;
 }
 
+.pinefetch-app-shell > .oj-app-header {
+    border-block-end: 0;
+}
+
 .pinefetch-panel-heading,
 .pinefetch-switch-copy {
     min-width: 0;

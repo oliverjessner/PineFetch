@@ -226,7 +226,8 @@ try {
                     assert.match(partial, /Citation fixture/);
                     assert.match(partial, /Publishing account/);
                     assert.match(partial, /00:01:03[.,]400/); // Repeated second occurrence, never the first.
-                    assert.match(partial, /segment time(?:stamps|s)/i);
+                    assert.match(partial, /^Time: 00:01:03\.400–00:01:04\.100$/m);
+                    assert.doesNotMatch(partial, /segment time(?:stamps|s)/i);
                     assert.match(partial, /(?:[?&])t=63s/);
                     assert.doesNotMatch(partial, /999|Go to|segment-2|synthetic\/private/);
                     assert.match(partial, tab === 'Transcript' ? /automatically generated transcript/i : /subtitles/i);

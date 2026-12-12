@@ -80,6 +80,17 @@ const sourceTitle = context => {
     return /^(?:\/|[A-Za-z]:[\\/]|file:)/.test(title) ? basename(title) : title || basename(context.filename);
 };
 
+export const formatSimpleCitation = (pieces, context = {}) => {
+    const excerpt = citationExcerpt(pieces);
+    if (!excerpt.trim()) return '';
+    const timing = citationTiming(pieces, context);
+    const timestamp = timing
+        ? textTimestamp(Math.floor(timing.start / 1000) * 1000).slice(0, -4)
+        : 'Timestamps unavailable';
+    const link = citationSourceLink(context.url);
+    return [`“${excerpt}”`, timestamp, link || basename(context.filename)].filter(Boolean).join(' ');
+};
+
 export const formatCitation = (pieces, context = {}) => {
     const excerpt = citationExcerpt(pieces);
     if (!excerpt.trim()) return '';

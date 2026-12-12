@@ -50,17 +50,14 @@ test('plain-text display boundaries do not change the selected text or CRLF', ()
 });
 
 test('zero, hours, start-only and missing times never become guessed timestamps', () => {
-    assert.match(formatCitation([piece()], source), /Time: 00:00:00\.000–00:00:02\.500 \(segment timestamps\)/);
-    assert.match(
-        formatCitation([piece({ time: 3723456, end: null })], source),
-        /Time: 01:02:03\.456 \(segment timestamps\)/
-    );
-    assert.match(formatCitation([piece({ end: null })], source), /Time: 00:00:00\.000 \(segment timestamps\)/);
+    assert.match(formatCitation([piece()], source), /Time: 00:00:00\.000–00:00:02\.500\n/);
+    assert.match(formatCitation([piece({ time: 3723456, end: null })], source), /Time: 01:02:03\.456\n/);
+    assert.match(formatCitation([piece({ end: null })], source), /Time: 00:00:00\.000\n/);
     assert.match(formatCitation([piece({ time: null, end: null })], source), /Time: Timestamps unavailable/);
     assert.match(formatCitation([piece({ time: null, end: 4500 })], source), /Time: Timestamps unavailable/);
     for (const time of [undefined, NaN, Infinity, -1]) assert.equal(citationTiming([piece({ time })], source), null);
     const result = formatCitation([piece(), piece({ index: 1, time: 5000, end: null })], source);
-    assert.match(result, /Time: 00:00:00\.000 \(segment timestamps\)/);
+    assert.match(result, /Time: 00:00:00\.000\n/);
     assert.doesNotMatch(result, /00:00:05/);
 });
 
@@ -114,7 +111,7 @@ test('URL timestamps cannot establish the file-to-source offset', () => {
             timeBasis: 'file',
             sourceOffsetSeconds,
         });
-        assert.match(text, /Time: 00:00:03\.250 \(segment timestamps; file time\)/);
+        assert.match(text, /Time: 00:00:03\.250 \(file time\)/);
         assert.ok(text.includes(`Link: ${url}`));
         assert.doesNotMatch(text, /t=83s/);
     }
@@ -147,7 +144,7 @@ test('local files remain citable without invented public links or absolute file 
 test('complete plaintext always contains the selected wording and available source metadata', () => {
     assert.equal(
         formatCitation([piece({ time: 83250, end: 91000 })], source),
-        '“Grüße 🌲, O\u0308sterreich!”\n\nSource: A conversation\nPublished by: Publishing channel\nTime: 00:01:23.250–00:01:31.000 (segment timestamps)\nLink: https://www.youtube.com/watch?v=M7lc1UVf-VE&t=83s\nText source: Automatically generated transcript (Whisper), de'
+        '“Grüße 🌲, O\u0308sterreich!”\n\nSource: A conversation\nPublished by: Publishing channel\nTime: 00:01:23.250–00:01:31.000\nLink: https://www.youtube.com/watch?v=M7lc1UVf-VE&t=83s\nText source: Automatically generated transcript (Whisper), de'
     );
 });
 

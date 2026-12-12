@@ -104,8 +104,10 @@ export const formatCitation = (pieces, context = {}) => {
     if (context.publisher) lines.push(`Published by: ${context.publisher}`);
     if (timing) {
         const range = `${textTimestamp(timing.start)}${timing.end === null ? '' : `–${textTimestamp(timing.end)}`}`;
-        const precision = timing.precision === 'word' ? 'word timestamps' : 'segment timestamps';
-        lines.push(`Time: ${range} (${precision}${timing.basis === 'file' ? '; file time' : ''})`);
+        const details = [timing.precision === 'word' && 'word timestamps', timing.basis === 'file' && 'file time']
+            .filter(Boolean)
+            .join('; ');
+        lines.push(`Time: ${range}${details ? ` (${details})` : ''}`);
     } else lines.push('Time: Timestamps unavailable');
     if (link) lines.push(`Link: ${link}`);
     const textSource = [context.textSource, context.language].filter(Boolean).join(', ');

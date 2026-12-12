@@ -201,10 +201,10 @@ try {
                     await menu.waitFor();
                     assert.equal(await menu.getAttribute('role'), 'menu');
                 };
-                const copySelection = async selection => {
+                const copySelection = async (selection, action = 'Copy as citation') => {
                     await clearCopy();
                     await rightClickSelection(selection);
-                    await menu.getByRole('menuitem', { name: 'Copy as citation', exact: true }).click();
+                    await menu.getByRole('menuitem', { name: action, exact: true }).click();
                     await page.waitForFunction(() => globalThis.__citationUi.copied.length > 0);
                     return copied();
                 };
@@ -231,6 +231,13 @@ try {
                     assert.doesNotMatch(partial, /999|Go to|segment-2|synthetic\/private/);
                     assert.match(partial, tab === 'Transcript' ? /automatically generated transcript/i : /subtitles/i);
                     assert.match(partial, /en|English/);
+
+                    const simple = await copySelection(
+                        await selectText(page, listId, 1, 7, 1, first.length - 1),
+                        'Copy as simple citation'
+                    );
+                    assert.equal(simple, `“${first.slice(7, -1)}” 00:01:03 ${videos[0].url}`);
+                    assert.doesNotMatch(simple, /\d{2}:\d{2}:\d{2}[.,]\d|Source:|Published by:|Text source:/);
 
                     // The native-style ordinary copy action keeps exact selection.
                     const ordinary = await selectText(page, listId, 0, 7, 0, first.length - 1);
@@ -277,6 +284,11 @@ try {
                     const filtered = await copySelection(await selectText(page, listId, 0, 0, 1, first.length));
                     assert(filtered.includes(`${first}\n[…]\n${first}`));
                     assert.doesNotMatch(filtered, /middle passage/);
+                    const simpleFiltered = await copySelection(
+                        await selectText(page, listId, 0, 0, 1, first.length),
+                        'Copy as simple citation'
+                    );
+                    assert.equal(simpleFiltered, `“${first}\n[…]\n${first}” 00:01:01 ${videos[0].url}`);
 
                     await page.locator(`#${prefix}SearchInput`).fill('');
                     await page.waitForFunction(
@@ -288,6 +300,11 @@ try {
                     assert.doesNotMatch(adjacent, /\[…\]/);
                     assert.match(adjacent, /00:01:01[.,]000.*00:01:03[.,]000/);
                     assert.match(adjacent, /(?:[?&])t=61s/); // One source offset; subtitle times are already original.
+                    const simpleAdjacent = await copySelection(
+                        await selectText(page, listId, 0, 7, 1, 8),
+                        'Copy as simple citation'
+                    );
+                    assert.equal(simpleAdjacent, `“🌲 café — “quoted”.\nA middle” 00:01:01 ${videos[0].url}`);
 
                     // Playback cannot page/scroll away from a selection or an open menu.
                     const selection = await selectText(page, listId, 0, 7, 0, first.length);
@@ -329,6 +346,12 @@ try {
                     await timestamp.press('Shift+F10');
                     await menu.waitFor();
                     const segmentAction = menu.getByRole('menuitem', { name: 'Copy segment as citation', exact: true });
+                    const simpleAction = menu.getByRole('menuitem', { name: 'Copy as simple citation', exact: true });
+                    await page.keyboard.press('ArrowDown');
+                    assert.equal(
+                        await simpleAction.evaluate(element => element === globalThis.document.activeElement),
+                        true
+                    );
                     await page.keyboard.press('ArrowDown');
                     assert.equal(
                         await segmentAction.evaluate(element => element === globalThis.document.activeElement),
@@ -344,6 +367,12 @@ try {
                     await page.keyboard.press('Enter');
                     await page.waitForFunction(() => globalThis.__citationUi.copied.length > 0);
                     assert((await copied()).includes(first));
+                    await timestamp.press('Shift+F10');
+                    await clearCopy();
+                    await page.keyboard.press('ArrowDown');
+                    await page.keyboard.press('Enter');
+                    await page.waitForFunction(() => globalThis.__citationUi.copied.length > 0);
+                    assert.equal(await copied(), `“${first}” 00:01:01 ${videos[0].url}`);
 
                     // Native mouse text marking must not invoke a seek through the row.
                     await paragraphs.nth(1).scrollIntoViewIfNeeded();
@@ -370,28 +399,31 @@ try {
                     assert(Math.abs(afterDrag) < 0.1, `${engine.name()} ${tab}: text marking sought to ${afterDrag}`);
 
                     // Clipboard failures never emit success, and expose an actionable error.
-                    await page.evaluate(() => {
-                        globalThis.__citationUi.failCopy = true;
-                        globalThis.__citationUi.copied = '';
-                        globalThis.document.querySelectorAll('.oj-toast').forEach(element => element.remove());
-                    });
-                    await rightClickSelection(await selectText(page, listId, 0, 0, 0, 6));
-                    await menu.getByRole('menuitem', { name: 'Copy as citation', exact: true }).click();
-                    await page.waitForFunction(
-                        id =>
-                            /could not be copied|could not copy|clipboard/i.test(
-                                globalThis.document.getElementById(id).textContent
-                            ),
-                        `${prefix}Status`
-                    );
-                    assert.equal(await copied(), '');
-                    assert.equal(
-                        await page
-                            .locator('.oj-toast')
-                            .filter({ hasText: /citation copied/i })
-                            .count(),
-                        0
-                    );
+                    for (const action of ['Copy as citation', 'Copy as simple citation']) {
+                        await page.evaluate(statusId => {
+                            globalThis.__citationUi.failCopy = true;
+                            globalThis.__citationUi.copied = '';
+                            globalThis.document.getElementById(statusId).textContent = '';
+                            globalThis.document.querySelectorAll('.oj-toast').forEach(element => element.remove());
+                        }, `${prefix}Status`);
+                        await rightClickSelection(await selectText(page, listId, 0, 0, 0, 6));
+                        await menu.getByRole('menuitem', { name: action, exact: true }).click();
+                        await page.waitForFunction(
+                            id =>
+                                /could not be copied|could not copy|clipboard/i.test(
+                                    globalThis.document.getElementById(id).textContent
+                                ),
+                            `${prefix}Status`
+                        );
+                        assert.equal(await copied(), '');
+                        assert.equal(
+                            await page
+                                .locator('.oj-toast')
+                                .filter({ hasText: /citation copied/i })
+                                .count(),
+                            0
+                        );
+                    }
 
                     // Switching tabs invalidates the menu and its captured source context.
                     await rightClickSelection(await selectText(page, listId, 0, 0, 0, 6));

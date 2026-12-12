@@ -1,4 +1,4 @@
-import { formatCitation } from './transcript-citations.js';
+import { formatCitation, formatSimpleCitation } from './transcript-citations.js';
 
 // Intersect the live DOM range with each rendered speech paragraph. Offsets are
 // UTF-16 positions in that exact segment, including text nested in search marks.
@@ -45,13 +45,19 @@ export const createCitationMenu = ({ list, viewport, getRows, copyCitation, copy
     button.className = 'oj-menu-item';
     button.setAttribute('role', 'menuitem');
     button.tabIndex = -1;
+    const simpleCopy = document.createElement('button');
+    simpleCopy.type = 'button';
+    simpleCopy.className = 'oj-menu-item';
+    simpleCopy.setAttribute('role', 'menuitem');
+    simpleCopy.tabIndex = -1;
+    simpleCopy.textContent = 'Copy as simple citation';
     const normalCopy = document.createElement('button');
     normalCopy.type = 'button';
     normalCopy.className = 'oj-menu-item';
     normalCopy.setAttribute('role', 'menuitem');
     normalCopy.tabIndex = -1;
     normalCopy.textContent = 'Copy';
-    menu.append(button, normalCopy);
+    menu.append(button, simpleCopy, normalCopy);
     document.body.append(menu);
 
     const restoreSelection = range => {
@@ -95,6 +101,7 @@ export const createCitationMenu = ({ list, viewport, getRows, copyCitation, copy
         close();
         snapshot = {
             text: formatCitation(pieces, context),
+            simpleText: formatSimpleCitation(pieces, context),
             selectedText: selection?.range.toString(),
             range: selection?.range,
             revision,
@@ -136,7 +143,7 @@ export const createCitationMenu = ({ list, viewport, getRows, copyCitation, copy
         } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
             event.preventDefault();
             event.stopPropagation();
-            const items = [button, normalCopy].filter(item => !item.hidden);
+            const items = [button, simpleCopy, normalCopy].filter(item => !item.hidden);
             const index = items.indexOf(document.activeElement);
             const next =
                 event.key === 'Home'
@@ -153,6 +160,12 @@ export const createCitationMenu = ({ list, viewport, getRows, copyCitation, copy
         if (!pending || pending.revision !== revision) return;
         close({ restoreFocus: true });
         void copyCitation(pending.text, () => pending.revision === revision);
+    });
+    simpleCopy.addEventListener('click', () => {
+        const pending = snapshot;
+        if (!pending?.simpleText || pending.revision !== revision) return;
+        close({ restoreFocus: true });
+        void copyCitation(pending.simpleText, () => pending.revision === revision);
     });
     normalCopy.addEventListener('click', () => {
         const pending = snapshot;

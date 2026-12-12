@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { citationExcerpt, citationTiming, formatCitation } from '../src/transcript-citations.js';
+import { citationExcerpt, citationTiming, formatCitation, formatSimpleCitation } from '../src/transcript-citations.js';
 
 const piece = (overrides = {}) => ({
     id: 'text-0',
@@ -149,4 +149,49 @@ test('complete plaintext always contains the selected wording and available sour
         formatCitation([piece({ time: 83250, end: 91000 })], source),
         '“Grüße 🌲, O\u0308sterreich!”\n\nSource: A conversation\nPublished by: Publishing channel\nTime: 00:01:23.250–00:01:31.000 (segment timestamps)\nLink: https://www.youtube.com/watch?v=M7lc1UVf-VE&t=83s\nText source: Automatically generated transcript (Whisper), de'
     );
+});
+
+test('simple citations contain only the exact quote, whole-second start and original source link', () => {
+    const url = 'https://www.youtube.com/watch?v=aEQ90SjYOlo';
+    assert.equal(
+        formatSimpleCitation([piece({ text: 'even', time: 5999, end: 8000 })], { ...source, url }),
+        `“even” 00:00:05 ${url}`
+    );
+    assert.equal(formatSimpleCitation([piece()], source), `“${piece().text}” 00:00:00 ${source.url}`);
+    assert.equal(
+        formatSimpleCitation([piece({ time: 3723999, end: null, startOffset: 6, endOffset: 10 })], source),
+        `“🌲, ” 01:02:03 ${source.url}`
+    );
+    const existing = `${url}&list=playlist&t=999s`;
+    assert.equal(
+        formatSimpleCitation([piece({ text: 'even', time: 5999 })], { ...source, url: existing }),
+        `“even” 00:00:05 ${existing}`
+    );
+});
+
+test('simple citations share selection gaps and apply only established source offsets', () => {
+    const pieces = [piece({ text: 'First', time: 3250 }), piece({ text: 'Second', index: 2 })];
+    const context = { ...source, timeBasis: 'file', sourceOffsetSeconds: 80 };
+    assert.equal(formatSimpleCitation(pieces, context), `“First\n[…]\nSecond” 00:01:23 ${source.url}`);
+    assert.equal(
+        formatSimpleCitation(pieces, { ...context, timeBasis: 'source' }),
+        `“First\n[…]\nSecond” 00:00:03 ${source.url}`
+    );
+    assert.equal(
+        formatSimpleCitation(pieces, { ...context, sourceOffsetSeconds: null }),
+        `“First\n[…]\nSecond” 00:00:03 ${source.url}`
+    );
+});
+
+test('simple citations report missing times and retain local filenames without exposing paths', () => {
+    assert.equal(
+        formatSimpleCitation([piece({ text: 'Local words', time: null, end: null })], {
+            filename: '/private/interviews/interview.wav',
+            url: 'file:///private/interviews/interview.wav',
+        }),
+        '“Local words” Timestamps unavailable interview.wav'
+    );
+    assert.equal(formatSimpleCitation([piece({ text: 'even', time: 5999 })]), '“even” 00:00:05');
+    assert.equal(formatSimpleCitation([]), '');
+    assert.equal(formatSimpleCitation([piece({ text: ' ' })]), '');
 });

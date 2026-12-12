@@ -1,6 +1,9 @@
-# 3.2.4
+# 3.3.0
 
 - Added selection-based citations in Subtitles and Transcript with source links, explicit timing provenance, accessible context menus and retained Whisper segment times independent of TXT exports.
+
+# 3.2.4
+
 - Replaced the app header with the shared responsive oj-designsystem header.
 - Added the shared light and dark themes with a saved appearance toggle in Settings.
 - Added the shared About modal with native app information and menu access.

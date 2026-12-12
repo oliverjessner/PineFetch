@@ -303,6 +303,7 @@ fn update_phase(
 struct Transcript {
     text: String,
     language: String,
+    segments: Vec<crate::transcript_timing::TranscriptSegment>,
 }
 
 struct TranscriptionTemporaryDirectory(PathBuf);
@@ -416,15 +417,18 @@ fn transcribe(
         true,
     ));
     let mut language = None;
+    let mut segments = Vec::new();
     let status = process::run_command_streaming(
         command,
         processes,
-        |line| {
-            if let TranscriptionLine::Language(detected) = parse_transcription_line(line) {
+        |line| match parse_transcription_line(line) {
+            TranscriptionLine::Language(detected) => {
                 if language.is_none() {
                     language = detected;
                 }
             }
+            TranscriptionLine::Segment(segment) => segments.push(segment),
+            TranscriptionLine::Log(_) => {}
         },
         |line| {
             log(
@@ -456,7 +460,11 @@ fn transcribe(
         return Err("No speech was detected. No transcript was saved.".into());
     }
     let language = language.ok_or(TRANSCRIPTION_FAILED)?;
-    Ok(Transcript { text, language })
+    Ok(Transcript {
+        text,
+        language,
+        segments,
+    })
 }
 
 fn finish(
@@ -482,13 +490,14 @@ fn finish(
         )
     } else {
         result.and_then(|transcript| {
-            save(
+            save_with_timing(
                 db,
                 &active.progress.history_id,
                 source,
                 identity,
                 &transcript.text,
                 &transcript.language,
+                &transcript.segments,
             )
         })
     };
@@ -530,6 +539,7 @@ fn finish(
     Some(progress)
 }
 
+#[cfg(test)]
 pub(crate) fn save(
     db: &Database,
     id: &str,
@@ -537,6 +547,18 @@ pub(crate) fn save(
     identity: &Fingerprint,
     text: &str,
     language: &str,
+) -> Result<(), String> {
+    save_with_timing(db, id, source, identity, text, language, &[])
+}
+
+fn save_with_timing(
+    db: &Database,
+    id: &str,
+    source: &Path,
+    identity: &Fingerprint,
+    text: &str,
+    language: &str,
+    segments: &[crate::transcript_timing::TranscriptSegment],
 ) -> Result<(), String> {
     if text.trim().is_empty() || text.len() as u64 > MAX_TRANSCRIPT_BYTES {
         return Err("No usable transcript was generated. No transcript was saved.".into());
@@ -562,6 +584,7 @@ pub(crate) fn save(
         Some(source),
     )
     .map_err(|_| SAVE_FAILED)?;
+    crate::transcript_timing::set_segments(&tx, id, segments).map_err(|_| SAVE_FAILED)?;
     tx.commit().map_err(|_| SAVE_FAILED.into())
 }
 
@@ -711,6 +734,37 @@ mod tests {
     }
 
     #[test]
+    fn saving_segment_timing_keeps_known_download_offset_without_rewriting_words() {
+        let (_root, db, video) = fixture();
+        crate::transcript_timing::set_source_offset(&db.lock().unwrap(), "video", 61.5).unwrap();
+        let segments = vec![crate::transcript_timing::TranscriptSegment {
+            id: "segment-0".into(),
+            start_ms: 0,
+            end_ms: 3125,
+            text: "Words 🌲 repeated words".into(),
+        }];
+        save_with_timing(
+            &db,
+            "video",
+            &video,
+            &fingerprint(&video).unwrap(),
+            "[00:00:00 → 00:00:03] Words 🌲 repeated words\n",
+            "en",
+            &segments,
+        )
+        .unwrap();
+        let saved = crate::history::get_history_transcript_from_db(&db, "video")
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.segments, segments);
+        assert_eq!(saved.source_start_seconds, Some(61.5));
+        assert_eq!(
+            saved.text,
+            "[00:00:00 → 00:00:03] Words 🌲 repeated words\n"
+        );
+    }
+
+    #[test]
     fn publication_rejects_changed_media_changed_source_and_deleted_history() {
         let (root, db, video) = fixture();
         let identity = fingerprint(&video).unwrap();
@@ -794,6 +848,7 @@ mod tests {
             Ok(Transcript {
                 text: "Recognized speech".into(),
                 language: "en".into(),
+                segments: Vec::new(),
             }),
         )
         .unwrap();

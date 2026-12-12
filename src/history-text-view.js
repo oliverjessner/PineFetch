@@ -4,6 +4,7 @@ import { searchKey } from './unicode-search.js';
 import { trimSearchQuery } from './unicode-search.js';
 import { toast } from './vendor/oj/index.js';
 import { textTimestamp, textMatches, textEntries } from './history-text.js';
+import { createCitationMenu } from './transcript-citation-view.js';
 
 export const highlightText = (element, text, query, ranges = textMatches(text, query)) => {
     const fragment = document.createDocumentFragment();
@@ -95,7 +96,31 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
     let rawMode = false;
     let matches = [];
     let timed = [];
+    let contentKey = '';
+    const citationMenu = createCitationMenu({
+        list,
+        viewport,
+        getRows: () => rows,
+        copySelection: (text, isCurrent) =>
+            copyAllText({
+                getText: () => text,
+                isCurrent,
+                status,
+                appendLog,
+                successMessage: 'Selected text copied.',
+            }),
+        copyCitation: (text, isCurrent) =>
+            copyAllText({
+                getText: () => text,
+                isCurrent,
+                status,
+                appendLog,
+                successMessage: 'Citation copied.',
+                errorMessage: 'Citation could not be copied. Try again.',
+            }),
+    });
     const pager = createTextPagination(viewport, () => {
+        citationMenu.invalidate({ clearSelection: true });
         selected = null;
         render();
     });
@@ -154,10 +179,14 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
             false
         );
     };
-    bindTextSearch(input, () => {
-        viewport.scrollTop = 0;
-        render();
-    });
+    bindTextSearch(
+        input,
+        () => {
+            viewport.scrollTop = 0;
+            render();
+        },
+        { invalidate: () => citationMenu.invalidate({ clearSelection: true }) }
+    );
     copy.addEventListener('click', async () => {
         if (!source || copy.disabled) return;
         const request = revision;
@@ -170,6 +199,8 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
         }
     });
     list.addEventListener('click', event => {
+        // Text is selectable; seeking belongs to the explicit time control.
+        if (!event.target.closest('.pinefetch-text-time')) return;
         const id = event.target.closest('[data-text-id]')?.dataset.textId;
         const row = visible.find(row => row.id === id);
         if (!row) return;
@@ -183,6 +214,7 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
             event.ctrlKey ||
             event.metaKey ||
             event.shiftKey ||
+            citationMenu.isLocked() ||
             !visible.length
         )
             return;
@@ -208,12 +240,28 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
         revealTextEntry(viewport, entry.item);
     });
     return Object.freeze({
-        set: (text, { raw = false } = {}) => {
-            if (source === (text || '') && rawMode === raw) return;
+        set: (text, { raw = false, segments = [], citation = null } = {}) => {
+            const nextKey = JSON.stringify({ segments, citation });
+            if (source === (text || '') && rawMode === raw && contentKey === nextKey) return;
+            contentKey = nextKey;
+            citationMenu.setContext(citation);
             rawMode = raw;
             revision++;
             source = text || '';
-            rows = raw ? [] : textEntries(source);
+            rows = raw
+                ? []
+                : segments.length
+                  ? segments.map((segment, index) => ({
+                        id: `segment-${segment.id ?? index}`,
+                        text: segment.text,
+                        words: segment.words,
+                        time: Number.isFinite(segment.start_ms) && segment.start_ms >= 0 ? segment.start_ms : null,
+                        end:
+                            Number.isFinite(segment.end_ms) && segment.end_ms >= segment.start_ms
+                                ? segment.end_ms
+                                : null,
+                    }))
+                  : textEntries(source);
             plain = raw || (rows.length === 1 && rows[0].time === null && source.length > 8192);
             if (plain)
                 rows = source
@@ -223,8 +271,9 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
                           sourceEnd: row.sourceEnd ?? source.length,
                       }))
                     : [];
-            rows = rows.map(row => ({
+            rows = rows.map((row, index) => ({
                 ...row,
+                index,
                 search: searchKey(row.text),
                 timeSearch: row.time === null ? '' : textTimestamp(row.time),
             }));
@@ -236,6 +285,7 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
             render();
         },
         reveal: ({ query, offset = 0 }) => {
+            citationMenu.invalidate({ clearSelection: true });
             input.value = query;
             render();
             const row = visible.find(
@@ -259,7 +309,9 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
             target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         },
         reset: () => {
+            citationMenu.setContext(null);
             revision++;
+            contentKey = '';
             source = '';
             cachedQuery = null;
             timed = [];
@@ -270,6 +322,7 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
             render();
         },
         sync: seconds => {
+            if (citationMenu.isLocked()) return;
             let low = 0;
             let high = timed.length;
             while (low < high) {
@@ -286,6 +339,7 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
             if (entry && !viewport.matches(':focus-within')) revealTextEntry(viewport, entry.item);
         },
         deactivate: () => {
+            citationMenu.invalidate({ clearSelection: true });
             revision++;
             copy.disabled = !source;
             copy.setAttribute('aria-busy', 'false');

@@ -299,6 +299,7 @@ mod tests {
             captions: &[],
             subtitles: &tracks,
             language: None,
+            transcript_segments: &[],
         };
         assert!(complete_files_with_hook(&state.db, &job, files(), |point| {
             if point == CompletionPoint::Subtitles {

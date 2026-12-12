@@ -831,6 +831,11 @@ body {
     min-width: 180px;
 }
 
+.pinefetch-citation-menu {
+    max-width: calc(100vw - 24px);
+    z-index: var(--oj-z-dropdown);
+}
+
 .pinefetch-split.pinefetch-history-details-active,
 .pinefetch-split.pinefetch-tags-active {
     grid-template-columns: minmax(0, 1fr);
@@ -1698,7 +1703,7 @@ body {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     line-height: var(--oj-leading-relaxed);
-    cursor: pointer;
+    cursor: text;
 }
 .pinefetch-text-entry:has(.pinefetch-text-time:disabled) {
     grid-template-columns: minmax(0, 1fr) max-content;

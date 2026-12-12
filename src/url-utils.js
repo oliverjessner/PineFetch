@@ -307,6 +307,46 @@ const normalizeInstagramUrl = value => {
 const normalizeTxtImportUrl = value =>
     normalizeYouTubeUrl(value) || normalizeTikTokUrl(value) || normalizeInstagramUrl(value);
 
+// Citations use saved public source pages, never local file or asset URLs.
+// YouTube's public watch/share links support starting at a specific time:
+// https://support.google.com/youtube/answer/57741?hl=en
+const citationSourceLink = (value, seconds = null) => {
+    const source = `${value || ''}`.trim();
+    if (!isValidHttpUrl(source)) return null;
+    const parsed = new URL(source);
+    if (parsed.username || parsed.password) return null;
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return source;
+
+    const host = normalizeHostname(parsed.hostname);
+    const youtube = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'].includes(host);
+    const short = host === 'youtu.be';
+    if ((!youtube && !short) || (parsed.port && !['80', '443'].includes(parsed.port))) return source;
+    const path = parsed.pathname.split('/').filter(Boolean);
+    const watch = youtube && path.length === 1 && path[0] === 'watch';
+    const routed =
+        youtube &&
+        path.length === 2 &&
+        ['shorts', 'embed', 'v', 'live'].includes(path[0]) &&
+        !(path[0] === 'embed' && ['videoseries', 'live_stream'].includes(path[1]));
+    const id = short && path.length === 1 ? path[0] : watch ? parsed.searchParams.get('v') : routed ? path[1] : null;
+    if (!id || !/^[A-Za-z0-9_-]+$/.test(id)) return source;
+
+    // Public watch links also work for Shorts, live, and embedded video URLs.
+    // Preserve identification parameters such as list/index while replacing all
+    // competing start/end instructions, including legacy fragment timestamps.
+    if (!short) {
+        parsed.protocol = 'https:';
+        parsed.hostname = 'www.youtube.com';
+        parsed.port = '';
+        parsed.pathname = '/watch';
+        parsed.searchParams.set('v', id);
+    }
+    for (const name of [...timestampParamNames, 'end', 'end_time']) parsed.searchParams.delete(name);
+    parsed.hash = '';
+    parsed.searchParams.set('t', `${Math.floor(seconds)}s`);
+    return parsed.toString();
+};
+
 const parseTxtImportLinks = (content, idImportEnabled = false) => {
     const rawContent = `${content || ''}`;
     const seenKeys = new Set();
@@ -344,6 +384,7 @@ const parseTxtImportLinks = (content, idImportEnabled = false) => {
 };
 
 export {
+    citationSourceLink,
     detectPlatform,
     extractUrlStartTimestamp,
     isValidHttpUrl,

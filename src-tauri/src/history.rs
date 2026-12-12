@@ -257,10 +257,12 @@ pub(crate) fn get_history_transcript_in_conn(
     conn: &Connection,
     id: &str,
 ) -> Result<Option<HistoryTranscriptContent>, String> {
-    conn.query_row(
-        "SELECT transcription.text, transcription.\"type\", transcription.language, history.output_path, history.medium
+    let result = conn.query_row(
+        "SELECT transcription.text, transcription.\"type\", transcription.language, history.output_path, history.medium,
+                COALESCE(timing.segments_json,'[]'),timing.source_start_seconds
          FROM transcriptions AS transcription
          JOIN history_entries AS history ON history.id = transcription.history_entry_id
+         LEFT JOIN history_text_timing AS timing ON timing.history_entry_id=history.id
          WHERE transcription.history_entry_id = ?1",
         params![id],
         |row| {
@@ -269,19 +271,27 @@ pub(crate) fn get_history_transcript_in_conn(
             let file_available = output_path
                 .as_deref()
                 .is_some_and(|path| Path::new(path).is_file());
-            Ok(HistoryTranscriptContent {
+            Ok((HistoryTranscriptContent {
                 text: row.get(0)?,
                 transcription_type: row.get(1)?,
                 language: trim_optional_string(row.get(2)?),
+                segments: Vec::new(),
+                source_start_seconds: row.get(6)?,
                 file_available,
                 file_unavailable_reason: (!file_available).then(|| {
                     transcript_file_unavailable_reason(output_path.as_deref(), medium.as_deref())
                 }),
-            })
+            }, row.get::<_, String>(5)?))
         },
     )
     .optional()
-    .map_err(|e| format!("Transcript read failed: {e}"))
+    .map_err(|e| format!("Transcript read failed: {e}"))?;
+    result
+        .map(|(mut content, json)| {
+            content.segments = crate::transcript_timing::segments_from_json(&json)?;
+            Ok(content)
+        })
+        .transpose()
 }
 
 pub(super) fn get_history_caption_from_db(

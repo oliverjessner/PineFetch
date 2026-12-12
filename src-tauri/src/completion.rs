@@ -59,6 +59,7 @@ pub(super) fn complete_with_hook(
             captions,
             subtitles: &[],
             language,
+            transcript_segments: &[],
         },
         hook,
     )
@@ -71,6 +72,7 @@ pub(crate) struct CompletionFiles<'a> {
     pub(crate) captions: &'a [SavedCaption],
     pub(crate) subtitles: &'a [crate::subtitles::SavedSubtitle],
     pub(crate) language: Option<&'a str>,
+    pub(crate) transcript_segments: &'a [crate::transcript_timing::TranscriptSegment],
 }
 
 pub(super) fn complete_files_with_hook(
@@ -86,6 +88,7 @@ pub(super) fn complete_files_with_hook(
         captions,
         subtitles,
         language,
+        transcript_segments,
     } = files;
     let result = (|| -> Result<(), String> {
         let path = require_output(path)?;
@@ -157,6 +160,7 @@ pub(super) fn complete_files_with_hook(
                 transcript: transcript.as_ref().map(|(text, language)| {
                     (text.as_str(), *language, retained_media_path.as_deref())
                 }),
+                transcript_segments,
             },
             hook,
         )

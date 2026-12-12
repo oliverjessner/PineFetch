@@ -88,6 +88,7 @@ pub(crate) struct CompletionData<'a> {
     pub(crate) captions: &'a [SavedCaption],
     pub(crate) subtitles: &'a [crate::subtitles::SavedSubtitle],
     pub(crate) transcript: Option<(&'a str, &'a str, Option<&'a str>)>,
+    pub(crate) transcript_segments: &'a [crate::transcript_timing::TranscriptSegment],
 }
 pub(crate) fn commit(
     conn: &rusqlite::Connection,
@@ -134,6 +135,13 @@ pub(crate) fn commit(
         );
     }
     insert_history_entry_in_conn(&tx, entry)?;
+    // Uncut downloads retain the original timeline. Input -ss with stream copy
+    // can retain an earlier keyframe/audio packet, so its requested cut point
+    // does not establish the file's actual source offset. Leave cuts unknown;
+    // never infer an offset from the URL or the subtitle playback adjustment.
+    if job.cut_start_time.unwrap_or(0.0) == 0.0 {
+        crate::transcript_timing::set_source_offset(&tx, &job.id, 0.0)?;
+    }
     if let (Some(source), Some(identity)) = (
         crate::history_rules::source_from_url(&job.url),
         data.creator,
@@ -154,6 +162,7 @@ pub(crate) fn commit(
             language,
             media_path,
         )?;
+        crate::transcript_timing::set_segments(&tx, &job.id, data.transcript_segments)?;
     }
     hook(CompletionPoint::Transcript)?;
     insert_captions_in_conn(&tx, &job.id, captions)?;

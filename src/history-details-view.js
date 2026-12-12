@@ -38,6 +38,16 @@ export const createHistoryDetailsView = ({
     };
     const localEntry = entry =>
         entry?.source === 'local' || ['managed_local', 'external_local'].includes(entry?.provenance);
+    const citationContext = () => {
+        const entry = state.details?.entry;
+        const local = localEntry(entry);
+        return {
+            title: entry?.title,
+            publisher: local ? null : entry?.uploader,
+            url: local ? null : entry?.url,
+            filename: entry?.filename,
+        };
+    };
     const overviewMedia = createHistoryMediaView({ root: els.historyLocalMediaPreview, api, appendLog });
     let transcriptReader;
     let ocrView;
@@ -72,7 +82,13 @@ export const createHistoryDetailsView = ({
     });
     ocrView = createHistoryOcrView({ els, api, appendLog, jobs, media: ocrMedia });
     const socialView = createHistorySocialInsightsView({ els, api, appendLog });
-    subtitlesView = createHistorySubtitlesView({ els, api, appendLog, media: subtitleMedia });
+    subtitlesView = createHistorySubtitlesView({
+        els,
+        api,
+        appendLog,
+        media: subtitleMedia,
+        getCitationContext: citationContext,
+    });
     const keywordsView = createHistoryKeywordsView({ els, api, appendLog });
     const aiView = createHistoryAiView({
         root: els.historyAiPanel,
@@ -336,7 +352,18 @@ export const createHistoryDetailsView = ({
     const renderTranscript = content => {
         els.historyTranscriptStatus.textContent = '';
         els.historyTranscriptNotice.hidden = true;
-        transcriptReader.set(content?.text);
+        transcriptReader.set(content?.text, {
+            segments: content?.segments || [],
+            citation: content
+                ? {
+                      ...citationContext(),
+                      textSource: 'Automatically generated transcript (Whisper)',
+                      language: content.language,
+                      timeBasis: 'file',
+                      sourceOffsetSeconds: content.source_start_seconds,
+                  }
+                : null,
+        });
         if (!content) {
             if (state.details?.transcript) els.historyTranscriptStatus.textContent = 'Loading transcript…';
             return;

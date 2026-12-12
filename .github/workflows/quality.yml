@@ -103,6 +103,8 @@ jobs:
         run: npm run test:ai-ui
       - name: Check History transcription and cancellation
         run: npm run test:transcription-ui
+      - name: Check transcript and subtitle citations
+        run: npm run test:citations-ui
       - name: Check durable queue restoration and interrupted retry
         run: npm run test:queue-ui
       - name: Check review regressions

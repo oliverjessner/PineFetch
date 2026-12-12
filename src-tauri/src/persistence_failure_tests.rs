@@ -114,6 +114,7 @@ fn integration_transcript_file_reason_preserves_text_and_retained_media_without_
             captions: &[],
             subtitles: &[],
             language: Some("de"),
+            transcript_segments: &[],
         },
         |_| Ok(()),
     )
@@ -697,6 +698,7 @@ fn complete_with_subtitles(
             captions: std::slice::from_ref(caption),
             subtitles: tracks,
             language: Some("de"),
+            transcript_segments: &[],
         },
         |_| Ok(()),
     )

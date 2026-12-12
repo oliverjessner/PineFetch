@@ -1863,6 +1863,7 @@ fn integration_transcript_exports_keep_the_same_video_after_collisions_and_resta
                 captions: &[],
                 subtitles: &[],
                 language: Some("de"),
+                transcript_segments: &[],
             },
             |_| Ok(()),
         )
@@ -1913,6 +1914,7 @@ fn complete_retained_transcript(
             captions: &[],
             subtitles: &[],
             language: Some("de"),
+            transcript_segments: &[],
         },
         hook,
     )

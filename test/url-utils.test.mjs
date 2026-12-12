@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
+    citationSourceLink,
     detectPlatform,
     extractUrlStartTimestamp,
     isValidHttpUrl,
@@ -10,6 +11,79 @@ import {
     parseTxtImportLinks,
     resolveYouTubeThumbnail,
 } from '../src/url-utils.js';
+
+test('citation links replace competing YouTube times and retain source identification parameters', () => {
+    const url = new URL(
+        citationSourceLink(
+            'https://www.youtube.com/watch?v=M7lc1UVf-VE&list=PLabc&index=3&t=90&start=85&start_time=81&time_continue=80&end=82#t=20',
+            83.999
+        )
+    );
+    assert.equal(url.searchParams.get('v'), 'M7lc1UVf-VE');
+    assert.equal(url.searchParams.get('list'), 'PLabc');
+    assert.equal(url.searchParams.get('index'), '3');
+    assert.equal(url.searchParams.get('t'), '83s');
+    for (const name of ['start', 'start_time', 'time_continue', 'end']) assert.equal(url.searchParams.has(name), false);
+    assert.equal(url.hash, '');
+});
+
+test('citation time links cover saved YouTube URL variants via public watch/share pages', () => {
+    for (const input of [
+        'https://youtube.com/watch?v=M7lc1UVf-VE',
+        'https://www.youtube.com/watch?v=M7lc1UVf-VE',
+        'https://m.youtube.com/watch?v=M7lc1UVf-VE',
+        'https://music.youtube.com/watch?v=M7lc1UVf-VE',
+        'https://www.youtube.com/shorts/M7lc1UVf-VE',
+        'https://www.youtube.com/embed/M7lc1UVf-VE?start=50',
+        'https://www.youtube.com/v/M7lc1UVf-VE',
+        'https://www.youtube.com/live/M7lc1UVf-VE',
+        'https://WWW.YOUTUBE.COM./watch?v=M7lc1UVf-VE',
+    ]) {
+        assert.equal(citationSourceLink(input, 0), 'https://www.youtube.com/watch?v=M7lc1UVf-VE&t=0s', input);
+    }
+    assert.equal(
+        citationSourceLink('https://youtu.be/M7lc1UVf-VE?si=shared&t=40#30', 1.99),
+        'https://youtu.be/M7lc1UVf-VE?si=shared&t=1s'
+    );
+});
+
+test('citation links retain ordinary source URLs for unsupported platforms and uncertain source times', () => {
+    for (const input of [
+        'https://www.tiktok.com/@creator/video/123456789?source=share',
+        'https://www.instagram.com/p/ABC_123/',
+        'https://x.com/creator/status/12345',
+        'https://www.youtube.com/playlist?list=PLabc',
+        'https://www.youtube.com/@channel',
+        'https://www.youtube.com/watch',
+        'https://www.youtube.com/embed/videoseries?list=PLabc',
+        'https://www.youtube.com/shorts/id/extra',
+        'https://www.youtube.com:8443/watch?v=M7lc1UVf-VE',
+        'https://www.youtube.com.evil.example/watch?v=M7lc1UVf-VE',
+        'https://unverified.youtube.com/watch?v=M7lc1UVf-VE',
+        'https://www.youtube.com/watch?v=%3Cbad%3E',
+    ]) {
+        assert.equal(citationSourceLink(input, 83), input, input);
+    }
+    const original = 'https://youtu.be/M7lc1UVf-VE?t=80s';
+    for (const seconds of [null, undefined, -1, NaN, Infinity, '83'])
+        assert.equal(citationSourceLink(original, seconds), original);
+});
+
+test('citation source links exclude local paths, private credentials and non-web URL schemes', () => {
+    for (const input of [
+        '/Users/journalist/video.mp4',
+        'C:\\Private\\video.mp4',
+        'file:///Users/journalist/video.mp4',
+        'blob:https://example.com/temporary-id',
+        'asset://localhost/video.mp4',
+        'javascript:alert(1)',
+        'https://name:secret@example.com/source',
+        'https://example.com/with\nnewline',
+        '',
+        null,
+    ])
+        assert.equal(citationSourceLink(input, 83), null, String(input));
+});
 
 test('YouTube playlist links match the native import boundary and drop video-specific parameters', () => {
     const cases = JSON.parse(readFileSync(new URL('./fixtures/youtube-playlists.json', import.meta.url), 'utf8'));

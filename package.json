@@ -52,7 +52,8 @@
         "test:settings-ui": "node test/settings-ui.mjs",
         "test:theme-ui": "node test/theme-ui.mjs",
         "test:tags-ui": "node test/tags-ui.mjs",
-        "test:local-import-ui": "node test/local-media-import-ui.mjs"
+        "test:local-import-ui": "node test/local-media-import-ui.mjs",
+        "test:citations-ui": "node test/transcript-citations-ui.mjs"
     },
     "engines": {
         "node": "^26.10.0"

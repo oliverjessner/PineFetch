@@ -1075,6 +1075,9 @@ try {
                 assert.equal(visibleViews, 1);
             }
             await page.setViewportSize({ width: 1200, height: 900 });
+            // Wait for the responsive header to move the link out of overflow
+            // before testing its native keyboard activation.
+            await page.locator('[data-oj-app-header-links] #viewTagsBtn').waitFor({ state: 'visible' });
             await page.locator('#viewTagsBtn').focus();
             await page.keyboard.press('Enter');
             assert.equal(await page.locator('#viewTagsBtn').getAttribute('aria-current'), 'page');

@@ -2021,7 +2021,10 @@ const cases = {
         assert.equal(await page.locator('#historySubtitleText .oj-text').textContent(), 'Retained creator speech.');
         assert.equal(await page.locator('#historySubtitleText .pinefetch-text-time').textContent(), '00:01:02.000');
         assert.match(await notice.textContent(), /The subtitle file is missing\. Saved text is shown below\./);
-        assert.match(await notice.textContent(), /Original timing is preserved\. The downloaded media starts at 61s/);
+        assert.match(
+            await notice.textContent(),
+            /Original timing is preserved\. A cut was requested at 61s in the full video; playback alignment may be approximate\./
+        );
         assert(await notice.isVisible());
         assert(await page.locator('#historySubtitleCopyBtn').isEnabled());
         await track.selectOption('/fixture/creator.de.srt');

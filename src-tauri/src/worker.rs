@@ -456,6 +456,7 @@ pub(super) fn ensure_worker(app: &AppHandle, state: &AppState) -> Result<(), Str
                                                 captions: &run_result.captions,
                                                 subtitles: &run_result.subtitles,
                                                 language: Some(&transcription.language),
+                                                transcript_segments: &transcription.segments,
                                             },
                                         )
                                     },
@@ -499,6 +500,7 @@ pub(super) fn ensure_worker(app: &AppHandle, state: &AppState) -> Result<(), Str
                                     captions: &run_result.captions,
                                     subtitles: &run_result.subtitles,
                                     language: None,
+                                    transcript_segments: &[],
                                 },
                             )
                         },

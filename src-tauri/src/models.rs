@@ -287,11 +287,13 @@ pub(crate) struct HistoryCaptionSummary {
     pub(crate) file_available: bool,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub(crate) struct HistoryTranscriptContent {
     pub(crate) text: String,
     pub(crate) transcription_type: String,
     pub(crate) language: Option<String>,
+    pub(crate) segments: Vec<crate::transcript_timing::TranscriptSegment>,
+    pub(crate) source_start_seconds: Option<f64>,
     pub(crate) file_available: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) file_unavailable_reason: Option<HistoryTranscriptFileUnavailableReason>,
@@ -454,6 +456,7 @@ pub(crate) struct DownloadRunResult {
 pub(crate) struct TranscriptionRunResult {
     pub(crate) transcript_path: String,
     pub(crate) language: String,
+    pub(crate) segments: Vec<crate::transcript_timing::TranscriptSegment>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -717,6 +717,7 @@ pub(super) fn run_faster_whisper_transcription(
         job.transcribe_timestamps,
     ));
     let mut language = None;
+    let mut segments = Vec::new();
     let mut stderr_line = String::new();
     let status = run_command_streaming(
         command,
@@ -727,6 +728,7 @@ pub(super) fn run_faster_whisper_transcription(
                     language = detected;
                 }
             }
+            TranscriptionLine::Segment(segment) => segments.push(segment),
             TranscriptionLine::Log(line) => emit_log(
                 app,
                 LogEvent {
@@ -789,6 +791,7 @@ pub(super) fn run_faster_whisper_transcription(
     Ok(TranscriptionRunResult {
         transcript_path: final_path.to_string_lossy().to_string(),
         language,
+        segments,
     })
 }
 

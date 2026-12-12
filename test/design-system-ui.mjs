@@ -2020,7 +2020,8 @@ try {
             await page.locator('#historySubtitleTrackSelect').selectOption('/fixture/video.de.srt');
             await page.locator('#historySubtitleText').waitFor();
             assert.match(await page.locator('#historySubtitleText').textContent(), /Grüße/);
-            assert.match(await page.locator('#historySubtitleNotice').textContent(), /starts at 61s/);
+            assert.match(await page.locator('#historySubtitleNotice').textContent(), /cut was requested at 61s/);
+            assert.match(await page.locator('#historySubtitleNotice').textContent(), /alignment may be approximate/);
             await page.locator('#historySubtitleText .pinefetch-text-time').nth(1).click();
             await page.waitForFunction(
                 () => Math.abs(globalThis.document.getElementById('historySubtitleVideo').currentTime - 3) < 0.1

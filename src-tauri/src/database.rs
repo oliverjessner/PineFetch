@@ -17,7 +17,7 @@ use std::time::Duration;
 use std::time::Instant;
 use uuid::Uuid;
 
-pub(super) const SCHEMA_VERSION: i64 = 18;
+pub(super) const SCHEMA_VERSION: i64 = 19;
 
 // Rebuild only the parent table; foreign keys are disabled before BEGIN so no
 // dependent transcript, OCR, tag or receipt can be cascaded away during DROP.
@@ -80,6 +80,8 @@ fn migrate_local_media(conn: &Connection) -> Result<(), String> {
 
 #[cfg(test)]
 pub(crate) fn restore_schema17_local_media_fixture(conn: &Connection) {
+    conn.execute_batch("DROP TABLE IF EXISTS history_text_timing;")
+        .unwrap();
     conn.pragma_update(None, "foreign_keys", false).unwrap();
     let tx = conn.unchecked_transaction().unwrap();
     rebuild_history_url(&tx, false).unwrap();
@@ -404,6 +406,7 @@ pub(super) enum MigrationPoint {
     HistoryPreset,
     VideoAi,
     LocalMedia,
+    TranscriptTiming,
 }
 
 pub(super) fn initialize_with_hook(
@@ -606,6 +609,13 @@ fn initialize_with_hook_inner(
         tx.pragma_update(None, "user_version", 18)
             .map_err(|e| e.to_string())?;
         hook(MigrationPoint::LocalMedia)?;
+    }
+    if version < 19 {
+        tx.execute_batch(crate::transcript_timing::SCHEMA_SQL)
+            .map_err(|e| format!("SQLite migration 19 failed: {e}"))?;
+        tx.pragma_update(None, "user_version", 19)
+            .map_err(|e| e.to_string())?;
+        hook(MigrationPoint::TranscriptTiming)?;
     }
     if check_version(&tx)? != SCHEMA_VERSION {
         return Err(
@@ -886,6 +896,11 @@ fn validate_layout(conn: &Connection, version: i64) -> Result<(), String> {
     if version >= 18 {
         migrate_local_media(&reference)?;
     }
+    if version >= 19 {
+        reference
+            .execute_batch(crate::transcript_timing::SCHEMA_SQL)
+            .map_err(|e| e.to_string())?;
+    }
     reference
         .execute_batch("CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);")
         .map_err(|e| e.to_string())?;
@@ -903,6 +918,9 @@ fn validate_layout(conn: &Connection, version: i64) -> Result<(), String> {
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(|e| e.to_string())?;
     let tables: HashSet<&str> = objects.iter().map(|(name, _, _)| name.as_str()).collect();
+    if version >= 19 && !tables.contains("history_text_timing") {
+        return Err("Inconsistent schema 19: missing transcript timing; database preserved".into());
+    }
     if version >= 17
         && (!tables.contains("history_ai_summaries") || !tables.contains("history_ai_chat"))
     {
@@ -1094,6 +1112,12 @@ fn validate_layout(conn: &Connection, version: i64) -> Result<(), String> {
                 .contains("check(media_path_knownin(0,1)and(media_path_known=1ormedia_pathisnull))")
         {
             return Err(format!("{} (transcript media constraint)", fail()));
+        }
+        if table == "history_text_timing"
+            && (!canonical.contains("check(source_start_secondsisnullorsource_start_seconds>=0)")
+                || !canonical.contains("check(length(segments_json)<=33554432andjson_valid(segments_json)andjson_type(segments_json)='array')"))
+        {
+            return Err(format!("{} (transcript timing constraints)", fail()));
         }
         if table == "job_completions"
             && !canonical.contains("check(statein('processing','output_ready','complete'))")
@@ -1750,7 +1774,7 @@ mod local_media_migration_tests {
     fn local_media_migration_preserves_related_records_and_nullable_urls() {
         let conn = populated_schema17();
         initialize(&conn).unwrap();
-        assert_eq!(check_version(&conn).unwrap(), 18);
+        assert_eq!(check_version(&conn).unwrap(), SCHEMA_VERSION);
         for table in [
             "transcriptions",
             "captions",

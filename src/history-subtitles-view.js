@@ -1,7 +1,7 @@
 import { createTextReader } from './history-text-view.js';
 import { renderContentMetadata } from './history-content-details.js';
 
-export const createHistorySubtitlesView = ({ els, api, appendLog, media }) => {
+export const createHistorySubtitlesView = ({ els, api, appendLog, media, getCitationContext = () => ({}) }) => {
     let entryId = null;
     let tracks = [];
     let revision = 0;
@@ -25,7 +25,16 @@ export const createHistorySubtitlesView = ({ els, api, appendLog, media }) => {
     const render = content => {
         const start = Number(content?.source_start_seconds);
         sourceStartSeconds = Number.isFinite(start) ? Math.max(0, start) : 0;
-        reader.set(content?.text);
+        reader.set(content?.text, {
+            citation: content
+                ? {
+                      ...getCitationContext(),
+                      textSource: 'Subtitles',
+                      language: content.language,
+                      timeBasis: 'source',
+                  }
+                : null,
+        });
         if (content?.text) reader.sync(playbackTime + sourceStartSeconds);
         renderContentMetadata(
             els.historySubtitleMeta,
@@ -42,7 +51,7 @@ export const createHistorySubtitlesView = ({ els, api, appendLog, media }) => {
             notices.push('The subtitle file is missing. Saved text is shown below.');
         if (content?.source_start_seconds > 0)
             notices.push(
-                `Original timing is preserved. The downloaded media starts at ${content.source_start_seconds}s in the full video.`
+                `Original timing is preserved. A cut was requested at ${content.source_start_seconds}s in the full video; playback alignment may be approximate.`
             );
         els.historySubtitleNotice.textContent = notices.join(' ');
         els.historySubtitleNotice.hidden = !notices.length;

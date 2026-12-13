@@ -82,32 +82,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Install Chromium and WebKit
-        run: npx playwright install --with-deps chromium webkit
-      - name: Check shared components and History
+        run: npm run test:ui:install
+      - name: Check all deterministic browser behavior and layout
         run: npm run test:ui
-      - name: Check responsive app header and navigation
-        run: npm run test:header-ui
-      - name: Check shared About modal and native requests
-        run: npm run test:about-ui
-      - name: Check Settings
-        run: npm run test:settings-ui
       - name: Check offline screenshot capture
         run: npm run screenshots
-      - name: Check theme startup, preference and appearance
-        run: npm run test:theme-ui
-      - name: Check Tags
-        run: npm run test:tags-ui
-      - name: Check local media import
-        run: npm run test:local-import-ui
-      - name: Check independent AI summary and chat lifetimes
-        run: npm run test:ai-ui
-      - name: Check History transcription and cancellation
-        run: npm run test:transcription-ui
-      - name: Check transcript and subtitle citations
-        run: npm run test:citations-ui
-      - name: Check durable queue restoration and interrupted retry
-        run: npm run test:queue-ui
-      - name: Check review regressions
-        run: node test/ux-audit-ui.mjs
-      - name: Check queue rollback and optional startup failures
-        run: npm run test:frontend-failures

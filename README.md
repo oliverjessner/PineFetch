@@ -147,6 +147,36 @@ Connect [PineFetch Link Dump](https://github.com/oliverjessner/PineFetch-Link-Du
 - Content creators saving their own videos, audio and transcripts.
 - People reviewing on-screen text and recurring terms across saved media.
 
+## Development
+
+Use Node.js 26.11.1 from `.node-version` and Rust 1.94.0 from `rust-toolchain.toml`.
+Install the platform prerequisites for Tauri, then run `npm ci` and
+`npm run test:ui:install` to prepare the locked dependencies and browser engines.
+
+| Command                   | Purpose                                                                  |
+| ------------------------- | ------------------------------------------------------------------------ |
+| `npm run dev`             | Start the desktop app in development mode.                               |
+| `npm run build`           | Build and package the desktop app.                                       |
+| `npm run check:versions`  | Check app versions across manifests and lockfiles without changing them. |
+| `npm run check:syntax`    | Check JavaScript syntax without changing source files.                   |
+| `npm run check:static`    | Run version, syntax, lint and formatting checks.                         |
+| `npm run test:unit`       | Run JavaScript unit and script regression tests.                         |
+| `npm run test:rust`       | Run all Rust tests.                                                      |
+| `npm run test:ui:install` | Install Chromium, WebKit and their system dependencies for UI tests.     |
+| `npm run test:ui`         | Run all deterministic browser behavior and layout tests.                 |
+| `npm test`                | Run JavaScript and Rust tests.                                           |
+| `npm run check`           | Run static checks, JavaScript and Rust tests, and all UI tests.          |
+
+`npm run check:fast` retains the faster static, JavaScript and Rust unit-test gate;
+`npm run test:integration` runs the Rust integration tier separately. The existing
+individual browser-test commands remain available, including
+`npm run test:ui:components` for the shared-component suite.
+
+Checks do not synchronize app versions, regenerate marketing screenshots, build
+installers or publish releases. Use `npm run sync:version` explicitly after changing
+the app version and `npm run screenshots` to refresh marketing images. Native
+build, Social browser, OCR and screenshot checks also remain separate CI steps.
+
 ## Changelog
 
 See the [changelog](docs/changelog.md) for release notes and changes.

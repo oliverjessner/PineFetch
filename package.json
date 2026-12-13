@@ -2,7 +2,7 @@
     "name": "pinefetch",
     "version": "3.3.0",
     "scripts": {
-        "check": "npm run check:versions && npm run lint && npm run format:check && npm test",
+        "check": "npm run check:static && npm test && npm run test:ui",
         "check:versions": "node scripts/check-versions.mjs",
         "lint": "npm run lint:js && npm run lint:rust",
         "lint:js": "eslint . --max-warnings 0",
@@ -13,9 +13,9 @@
         "format": "npm run format:js && npm run format:rust",
         "format:js": "prettier --write .",
         "format:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --all && rustfmt --edition 2021 test/fixtures/fake-process.rs",
-        "test": "npm run test:js && npm run test:rust",
+        "test": "npm run test:unit && npm run test:rust",
         "test:js": "node --test --test-timeout=30000 \"test/*.test.mjs\"",
-        "test:ui": "node test/design-system-ui.mjs",
+        "test:ui": "npm run test:ui:components && npm run test:header-ui && npm run test:about-ui && npm run test:settings-ui && npm run test:theme-ui && npm run test:tags-ui && npm run test:local-import-ui && npm run test:ai-ui && npm run test:transcription-ui && npm run test:citations-ui && npm run test:queue-ui && npm run test:ux-ui && npm run test:frontend-failures",
         "test:header-ui": "node test/app-header-ui.mjs",
         "test:about-ui": "node test/about-ui.mjs",
         "test:ai-ui": "node test/history-ai-ui.mjs",
@@ -39,10 +39,10 @@
         "build:adhoc-dmg": "bash -lc 'set -euo pipefail; npm run build -- --bundles app; APP=\"src-tauri/target/release/bundle/macos/PineFetch.app\"; if [ ! -d \"$APP\" ]; then echo \"App not found at $APP\"; exit 1; fi; codesign --force --deep --sign - \"$APP\"; codesign --verify --deep --strict --verbose=2 \"$APP\"; mkdir -p src-tauri/target/release/bundle/dmg; VERSION=$(node -p \"require(\\\"./src-tauri/tauri.conf.json\\\").version\"); OUT=\"src-tauri/target/release/bundle/dmg/PineFetch_${VERSION}_aarch64_adhoc.dmg\"; hdiutil create -volname \"PineFetch\" -srcfolder \"$APP\" -ov -format UDZO \"$OUT\"; echo \"Created $OUT\";'",
         "publish": "sh scripts/publish.sh",
         "cleanup": "node scripts/cleanup.mjs",
-        "check:fast": "npm run check:versions && npm run lint && npm run format:check && npm run test:fast",
+        "check:fast": "npm run check:static && npm run test:fast",
         "test:rust:fast": "node scripts/run-rust-tests.mjs fast",
         "test:rust:integration": "node scripts/run-rust-tests.mjs integration",
-        "test:fast": "npm run test:js && npm run test:rust:fast",
+        "test:fast": "npm run test:unit && npm run test:rust:fast",
         "test:integration": "npm run test:rust:integration",
         "postinstall": "npm run sync:design-system",
         "sync:design-system": "node scripts/sync-design-system.mjs",
@@ -53,7 +53,13 @@
         "test:theme-ui": "node test/theme-ui.mjs",
         "test:tags-ui": "node test/tags-ui.mjs",
         "test:local-import-ui": "node test/local-media-import-ui.mjs",
-        "test:citations-ui": "node test/transcript-citations-ui.mjs"
+        "test:citations-ui": "node test/transcript-citations-ui.mjs",
+        "check:static": "npm run check:versions && npm run check:syntax && npm run lint && npm run format:check",
+        "check:syntax": "node scripts/dev-checks.mjs syntax",
+        "test:unit": "npm run test:js",
+        "test:ui:components": "node test/design-system-ui.mjs",
+        "test:ux-ui": "node test/ux-audit-ui.mjs",
+        "test:ui:install": "playwright install --with-deps chromium webkit"
     },
     "engines": {
         "node": "^26.10.0"

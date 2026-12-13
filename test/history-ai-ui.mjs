@@ -123,6 +123,14 @@ try {
                 content: `(${installScreenshotBridge.toString()})(${JSON.stringify({ videos, version })}); (${installAiFixture.toString()})();`,
             });
             const page = await context.newPage();
+            const settleLayout = () =>
+                page.evaluate(async () => {
+                    await globalThis.document.fonts.ready;
+                    // The shared header schedules its responsive navigation on an animation frame.
+                    await new Promise(resolve =>
+                        globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))
+                    );
+                });
             const errors = [];
             page.on('pageerror', error => errors.push(error.message));
             const ai = name => page.locator(`[data-ai-${name}]`);
@@ -401,6 +409,7 @@ try {
             ]) {
                 await page.setViewportSize(viewport);
                 if (await ai('show-chat').isVisible()) await ai('show-chat').click();
+                await settleLayout();
                 assert(
                     await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth)
                 );

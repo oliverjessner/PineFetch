@@ -246,6 +246,14 @@ try {
                 content: `(${installScreenshotBridge.toString()})(${JSON.stringify({ videos: [], version })}); (${installTagsBridge.toString()})();`,
             });
             const page = await context.newPage();
+            const settleLayout = () =>
+                page.evaluate(async () => {
+                    await globalThis.document.fonts.ready;
+                    // The shared header schedules its responsive navigation on an animation frame.
+                    await new Promise(resolve =>
+                        globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))
+                    );
+                });
             const errors = [];
             page.on('pageerror', error => {
                 errors.push(error.message);
@@ -1041,6 +1049,7 @@ try {
                 () => globalThis.document.querySelector('[data-tags-crumb]').textContent === 'Research'
             );
             await page.setViewportSize({ width: 520, height: 800 });
+            await settleLayout();
             assert(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth));
             await page.screenshot({ path: `/tmp/pinefetch-tags-${engine.name()}.png` });
             await navigate('viewHistoryBtn');
@@ -1263,6 +1272,7 @@ try {
             await page.locator('[data-tags-overview]').click();
             for (const width of [1440, 1000, 800, 620, 520, 380]) {
                 await page.setViewportSize({ width, height: 900 });
+                await settleLayout();
                 const layout = await page.locator('[data-tags-definitions]').evaluate(list => {
                     const rows = [...list.querySelectorAll('article')];
                     const search = globalThis.document.querySelector('[data-tags-search]').getBoundingClientRect();

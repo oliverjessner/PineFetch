@@ -203,10 +203,26 @@ try {
                     });
                 }
             };
-            const noOverflow = async () =>
+            const settleLayout = () =>
+                page.evaluate(async () => {
+                    await globalThis.document.fonts.ready;
+                    // The shared header schedules its responsive navigation on an animation frame.
+                    await new Promise(resolve =>
+                        globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))
+                    );
+                });
+            const noOverflow = async () => {
+                await settleLayout();
+                const { scrollWidth, innerWidth, category } = await page.evaluate(() => ({
+                    scrollWidth: globalThis.document.documentElement.scrollWidth,
+                    innerWidth: globalThis.innerWidth,
+                    category: globalThis.document.querySelector('.pinefetch-settings-category:not([hidden])')?.id,
+                }));
                 assert(
-                    await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth)
+                    scrollWidth <= innerWidth,
+                    `${engine.name()} ${category} at ${innerWidth}px: document width ${scrollWidth}px exceeds the viewport`
                 );
+            };
             const onePanel = async () =>
                 assert.equal(await page.locator('.pinefetch-settings-category:visible').count(), 1);
             const persisted = () => page.evaluate(() => globalThis.__settingsUi.persisted());
@@ -440,6 +456,7 @@ try {
 
             // Failures remain actionable at narrow widths and never overwrite the saved browser.
             await page.setViewportSize({ width: 390, height: 900 });
+            await settleLayout();
             for (const [code, expected] of [
                 ['PROFILE_UNAVAILABLE', /found or read/],
                 ['COOKIE_DECRYPTION', /could not be decrypted/],
@@ -467,6 +484,7 @@ try {
             }
             await snapshot('settings-browser-compact-error');
             await page.setViewportSize({ width: 1400, height: 960 });
+            await settleLayout();
             await page.evaluate(() => {
                 globalThis.__settingsUi.failAccess = false;
             });
@@ -588,6 +606,7 @@ try {
 
             for (const width of [1000, 760, 600, 390]) {
                 await page.setViewportSize({ width, height: 900 });
+                await settleLayout();
                 for (const name of ['Downloads', 'Files', 'Browser', 'Import', 'Appearance', 'Diagnostics']) {
                     await section(name).click();
                     await onePanel();

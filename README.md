@@ -170,6 +170,17 @@ Install the platform prerequisites for Tauri, then run `npm ci` and
 | `npm test`                     | Run JavaScript and Rust tests.                                            |
 | `npm run check`                | Run static checks, JavaScript and Rust tests, and all UI tests.           |
 
+The shared template commands include these maintenance tasks.
+
+- `npm run lint` and `npm run format:check` check JavaScript and Rust. Use `npm run format` to apply formatting.
+- `npm run sync:version`, `npm run sync:design-system` and `npm run sync:icons` synchronize project resources.
+- `npm run screenshots:install` prepares the browser. `npm run screenshots:list` lists the files from the last capture without changing images.
+- `npm run cleanup:dry-run` previews removals. `npm run clean` is an alias for `npm run cleanup`.
+- `npm run test:publish` runs release regression tests. `npm run publish:dry-run` shows the local release plan without building or uploading.
+- `npm run publish:resume` and `npm run publish:brew` only retry the Homebrew step for an existing GitHub release. Both can push to the tap.
+
+Use `npm run --silent mcp` for stdio. The MCP server exposes only the version and aggregate statistics. Statistics require a native build or an installed app. Run `npm run cli -- --help` for native commands.
+
 `npm run check:fast` retains the faster static, JavaScript and Rust unit-test gate;
 `npm run test:integration` runs the Rust integration tier separately. The existing
 individual browser-test commands remain available, including

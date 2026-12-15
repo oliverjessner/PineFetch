@@ -6,6 +6,15 @@ SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 REPO_DIR=$(CDPATH= cd "$SCRIPT_DIR/.." && pwd)
 cd "$REPO_DIR"
 
+# Never fall through to a real release when the caller supplied a preview flag.
+if [ "$#" -gt 0 ]; then
+    if [ "$#" -eq 1 ] && [ "$1" = "--dry-run" ]; then
+        exec node "$SCRIPT_DIR/release-tools.mjs" --dry-run
+    fi
+    echo "Usage: npm run publish -- [--dry-run]" >&2
+    exit 2
+fi
+
 # Publish and manual cleanup share one lock, including all preparation gates.
 PUBLISH_LOCK="$REPO_DIR/.pinefetch-publish.lock"
 if ! mkdir "$PUBLISH_LOCK"; then

@@ -403,4 +403,7 @@ export async function captureScreenshots(directory = outputDirectory) {
     });
 }
 
-if (import.meta.url === pathToFileURL(resolve(process.argv[1] || '')).href) await captureScreenshots();
+if (import.meta.url === pathToFileURL(resolve(process.argv[1] || '')).href) {
+    if (process.argv.includes('--list')) await import('./list-screenshots.mjs');
+    else await captureScreenshots();
+}

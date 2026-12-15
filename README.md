@@ -153,19 +153,22 @@ Use Node.js 26.11.1 from `.node-version` and Rust 1.94.0 from `rust-toolchain.to
 Install the platform prerequisites for Tauri, then run `npm ci` and
 `npm run test:ui:install` to prepare the locked dependencies and browser engines.
 
-| Command                   | Purpose                                                                  |
-| ------------------------- | ------------------------------------------------------------------------ |
-| `npm run dev`             | Start the desktop app in development mode.                               |
-| `npm run build`           | Build and package the desktop app.                                       |
-| `npm run check:versions`  | Check app versions across manifests and lockfiles without changing them. |
-| `npm run check:syntax`    | Check JavaScript syntax without changing source files.                   |
-| `npm run check:static`    | Run version, syntax, lint and formatting checks.                         |
-| `npm run test:unit`       | Run JavaScript unit and script regression tests.                         |
-| `npm run test:rust`       | Run all Rust tests.                                                      |
-| `npm run test:ui:install` | Install Chromium, WebKit and their system dependencies for UI tests.     |
-| `npm run test:ui`         | Run all deterministic browser behavior and layout tests.                 |
-| `npm test`                | Run JavaScript and Rust tests.                                           |
-| `npm run check`           | Run static checks, JavaScript and Rust tests, and all UI tests.          |
+| Command                        | Purpose                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------- |
+| `npm run dev`                  | Start the desktop app in development mode.                                |
+| `npm run build`                | Build and package the desktop app.                                        |
+| `npm run cleanup`              | Remove generated files. [Preview and release safeguards](docs/CLEANUP.md) |
+| `npm run cleanup -- --dry-run` | Preview removals and file sizes.                                          |
+| `npm run cleanup -- --help`    | Show cleanup options.                                                     |
+| `npm run check:versions`       | Check app versions across manifests and lockfiles without changing them.  |
+| `npm run check:syntax`         | Check JavaScript syntax without changing source files.                    |
+| `npm run check:static`         | Run version, syntax, lint and formatting checks.                          |
+| `npm run test:unit`            | Run JavaScript unit and script regression tests.                          |
+| `npm run test:rust`            | Run all Rust tests.                                                       |
+| `npm run test:ui:install`      | Install Chromium, WebKit and their system dependencies for UI tests.      |
+| `npm run test:ui`              | Run all deterministic browser behavior and layout tests.                  |
+| `npm test`                     | Run JavaScript and Rust tests.                                            |
+| `npm run check`                | Run static checks, JavaScript and Rust tests, and all UI tests.           |
 
 `npm run check:fast` retains the faster static, JavaScript and Rust unit-test gate;
 `npm run test:integration` runs the Rust integration tier separately. The existing

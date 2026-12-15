@@ -12,32 +12,34 @@ Remove the listed generated files:
 npm run cleanup
 ```
 
+Run `npm run cleanup -- --help` to list the options.
+
 A successful `npm run publish` runs the same cleanup after the GitHub release has been created and the Homebrew tap changes have been pushed. A failed publish skips cleanup and leaves the remaining build files available for diagnosis. If publishing succeeds but cleanup fails, the error identifies the local cleanup failure separately. Resolve that issue and run `npm run cleanup`; publishing again is unnecessary.
 
 ## Removed files
 
 Cleanup uses an explicit allowlist inside the PineFetch checkout:
 
-| Path                                                        | Contents                                                                      |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `src-tauri/target`                                          | Cargo build outputs, generated resource copies, and local app and DMG bundles |
-| `src-tauri/gen/schemas`                                     | Generated Tauri schemas                                                       |
-| `coverage`                                                  | Generated coverage reports                                                    |
-| `src-tauri/resources/whisper-runtime.previous`              | A previous generated Whisper runtime                                          |
-| `src-tauri/resources/social-runtime.previous`               | A previous generated social runtime                                           |
-| `src-tauri/resources/ffmpeg-runtime.previous`               | A previous generated FFmpeg runtime                                           |
-| `src-tauri/resources/ffmpeg-runtime.staging`                | An unpublished generated FFmpeg runtime                                       |
-| `src-tauri/resources/deno-runtime.previous`                 | A previous generated Deno runtime                                             |
-| `src-tauri/resources/deno-runtime.staging`                  | An unpublished generated Deno runtime                                         |
-| Generated children of `src-tauri/resources/whisper-runtime` | Prepared standalone Python and Whisper files                                  |
-| Generated children of `src-tauri/resources/ffmpeg-runtime`  | Prepared FFmpeg executables and libraries                                     |
-| Generated children of `src-tauri/resources/deno-runtime`    | The prepared Deno executable                                                  |
-| Generated children of `src-tauri/resources/ocr-runtime`     | The compiled OCR helper                                                       |
-| Generated children of `src-tauri/resources/social-runtime`  | Prepared Node, Fetchary, production dependencies, and Chromium files          |
+| Path                                                        | Contents                                                             |
+| ----------------------------------------------------------- | -------------------------------------------------------------------- |
+| `src-tauri/target`                                          | Cargo build outputs outside Tauri `bundle` directories               |
+| `src-tauri/gen/schemas`                                     | Generated Tauri schemas                                              |
+| `coverage`                                                  | Generated coverage reports                                           |
+| `src-tauri/resources/whisper-runtime.previous`              | A previous generated Whisper runtime                                 |
+| `src-tauri/resources/social-runtime.previous`               | A previous generated social runtime                                  |
+| `src-tauri/resources/ffmpeg-runtime.previous`               | A previous generated FFmpeg runtime                                  |
+| `src-tauri/resources/ffmpeg-runtime.staging`                | An unpublished generated FFmpeg runtime                              |
+| `src-tauri/resources/deno-runtime.previous`                 | A previous generated Deno runtime                                    |
+| `src-tauri/resources/deno-runtime.staging`                  | An unpublished generated Deno runtime                                |
+| Generated children of `src-tauri/resources/whisper-runtime` | Prepared standalone Python and Whisper files                         |
+| Generated children of `src-tauri/resources/ffmpeg-runtime`  | Prepared FFmpeg executables and libraries                            |
+| Generated children of `src-tauri/resources/deno-runtime`    | The prepared Deno executable                                         |
+| Generated children of `src-tauri/resources/ocr-runtime`     | The compiled OCR helper                                              |
+| Generated children of `src-tauri/resources/social-runtime`  | Prepared Node, Fetchary, production dependencies, and Chromium files |
 
 Runtime directories retain their source-controlled `.keep` and `PLACEHOLDER` files.
 
-PineFetch stores its current local `.app` and `.dmg` inside `src-tauri/target`, so cleanup removes them too. Manual cleanup also removes unpublished local bundles and files needed for retries. Published GitHub releases and assets remain available; cleanup does not change them or verify publication before a manual run.
+Cleanup retains native and cross-compiled Tauri `bundle` directories, including apps, current and newer DMGs and unpublished builds. Only older `bundle/dmg/PineFetch_X.Y.Z_aarch64_adhoc.dmg` files are eligible. Their SHA-256 must match the uploaded asset for the published stable GitHub tag `vX.Y.Z`. Missing `gh`, network failures, drafts, prereleases and mismatched or missing digests keep the file. The preview performs the same read-only verification. Cleanup never modifies a GitHub release.
 
 The next build recreates missing outputs and runtimes. It can take longer and may download runtime files again.
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
     existsSync,
@@ -295,5 +296,60 @@ test('an active Whisper preparation lock blocks planning, preview and deletion w
             'preparing'
         );
         assert.equal(existsSync(join(directory, '.pinefetch-publish.lock')), false);
+    }
+});
+
+test('native and cross-target bundles, current DMGs and failed-publish files survive cleanup', t => {
+    const directory = fixture(t);
+    const retained = [
+        'src-tauri/target/release/bundle/macos/PineFetch.app/Contents/MacOS/pinefetch',
+        'src-tauri/target/release/bundle/dmg/PineFetch_3.1.1_aarch64_adhoc.dmg',
+        'src-tauri/target/release/bundle/dmg/unknown-retry.dmg',
+        'src-tauri/target/aarch64-apple-darwin/release/bundle/macos/PineFetch.app/retry',
+    ];
+    for (const relative of retained) write(directory, relative, 'retain');
+    write(directory, 'src-tauri/target/debug/deps/output');
+    write(directory, 'src-tauri/target/release/deps/output');
+    write(directory, 'src-tauri/target/aarch64-apple-darwin/release/deps/output');
+    const result = runCleanup({
+        directory,
+        getRelease() {
+            throw new Error('Current releases must not be queried.');
+        },
+    });
+    for (const relative of retained) assert.equal(readFileSync(join(directory, relative), 'utf8'), 'retain');
+    assert.equal(existsSync(join(directory, 'src-tauri/target/release/deps')), false);
+    assert.equal(result.preserved.length, 2);
+});
+
+test('only older DMGs with an exact published GitHub asset digest can be removed', t => {
+    for (const outcome of ['published', 'mismatch', 'draft', 'prerelease', 'missing', 'offline']) {
+        const directory = fixture(t);
+        const name = 'PineFetch_3.1.0_aarch64_adhoc.dmg';
+        const relative = `src-tauri/target/release/bundle/dmg/${name}`;
+        write(directory, relative, 'old-dmg');
+        const digest = createHash('sha256').update('old-dmg').digest('hex');
+        const getRelease = tag => {
+            assert.equal(tag, 'v3.1.0');
+            if (outcome === 'offline') throw new Error('offline');
+            if (outcome === 'missing') return null;
+            return {
+                tag_name: tag,
+                draft: outcome === 'draft',
+                prerelease: outcome === 'prerelease',
+                published_at: '2026-11-01T00:00:00Z',
+                assets: [
+                    { name, state: 'uploaded', digest: `sha256:${outcome === 'mismatch' ? '0'.repeat(64) : digest}` },
+                ],
+            };
+        };
+        const preview = runCleanup({ directory, dryRun: true, getRelease });
+        assert.equal(existsSync(join(directory, relative)), true);
+        assert.equal(
+            preview.entries.some(entry => entry.path === relative),
+            outcome === 'published'
+        );
+        runCleanup({ directory, getRelease });
+        assert.equal(existsSync(join(directory, relative)), outcome !== 'published');
     }
 });

@@ -1,5 +1,9 @@
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
+    closeSync,
+    openSync,
+    readSync,
     lstatSync,
     mkdirSync,
     readFileSync,
@@ -152,10 +156,123 @@ function acquireCleanupLock(directory) {
     };
 }
 
-export function planCleanup(directory = root) {
+function sha256(filename) {
+    const hash = createHash('sha256');
+    const fd = openSync(filename, 'r');
+    try {
+        const buffer = Buffer.alloc(1024 * 1024);
+        let bytes;
+        while ((bytes = readSync(fd, buffer, 0, buffer.length, null)) > 0) hash.update(buffer.subarray(0, bytes));
+        return hash.digest('hex');
+    } finally {
+        closeSync(fd);
+    }
+}
+
+function githubRelease(tag, directory) {
+    return JSON.parse(
+        execFileSync('gh', ['api', '--hostname', 'github.com', `repos/oliverjessner/PineFetch/releases/tags/${tag}`], {
+            cwd: directory,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 30_000,
+            maxBuffer: 8 * 1024 ** 2,
+        })
+    );
+}
+
+function olderThan(version, current) {
+    const parts = value =>
+        /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value) ? value.split('.').map(BigInt) : null;
+    const left = parts(version),
+        right = parts(current);
+    if (!left || !right) return false;
+    for (let i = 0; i < 3; i++) if (left[i] !== right[i]) return left[i] < right[i];
+    return false;
+}
+
+// Keep native and cross-compiled bundles. Collapse disposable subtrees into
+// one removal each, without descending into symlinks or app bundles.
+function splitTarget(directory, relative, bundles) {
+    const children = readdirSync(join(directory, relative), { withFileTypes: true });
+    const before = bundles.length;
+    const paths = [];
+    for (const item of children) {
+        const child = `${relative}/${item.name}`;
+        if (item.isDirectory() && item.name === 'bundle') bundles.push(child);
+        else if (item.isDirectory()) paths.push(...splitTarget(directory, child, bundles));
+        else if (!item.isSymbolicLink()) paths.push(child);
+    }
+    return bundles.length === before ? [relative] : paths;
+}
+
+function planOldDmgs(directory, bundles, getRelease) {
+    const entries = [],
+        preserved = [];
+    const { version: current } = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
+    let unavailable = false;
+    for (const bundle of bundles) {
+        preserved.push({ path: bundle, reason: 'App bundles, current releases and unverified files are retained.' });
+        const dmgDirectory = safeTarget(directory, `${bundle}/dmg`);
+        if (!dmgDirectory) continue;
+        for (const name of readdirSync(dmgDirectory)) {
+            const version = /^PineFetch_(\d+\.\d+\.\d+)_aarch64_adhoc\.dmg$/.exec(name)?.[1];
+            if (!version || !olderThan(version, current)) continue;
+            const relative = `${bundle}/dmg/${name}`;
+            const filename = safeTarget(directory, relative);
+            if (!filename || !lstatSync(filename).isFile()) continue;
+            try {
+                if (unavailable) throw new Error('GitHub verification unavailable.');
+                let remote;
+                try {
+                    remote = getRelease(`v${version}`, directory);
+                } catch {
+                    unavailable = true;
+                    throw new Error('GitHub verification unavailable; DMG retained.');
+                }
+                const asset = remote?.assets?.find(asset => asset.name === name);
+                if (
+                    remote?.tag_name !== `v${version}` ||
+                    remote.draft !== false ||
+                    remote.prerelease !== false ||
+                    !remote.published_at ||
+                    asset?.state !== 'uploaded' ||
+                    asset.digest !== `sha256:${sha256(filename)}`
+                ) {
+                    throw new Error('No published GitHub DMG with a matching SHA-256 digest.');
+                }
+                entries.push({ path: relative, bytes: sizeOf(filename), digest: asset.digest });
+            } catch (error) {
+                preserved.push({ path: relative, reason: error.message });
+            }
+        }
+    }
+    return { entries, preserved };
+}
+
+function assertUntracked(directory, paths) {
+    if (!paths.length) return;
+    const tracked = execFileSync('git', ['--literal-pathspecs', 'ls-files', '-z', '--', ...paths], {
+        cwd: directory,
+        encoding: 'utf8',
+        timeout: 10000,
+        maxBuffer: 8 * 1024 ** 2,
+    })
+        .split('\0')
+        .filter(Boolean);
+    if (tracked.length) throw new Error(`Refusing to remove tracked files: ${tracked.join(', ')}`);
+}
+
+export function planCleanup(directory = root, { getRelease = githubRelease } = {}) {
     const absolute = projectRoot(directory);
     assertPreparationIdle(absolute);
-    const candidates = [...cleanupPaths];
+    const bundles = [];
+    const candidates = cleanupPaths.flatMap(relative =>
+        relative === 'src-tauri/target' && safeTarget(absolute, relative)
+            ? splitTarget(absolute, relative, bundles)
+            : [relative]
+    );
+    const releases = planOldDmgs(absolute, bundles, getRelease);
     for (const relative of runtimePaths) {
         const runtime = safeTarget(absolute, relative);
         if (!runtime) continue;
@@ -165,32 +282,37 @@ export function planCleanup(directory = root) {
             if (name !== '.keep' && name !== 'PLACEHOLDER') candidates.push(`${relative}/${name}`);
         }
     }
-    const tracked = execFileSync('git', ['--literal-pathspecs', 'ls-files', '-z', '--', ...candidates], {
-        cwd: absolute,
-        encoding: 'utf8',
-        timeout: 10000,
-        maxBuffer: 8 * 1024 ** 2,
-    })
-        .split('\0')
-        .filter(Boolean);
-    if (tracked.length) throw new Error(`Refusing to remove tracked files: ${tracked.join(', ')}`);
     // Validate every target and ancestor before deleting the first file.
     const entries = candidates.flatMap(relative => {
         const filename = safeTarget(absolute, relative);
         return filename ? [{ path: relative, bytes: sizeOf(filename) }] : [];
     });
-    return { root: absolute, entries, bytes: entries.reduce((bytes, entry) => bytes + entry.bytes, 0) };
+    entries.push(...releases.entries);
+    assertUntracked(
+        absolute,
+        entries.map(entry => entry.path)
+    );
+    return {
+        root: absolute,
+        entries,
+        preserved: releases.preserved,
+        bytes: entries.reduce((bytes, entry) => bytes + entry.bytes, 0),
+    };
 }
 
-export function cleanupBuildArtifacts({ directory = root, dryRun = false } = {}) {
+export function cleanupBuildArtifacts({ directory = root, dryRun = false, getRelease = githubRelease } = {}) {
     const absolute = projectRoot(directory);
     const release = acquireMutationLock(absolute);
     try {
-        const plan = planCleanup(absolute);
+        const plan = planCleanup(absolute, { getRelease });
         if (!dryRun) {
             for (const entry of plan.entries) {
                 const filename = safeTarget(plan.root, entry.path);
-                if (filename) rmSync(filename, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+                if (entry.digest) {
+                    if (!filename || !lstatSync(filename).isFile() || `sha256:${sha256(filename)}` !== entry.digest)
+                        throw new Error(`DMG changed after verification: ${entry.path}`);
+                    rmSync(filename);
+                } else if (filename) rmSync(filename, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
             }
         }
         return { ...plan, dryRun };
@@ -199,22 +321,27 @@ export function cleanupBuildArtifacts({ directory = root, dryRun = false } = {})
     }
 }
 
-export function runCleanup({ directory = root, dryRun = false, afterPublish = false } = {}) {
+export function runCleanup({
+    directory = root,
+    dryRun = false,
+    afterPublish = false,
+    getRelease = githubRelease,
+} = {}) {
     const absolute = projectRoot(directory);
     if (afterPublish) {
         if (dryRun) throw new Error('--after-publish cannot be combined with --dry-run.');
         // publish.sh invokes Node directly while retaining its own lock. The
         // internal mode cannot bypass a lock belonging to another process.
         assertPublishOwner(absolute, process.ppid);
-        return cleanupBuildArtifacts({ directory: absolute });
+        return cleanupBuildArtifacts({ getRelease, directory: absolute });
     }
     if (dryRun) {
         assertPublishIdle(absolute);
-        return cleanupBuildArtifacts({ directory: absolute, dryRun: true });
+        return cleanupBuildArtifacts({ getRelease, directory: absolute, dryRun: true });
     }
     const unlock = acquireCleanupLock(absolute);
     try {
-        return cleanupBuildArtifacts({ directory: absolute });
+        return cleanupBuildArtifacts({ getRelease, directory: absolute });
     } finally {
         unlock();
     }
@@ -224,7 +351,8 @@ export function formatCleanupReport(result) {
     return [
         `${result.dryRun ? 'Would remove' : 'Removed'} ${result.entries.length} generated paths (${(result.bytes / 1024 ** 2).toFixed(1)} MiB of file contents).`,
         ...result.entries.map(entry => `  ${entry.path}`),
-        'Local app/DMG bundles and generated runtime contents are included. Source files, runtime placeholders, installed dependencies and application data are preserved.',
+        ...result.preserved.map(entry => `  Kept ${entry.path}: ${entry.reason}`),
+        'Kept app bundles, current or unverified DMGs, source files, runtime placeholders, dependencies and application data.',
     ].join('\n');
 }
 
@@ -232,7 +360,7 @@ export function main(args = process.argv.slice(2)) {
     const options = parseCleanupArgs(args);
     if (options.help) {
         console.log(
-            'Usage: npm run cleanup -- [--dry-run]\n\nRemove allowlisted local build output, including all target app/DMG bundles and generated runtime contents. Manual cleanup also removes unpublished local bundles.\n--dry-run previews paths and file sizes without changing files.\nSuccessful publishes run cleanup automatically after the GitHub release and Homebrew tap push. Failed publishes keep build output. See docs/CLEANUP.md.'
+            'Usage: npm run cleanup -- [--dry-run]\n\nRemove generated build and runtime files. Keep app bundles and current or unverified DMGs. Older DMGs require a matching published GitHub SHA-256 digest (gh required).\n--dry-run previews paths and file sizes without changing files.\nSuccessful publishes run cleanup automatically after the GitHub release and Homebrew tap push. Failed publishes keep build output. See docs/CLEANUP.md.'
         );
         return;
     }

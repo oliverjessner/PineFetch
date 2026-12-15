@@ -154,7 +154,7 @@ const createPublishFixture = async (
     await Promise.all([
         stub(
             'npm',
-            'if [ "$*" = "run build -- --bundles app" ]; then mkdir -p src-tauri/target/release/bundle/macos/PineFetch.app; if [ "$QA_CHANGE_BUILD_HEAD" = 1 ]; then git commit --allow-empty -m "Concurrent source change"; fi; fi'
+            'if [ "$*" = "run build -- --bundles app" ]; then mkdir -p src-tauri/target/release/bundle/macos/PineFetch.app; touch src-tauri/target/release/build-cache; if [ "$QA_CHANGE_BUILD_HEAD" = 1 ]; then git commit --allow-empty -m "Concurrent source change"; fi; fi'
         ),
         stub(
             'gh',
@@ -238,7 +238,12 @@ for (const currentCask of [false, true]) {
 
         const result = fixture.publish();
         assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-        assert.equal(existsSync(join(repo, 'src-tauri/target')), false);
+        assert.equal(existsSync(join(repo, 'src-tauri/target/release/build-cache')), false);
+        assert.equal(existsSync(join(repo, 'src-tauri/target/release/bundle/macos/PineFetch.app')), true);
+        assert.equal(
+            await readFile(join(repo, 'src-tauri/target/release/bundle/dmg/PineFetch_2.5.0_aarch64_adhoc.dmg'), 'utf8'),
+            'fixture-dmg'
+        );
         assert.equal(existsSync(join(repo, '.pinefetch-publish.lock')), false);
         assert.match(result.stdout, /Removed .*generated paths/);
         const commits = git(tap, 'rev-list', '--reverse', `${base}..HEAD`).split('\n');
@@ -307,7 +312,12 @@ test('a browser launch failure does not turn a completed publish and cleanup int
     const result = publish();
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.match(result.stderr, /release was published successfully, but its page could not be opened/);
-    assert.equal(existsSync(join(repo, 'src-tauri/target')), false);
+    assert.equal(existsSync(join(repo, 'src-tauri/target/release/build-cache')), false);
+    assert.equal(existsSync(join(repo, 'src-tauri/target/release/bundle/macos/PineFetch.app')), true);
+    assert.equal(
+        await readFile(join(repo, 'src-tauri/target/release/bundle/dmg/PineFetch_2.5.0_aarch64_adhoc.dmg'), 'utf8'),
+        'fixture-dmg'
+    );
     assert.equal(existsSync(join(repo, '.pinefetch-publish.lock')), false);
 });
 

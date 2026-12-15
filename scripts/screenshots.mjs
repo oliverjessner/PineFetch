@@ -331,7 +331,7 @@ export async function captureScreenshots(directory = outputDirectory) {
                     filename: 'settings_browser_import',
                     aliases: ['browser_import.webp'],
                 },
-                { category: 'Appearance', title: 'Appearance', filename: 'settings_appearance' },
+                { category: 'Appearance', title: 'Settings', filename: 'settings_appearance' },
                 { category: 'Diagnostics', title: 'Diagnostics', filename: 'settings_diagnostics' },
             ];
             assert.deepEqual(
@@ -347,7 +347,14 @@ export async function captureScreenshots(directory = outputDirectory) {
                 await panel.waitFor({ state: 'visible' });
                 assert.equal(await tab.getAttribute('aria-selected'), 'true');
                 assert.equal(await page.locator('.pinefetch-settings-category:visible').count(), 1);
-                assert.equal(await panel.locator('.pinefetch-settings-category-header h3').textContent(), title);
+                assert.equal(
+                    await panel
+                        .locator(
+                            category === 'Appearance' ? '.oj-app-settings h1' : '.pinefetch-settings-category-header h3'
+                        )
+                        .textContent(),
+                    title
+                );
                 if (category === 'Import') {
                     await page.waitForFunction(
                         () => globalThis.document.querySelector('#linkDumpServerStatusBadge').textContent === 'Running'

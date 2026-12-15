@@ -1,3 +1,4 @@
+import { language as uiLanguage, t, bindMarkup, setLabel, setAccessibleName } from './i18n.js';
 import { createTextReader } from './history-text-view.js';
 import { createHistoryMediaView } from './history-media-view.js';
 import { textTimestamp } from './history-text.js';
@@ -6,12 +7,13 @@ const sourceLabels = { transcript: 'Transcript', ocr: 'OCR', captions: 'Caption'
 export const createKeywordEvidenceView = ({ root, api, appendLog }) => {
     const panel = document.createElement('section');
     panel.className = 'oj-stack pinefetch-keyword-evidence';
-    panel.setAttribute('aria-label', 'Keyword occurrences');
+    setAccessibleName(panel, 'Keyword occurrences');
     panel.innerHTML = `<div class="oj-cluster"><h4 class="oj-heading-3 oj-grow" tabindex="-1" data-evidence-title></h4><button type="button" class="oj-button oj-button-ghost" data-evidence-close>Close occurrences</button></div>
         <p class="oj-helper" role="status" data-evidence-status></p><ol class="oj-stack" data-evidence-list></ol><div class="oj-cluster"><button type="button" class="oj-button oj-button-ghost" data-evidence-prev>Previous occurrences</button><button type="button" class="oj-button oj-button-ghost" data-evidence-next>Next occurrences</button></div>
         <section class="oj-stack" data-evidence-context hidden><h4 class="oj-heading-3" data-source-title></h4><p class="oj-helper" data-source-notice></p><button type="button" class="oj-button oj-button-secondary" data-source-play hidden></button>
         <div class="pinefetch-history-media" data-source-player><div class="pinefetch-media-stage"><video controls playsinline preload="metadata" aria-label="Saved source video" hidden></video><img data-media-fallback alt="Selected local video frame" hidden><p class="oj-helper" data-media-status></p></div></div>
         <div class="oj-cluster"><label class="oj-field oj-grow">Search source text<input class="oj-input" type="search" data-source-search disabled></label><button type="button" class="oj-button oj-button-secondary" data-source-copy disabled>Copy All Text</button></div><p class="oj-helper" data-source-count></p><p class="oj-helper" role="status" data-source-status></p><div class="pinefetch-text-viewport" tabindex="0" aria-label="Original keyword source" data-source-viewport><ul class="pinefetch-text-entries" data-source-list></ul></div></section>`;
+    bindMarkup(panel);
     root.append(panel);
     panel.hidden = true;
     const element = name => panel.querySelector(`[data-${name}]`);
@@ -35,7 +37,7 @@ export const createKeywordEvidenceView = ({ root, api, appendLog }) => {
         appendLog,
     });
     const label = item =>
-        `${sourceLabels[item.source]}${item.language ? ` · ${item.language}` : ''}${item.timestamp_ms == null ? '' : ` · ${textTimestamp(item.timestamp_ms)}`}`;
+        `${t(sourceLabels[item.source])}${item.language ? ` · ${item.language}` : ''}${item.timestamp_ms == null ? '' : ` · ${textTimestamp(item.timestamp_ms)}`}`;
     const clearSource = () => {
         sourceRequest++;
         playback = null;
@@ -47,7 +49,7 @@ export const createKeywordEvidenceView = ({ root, api, appendLog }) => {
         clearSource();
         const request = ++sourceRequest;
         const id = entryId;
-        element('evidence-status').textContent = 'Loading the saved source…';
+        setLabel(element('evidence-status'), 'Loading the saved source…');
         try {
             const source = await api.getHistoryKeywordSource({
                 id,
@@ -60,26 +62,32 @@ export const createKeywordEvidenceView = ({ root, api, appendLog }) => {
                 `${label(item)}${source.format ? ` · ${source.format.toUpperCase()}` : ''}`;
             element('source-notice').textContent =
                 source.source_start_seconds > 0
-                    ? `Original source timing is preserved. The saved video starts at ${source.source_start_seconds}s.`
-                    : 'Original saved text. Search highlights and copying preserve the source.';
+                    ? t('Original source timing is preserved. The saved video starts at {{value}}s.', {
+                          value: source.source_start_seconds,
+                      })
+                    : t('Original saved text. Search highlights and copying preserve the source.');
             reader.set(source.text, { raw: true });
             const query = source.format === 'json3' ? source.text.slice(item.offset_utf16, item.end_utf16) : term;
             reader.reveal({ query, offset: item.offset_utf16 });
             const seconds = item.timestamp_ms == null ? null : item.timestamp_ms / 1000 - source.source_start_seconds;
             playback = seconds !== null && seconds >= 0 ? seconds : null;
             element('source-play').hidden = playback === null;
-            element('source-play').textContent = `Play saved video at ${textTimestamp((seconds || 0) * 1000)}`;
+            setLabel(element('source-play'), 'Play saved video at {{value}}', {
+                value: textTimestamp((seconds || 0) * 1000),
+            });
             element('source-player').hidden = true;
             element('evidence-status').textContent =
                 seconds !== null && seconds < 0
-                    ? 'This occurrence is before the retained video cut. Its original text is shown.'
+                    ? t('This occurrence is before the retained video cut. Its original text is shown.')
                     : '';
         } catch (error) {
             if (request !== sourceRequest || id !== entryId || panel.hidden) return;
             clearSource();
             appendLog(`[Keyword source] ${error}`, true);
-            element('evidence-status').textContent =
-                'The saved source could not be opened or changed. Refresh keywords and select the occurrence again.';
+            setLabel(
+                element('evidence-status'),
+                'The saved source could not be opened or changed. Refresh keywords and select the occurrence again.'
+            );
         }
     };
     const load = async () => {
@@ -88,8 +96,8 @@ export const createKeywordEvidenceView = ({ root, api, appendLog }) => {
         clearSource();
         panel.hidden = false;
         panel.setAttribute('aria-busy', 'true');
-        element('evidence-title').textContent = `Occurrences of “${term}”`;
-        element('evidence-status').textContent = 'Loading saved occurrences…';
+        setLabel(element('evidence-title'), 'Occurrences of “{{value}}”', { value: term });
+        setLabel(element('evidence-status'), 'Loading saved occurrences…');
         element('evidence-list').replaceChildren();
         element('evidence-prev').disabled = true;
         element('evidence-next').disabled = true;
@@ -100,15 +108,17 @@ export const createKeywordEvidenceView = ({ root, api, appendLog }) => {
             });
             if (request !== generation || id !== entryId) return;
             nextOffset = page.next_offset;
-            element('evidence-status').textContent =
-                `${page.total.toLocaleString()} occurrences${page.total ? ` · ${offset + 1}–${page.next_offset} shown` : ''}.`;
+            element('evidence-status').textContent = t('{{value}} occurrences{{second}}.', {
+                value: page.total.toLocaleString(uiLanguage()),
+                second: page.total ? t(' · {{value}} shown', { value: `${offset + 1}–${page.next_offset}` }) : '',
+            });
             const fragment = document.createDocumentFragment();
             for (const item of page.entries) {
                 const row = document.createElement('li');
                 const open = document.createElement('button');
                 open.type = 'button';
                 open.className = 'oj-button oj-button-ghost';
-                open.textContent = `${label(item)} · Show source`;
+                setLabel(open, '{{value}} · Show source', { value: label(item) });
                 open.addEventListener('click', () => void openSource(item));
                 const snippet = document.createElement('p');
                 snippet.className = 'oj-text';
@@ -122,7 +132,7 @@ export const createKeywordEvidenceView = ({ root, api, appendLog }) => {
         } catch (error) {
             if (request !== generation || id !== entryId) return;
             appendLog(`[Keyword occurrences] ${error}`, true);
-            element('evidence-status').textContent = 'Occurrences could not be loaded. Select the keyword to retry.';
+            setLabel(element('evidence-status'), 'Occurrences could not be loaded. Select the keyword to retry.');
         } finally {
             if (request === generation) panel.setAttribute('aria-busy', 'false');
         }

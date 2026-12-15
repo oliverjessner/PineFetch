@@ -1,3 +1,4 @@
+import { t, setLabel } from './i18n.js';
 import { confirmDialog, toast } from './vendor/oj/index.js';
 import { formatLocalDateTime } from './formatters.js';
 export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }) => {
@@ -38,19 +39,19 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
 
     const statusLabel = value => {
         const normalized = `${value || ''}`.trim().toLowerCase();
-        return normalized ? normalized.charAt(0).toUpperCase() + normalized.slice(1) : 'Stopped';
+        return normalized ? normalized.charAt(0).toUpperCase() + normalized.slice(1) : t('Stopped');
     };
 
     const setLinkDumpStatusText = (message, isError = false) => {
         if (!els.linkDumpServerStatusText) return;
-        els.linkDumpServerStatusText.textContent = message || '';
+        setLabel(els.linkDumpServerStatusText, message || '');
         els.linkDumpServerStatusText.classList.toggle('oj-status-error', Boolean(message && isError));
         els.linkDumpServerStatusText.classList.toggle('oj-status-success', Boolean(message && !isError));
     };
 
     const setLinkDumpSecretStatus = (message, isError = false) => {
         if (!els.linkDumpSecretStatus) return;
-        els.linkDumpSecretStatus.textContent = message || '';
+        setLabel(els.linkDumpSecretStatus, message || '');
         els.linkDumpSecretStatus.classList.toggle('oj-status-error', Boolean(message && isError));
         els.linkDumpSecretStatus.classList.toggle('oj-status-success', Boolean(message && !isError));
     };
@@ -61,7 +62,7 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
             state.linkDump = { ...state.linkDump, server_status: serverStatus };
         }
         const status = `${serverStatus.status || 'stopped'}`.toLowerCase();
-        els.linkDumpServerStatusBadge.textContent = statusLabel(status);
+        setLabel(els.linkDumpServerStatusBadge, statusLabel(status));
         els.linkDumpServerStatusBadge.classList.toggle('oj-badge-danger', status === 'error');
         els.linkDumpServerStatusBadge.classList.toggle('oj-badge-warning', status === 'stopped');
         els.linkDumpServerStatusBadge.classList.toggle('oj-badge-success', status === 'running');
@@ -70,7 +71,7 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
         if (status === 'running') {
             setLinkDumpStatusText('');
         } else if (status === 'error') {
-            setLinkDumpStatusText(serverStatus.error_message || 'Link Dump Server could not start.', true);
+            setLinkDumpStatusText(serverStatus.error_message || t('Link Dump Server could not start.'), true);
         } else {
             setLinkDumpStatusText('Link Dump Server is stopped.', false);
         }
@@ -96,13 +97,13 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
 
             const title = document.createElement('div');
             title.className = 'pinefetch-link-dump-secret-title';
-            title.textContent = connection.name || 'Link Dump Connection';
+            title.textContent = connection.name || t('Link Dump Connection');
 
             const meta = document.createElement('div');
             meta.className = 'pinefetch-link-dump-secret-meta';
             appendTextSpans(meta, [
-                `Created ${formatDateTime(connection.created_at)}`,
-                `Last used ${formatDateTime(connection.last_used_at)}`,
+                t('Created {{value}}', { value: formatDateTime(connection.created_at) }),
+                t('Last used {{value}}', { value: formatDateTime(connection.last_used_at) }),
             ]);
 
             content.append(title, meta);
@@ -115,17 +116,17 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
             badge.className = `oj-badge ${
                 status === 'active' ? 'oj-badge-success' : status === 'revoked' ? 'oj-badge-warning' : ''
             }`;
-            badge.textContent = statusLabel(status);
+            setLabel(badge, statusLabel(status));
             actions.appendChild(badge);
 
             if (status === 'active') {
                 const revokeBtn = document.createElement('button');
                 revokeBtn.className = 'oj-button oj-button-ghost';
                 revokeBtn.type = 'button';
-                revokeBtn.textContent = 'Revoke';
+                setLabel(revokeBtn, 'Revoke');
                 revokeBtn.disabled = secretMutationPending;
                 revokeBtn.onclick = () =>
-                    confirmConnectionAction(connection.id, 'Revoke', revokeLinkDumpSecret, revokeBtn);
+                    confirmConnectionAction(connection.id, t('Revoke'), revokeLinkDumpSecret, revokeBtn);
                 actions.appendChild(revokeBtn);
             }
 
@@ -133,10 +134,10 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
                 const deleteBtn = document.createElement('button');
                 deleteBtn.className = 'oj-button oj-button-danger';
                 deleteBtn.type = 'button';
-                deleteBtn.textContent = 'Delete';
+                setLabel(deleteBtn, 'Delete');
                 deleteBtn.disabled = secretMutationPending;
                 deleteBtn.onclick = () =>
-                    confirmConnectionAction(connection.id, 'Delete', deleteLinkDumpSecret, deleteBtn);
+                    confirmConnectionAction(connection.id, t('Delete'), deleteLinkDumpSecret, deleteBtn);
                 actions.appendChild(deleteBtn);
             }
 
@@ -179,7 +180,7 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
             try {
                 renderLinkDumpOverview(await api.getLinkDumpOverview());
             } catch (err) {
-                setLinkDumpStatusText(`Link Dump settings unavailable: ${err}`, true);
+                setLinkDumpStatusText(t('Link Dump settings unavailable: {{value}}', { value: err }), true);
                 appendLog(`[link-dump] ${err}`, true);
             }
         })().finally(() => {
@@ -206,7 +207,7 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
         if (!api.available || serverActionPending) return;
         const port = Number(els.linkDumpPort.value);
         if (!Number.isInteger(port) || port < 1 || port > 65535) {
-            setLinkDumpStatusText('Port must be between 1 and 65535.', true);
+            setLinkDumpStatusText(t('Port must be between 1 and 65535.'), true);
             return;
         }
         const enabled = Boolean(els.linkDumpServerEnabled.checked);
@@ -262,11 +263,13 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
             els.generatedLinkDumpSecret.value = generated.secret;
             els.generatedLinkDumpSecretPanel.hidden = false;
             els.linkDumpSecretName.value = '';
-            setLinkDumpSecretStatus('Secret generated.');
+            setLinkDumpSecretStatus(t('Secret generated.'));
             renderLinkDumpOverview(await api.getLinkDumpOverview(), { server: false });
         } catch (err) {
             setLinkDumpSecretStatus(
-                generatedSecret ? `Secret generated. Connections could not be refreshed: ${err}` : `${err}`,
+                generatedSecret
+                    ? t('Secret generated. Connections could not be refreshed: {{value}}', { value: err })
+                    : `${err}`,
                 true
             );
             appendLog(`[link-dump] ${err}`, true);
@@ -287,11 +290,12 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
                 state.generatedLinkDumpSecret = null;
                 els.generatedLinkDumpSecret.value = '';
                 els.generatedLinkDumpSecretPanel.hidden = true;
-                setLinkDumpSecretStatus('Secret copied.');
+                setLinkDumpSecretStatus(t('Secret copied.'));
             }
-            toast('Secret copied.', { type: 'success' });
+            toast(t('Secret copied.'), { type: 'success', dismissLabel: t('Dismiss notification') });
         } catch (err) {
-            if (state.generatedLinkDumpSecret === secret) setLinkDumpSecretStatus(`Copy failed: ${err}`, true);
+            if (state.generatedLinkDumpSecret === secret)
+                setLinkDumpSecretStatus(t('Copy failed: {{value}}', { value: err }), true);
             appendLog(`[copy] ${err}`, true);
         } finally {
             copyPending = false;
@@ -307,7 +311,7 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
             await linkDumpSyncPromise;
             const secrets = await api.revokeLinkDumpSecret({ id });
             renderLinkDumpSecrets(secrets);
-            setLinkDumpSecretStatus('Connection revoked.');
+            setLinkDumpSecretStatus(t('Connection revoked.'));
         } catch (err) {
             setLinkDumpSecretStatus(`${err}`, true);
             appendLog(`[link-dump] ${err}`, true);
@@ -323,7 +327,7 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
             await linkDumpSyncPromise;
             const secrets = await api.deleteLinkDumpSecret({ id });
             renderLinkDumpSecrets(secrets);
-            setLinkDumpSecretStatus('Connection deleted.');
+            setLinkDumpSecretStatus(t('Connection deleted.'));
         } catch (err) {
             setLinkDumpSecretStatus(`${err}`, true);
             appendLog(`[link-dump] ${err}`, true);
@@ -338,8 +342,13 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
         trigger.focus({ preventScroll: true });
         try {
             const confirmed = await confirmDialog({
-                title: `${label} connection?`,
-                message: `${label} this connection? Extensions using this secret will no longer be able to send links.`,
+                title: t(action === revokeLinkDumpSecret ? 'Revoke connection?' : 'Delete connection?'),
+                message: t(
+                    action === revokeLinkDumpSecret
+                        ? 'Revoke this connection? Extensions using this secret will no longer be able to send links.'
+                        : 'Delete this connection? Extensions using this secret will no longer be able to send links.'
+                ),
+                cancelLabel: t('Cancel'),
                 confirmLabel: label,
                 variant: 'danger',
             });
@@ -368,6 +377,9 @@ export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }
     };
 
     return Object.freeze({
+        updateLanguage() {
+            if (state.linkDump?.secrets) renderLinkDumpSecrets(state.linkDump.secrets);
+        },
         applyLinkDumpServerStatus,
         bindEvents,
         hasOverview: () => Boolean(state.linkDump?.settings && Array.isArray(state.linkDump?.secrets)),

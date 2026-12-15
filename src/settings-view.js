@@ -1,3 +1,4 @@
+import { setLabel, t } from './i18n.js';
 import { createDropdownChoice } from './dropdown-choice.js';
 import { createBrowserAuthentication } from './browser-authentication.js';
 import { createCodexDiagnostics } from './codex-diagnostics.js';
@@ -63,7 +64,7 @@ export const createSettingsView = ({
         const revision = ++saveFeedbackRevision;
         if (saveFeedbackTimer !== null) clearTimeout(saveFeedbackTimer);
         saveFeedbackTimer = null;
-        els.settingsSaveStatus.textContent = message;
+        setLabel(els.settingsSaveStatus, message);
         els.settingsSaveStatus.classList.toggle('oj-status-error', error);
         if (temporary) {
             saveFeedbackTimer = setTimeout(() => {
@@ -131,11 +132,11 @@ export const createSettingsView = ({
         ytDlpIndicator.className = checking ? 'oj-spinner' : 'oj-status-dot';
         if (checking) {
             ytDlpStatus.classList.remove('oj-status-success', 'oj-status-error', 'oj-status-warning');
-            els.ytDlpInstalledVersion.textContent = 'Checking…';
+            setLabel(els.ytDlpInstalledVersion, 'Checking…');
             els.ytDlpInstalledVersion.removeAttribute('title');
             els.ytDlpLatestVersion.textContent = '';
             els.ytDlpLatestVersion.hidden = true;
-            ytDlpRelease.textContent = 'Checking latest release…';
+            setLabel(ytDlpRelease, 'Checking latest release…');
         }
     };
 
@@ -146,12 +147,12 @@ export const createSettingsView = ({
             },
         });
         if (!response.ok) {
-            throw new Error(`latest version request failed (${response.status})`);
+            throw new Error(t('latest version request failed ({{value}})', { value: response.status }));
         }
         const payload = await response.json();
         const latest = parseLatestYtDlpVersion(payload);
         if (!latest) {
-            throw new Error('latest version missing from response');
+            throw new Error(t('latest version missing from response'));
         }
         return latest;
     };
@@ -168,10 +169,10 @@ export const createSettingsView = ({
 
         if (installedResult.status === 'fulfilled') {
             const installed = installedResult.value;
-            els.ytDlpInstalledVersion.textContent = `Installed · ${versionLabel(installed.version)}`;
+            setLabel(els.ytDlpInstalledVersion, 'Installed · {{value}}', { value: versionLabel(installed.version) });
             els.ytDlpInstalledVersion.title = installed.path;
         } else {
-            els.ytDlpInstalledVersion.textContent = 'Unavailable — check installation or Advanced';
+            setLabel(els.ytDlpInstalledVersion, 'Unavailable — check installation or Advanced');
             const reason = `${installedResult.reason || ''}`.trim();
             if (reason) els.ytDlpInstalledVersion.title = reason;
         }
@@ -180,21 +181,23 @@ export const createSettingsView = ({
 
         if (latestResult.status === 'fulfilled') {
             const latest = latestResult.value;
-            ytDlpRelease.textContent = `Latest release: ${versionLabel(latest)}`;
+            setLabel(ytDlpRelease, 'Latest release: {{value}}', { value: versionLabel(latest) });
             const updateAvailable =
                 installedResult.status === 'fulfilled' && isNewerYtDlpVersion(latest, installedResult.value.version);
-            els.ytDlpLatestVersion.textContent = updateAvailable ? `Update available: ${versionLabel(latest)}` : '';
+            setLabel(els.ytDlpLatestVersion, updateAvailable ? 'Update available: {{value}}' : '', {
+                value: versionLabel(latest),
+            });
             els.ytDlpLatestVersion.hidden = !updateAvailable;
         } else {
-            ytDlpRelease.textContent = 'Latest release unavailable. Check Again to retry.';
-            els.ytDlpLatestVersion.textContent = 'Update check unavailable';
+            setLabel(ytDlpRelease, 'Latest release unavailable. Check Again to retry.');
+            setLabel(els.ytDlpLatestVersion, 'Update check unavailable');
             els.ytDlpLatestVersion.hidden = false;
         }
     };
 
     const refreshYtDlpVersions = () => {
         if (!api.available) {
-            els.ytDlpInstalledVersion.textContent = 'Open PineFetch desktop';
+            setLabel(els.ytDlpInstalledVersion, 'Open PineFetch desktop');
             return Promise.resolve();
         }
         ytDlpVersionsChecked = true;
@@ -234,7 +237,7 @@ export const createSettingsView = ({
             updateDownloadOptionHints();
             if (isActive()) void refreshYtDlpVersionsOnce();
         } catch (err) {
-            setSaveFeedback(`Could not load settings: ${err}`, { error: true });
+            setSaveFeedback(t('Could not load settings: {{value}}', { value: err }), { error: true });
             appendLog(`[config] ${err}`, true);
         }
     };
@@ -261,7 +264,7 @@ export const createSettingsView = ({
             try {
                 config = await api.getConfig();
             } catch (err) {
-                setSaveFeedback(`Could not load settings: ${err}`, { error: true });
+                setSaveFeedback(t('Could not load settings: {{value}}', { value: err }), { error: true });
                 appendLog(`[config] ${err}`, true);
                 return false;
             }
@@ -270,7 +273,7 @@ export const createSettingsView = ({
         config = { ...config, ...patch };
         const localRevision = ++configLocalRevision;
         const revision = ++configSaveRevision;
-        setSaveFeedback('Saving changes…');
+        setSaveFeedback(t('Saving changes…'));
 
         const queuedSave = configSaveQueue.then(() => api.patchConfig({ changes: patch }));
         configSaveQueue = queuedSave.catch(() => {});
@@ -286,10 +289,10 @@ export const createSettingsView = ({
                 const appliesToNewDownloads = keys.some(key => newDownloadSettings.has(key));
                 setSaveFeedback(
                     transcriptionOnly
-                        ? 'Saved for new transcriptions.'
+                        ? t('Saved for new transcriptions.')
                         : appliesToNewDownloads
-                          ? 'Saved for new downloads.'
-                          : 'Saved.',
+                          ? t('Saved for new downloads.')
+                          : t('Saved.'),
                     { temporary: true }
                 );
             }
@@ -298,25 +301,25 @@ export const createSettingsView = ({
             appendLog(`[config] ${err}`, true);
             if (revision === configSaveRevision) {
                 await syncConfig();
-                setSaveFeedback(`Could not save changes: ${err}`, { error: true });
+                setSaveFeedback(t('Could not save changes: {{value}}', { value: err }), { error: true });
             }
             return false;
         }
     };
 
     const setOutputDirStatus = (message, isError = false) => {
-        els.outputDirStatus.textContent = message;
+        setLabel(els.outputDirStatus, message);
         els.outputDirStatus.hidden = !message;
         els.outputDirStatus.classList.toggle('oj-status-error', isError);
     };
 
     const saveOutputDir = async value => {
         const revision = ++outputDirSaveRevision;
-        setOutputDirStatus('Saving download folder…');
+        setOutputDirStatus(t('Saving download folder…'));
         const saved = await saveSettings({ default_output_dir: value.trim() || null });
         if (revision !== outputDirSaveRevision) return;
         setOutputDirStatus(
-            saved ? 'Download folder saved. Applies to new downloads.' : 'Could not save download folder.',
+            saved ? t('Download folder saved. Applies to new downloads.') : t('Could not save download folder.'),
             !saved
         );
     };
@@ -330,7 +333,7 @@ export const createSettingsView = ({
             }
         } catch (err) {
             appendLog(`[dir] ${err}`, true);
-            setOutputDirStatus(`Could not choose download folder: ${err}`, true);
+            setOutputDirStatus(t('Could not choose download folder: {{value}}', { value: err }), true);
         }
     };
 
@@ -344,7 +347,7 @@ export const createSettingsView = ({
         } catch (err) {
             appendLog(`[open] ${err}`, true);
             if (revision === outputDirOpenRevision && els.outputDir.value.trim() === path)
-                setOutputDirStatus(`Could not open download folder: ${err}`, true);
+                setOutputDirStatus(t('Could not open download folder: {{value}}', { value: err }), true);
         }
     };
 

@@ -1,3 +1,4 @@
+import { language as uiLanguage, t } from './i18n.js';
 const formatDuration = seconds => {
     if (!seconds && seconds !== 0) return '-';
 
@@ -17,7 +18,7 @@ const formatFileSize = bytes => {
     const unitIndex = Math.min(Math.floor(Math.log(size) / Math.log(1024)), units.length - 1);
     const value = size / 1024 ** unitIndex;
     const precision = unitIndex === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
-    return `${value.toFixed(precision)} ${units[unitIndex]}`;
+    return `${value.toLocaleString(uiLanguage(), { minimumFractionDigits: precision, maximumFractionDigits: precision, useGrouping: false })} ${units[unitIndex]}`;
 };
 
 const formatMediaTime = milliseconds => {
@@ -31,7 +32,7 @@ const formatMediaTime = milliseconds => {
 const formatHistorySource = source => {
     const name = `${source || 'unknown'}`.trim().toLowerCase();
     const known = {
-        local: 'Local File',
+        local: t('Local File'),
         youtube: 'YouTube',
         tiktok: 'TikTok',
         instagram: 'Instagram',
@@ -41,7 +42,7 @@ const formatHistorySource = source => {
         reddit: 'Reddit',
         x: 'X',
     };
-    return known[name] || (name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Unknown');
+    return known[name] || (name ? name.charAt(0).toUpperCase() + name.slice(1) : t('Unknown'));
 };
 
 const formatUploadDate = value => {
@@ -52,7 +53,7 @@ const formatUploadDate = value => {
 };
 
 const formatLocalDateTime = date => {
-    return date.toLocaleString([], {
+    return date.toLocaleString(uiLanguage(), {
         year: 'numeric',
         month: 'short',
         day: 'numeric',

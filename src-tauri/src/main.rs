@@ -2,7 +2,10 @@ use crate::browser_import::start_link_dump_server_from_settings;
 use crate::browser_import::stop_link_dump_server;
 use crate::state::AppState;
 use crate::worker::stop_active_download_on_exit;
-use tauri::Manager;
+use tauri::{Listener, Manager};
+
+#[derive(Default)]
+struct GermanUi(std::sync::atomic::AtomicBool);
 
 mod about;
 mod accounts;
@@ -153,6 +156,28 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
             app.manage(state);
+            app.manage(GermanUi::default());
+            let handle = app.handle().clone();
+            app.listen("app:language", move |event| {
+                let german = match event.payload() {
+                    r#""de""# => true,
+                    r#""en""# => false,
+                    _ => return,
+                };
+                handle
+                    .state::<GermanUi>()
+                    .0
+                    .store(german, std::sync::atomic::Ordering::Relaxed);
+                if let Some(item) = handle.try_state::<tauri::menu::MenuItem<tauri::Wry>>() {
+                    let _ = item.set_text(if german {
+                        "Über PineFetch"
+                    } else {
+                        "About PineFetch"
+                    });
+                }
+                #[cfg(target_os = "macos")]
+                let _ = handle.run_on_main_thread(move || dock_menu::set_language(german));
+            });
             app.manage(navigation::NavigationState::default());
             #[cfg(target_os = "macos")]
             if let Err(err) = dock_menu::install(app) {

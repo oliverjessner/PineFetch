@@ -95,8 +95,8 @@ async function assertTheme(page, theme, saved) {
         value => globalThis.document.documentElement.getAttribute('data-oj-theme') === value,
         theme
     );
-    assert.equal(await page.locator('#themeToggle').getAttribute('aria-label'), 'Dark theme');
-    assert.equal(await page.locator('#themeToggle').getAttribute('aria-pressed'), String(theme === 'dark'));
+    const chosen = page.locator('#settingsAppearancePanel input[type=radio]:checked');
+    assert.deepEqual(await chosen.evaluateAll(nodes => nodes.map(node => node.value)), [saved || 'system', 'en']);
     assert.equal(await page.evaluate(() => globalThis.localStorage.getItem('oj-theme')), saved);
     assert.equal(
         await page
@@ -105,8 +105,6 @@ async function assertTheme(page, theme, saved) {
         theme === 'light' ? '#007d68' : '#5af4d4',
         'PineFetch branding must remain active in both themes'
     );
-    assert.equal(await page.locator('#themeToggle [data-oj-theme-icon="light"]').isVisible(), theme === 'light');
-    assert.equal(await page.locator('#themeToggle [data-oj-theme-icon="dark"]').isVisible(), theme === 'dark');
 }
 
 async function assertSemantic(page, selector, properties, pseudo = null) {
@@ -175,7 +173,8 @@ async function checkBeforeStyles(browser, engine, theme) {
         // A deferred/module bootstrap, or a classic script placed after CSS, cannot pass this.
         await page.waitForFunction(
             value => globalThis.document.documentElement.getAttribute('data-oj-theme') === value,
-            theme
+            theme,
+            { polling: 25 } // WebKit can defer animation frames until blocking CSS arrives.
         );
         assert.equal(await page.evaluate(() => globalThis.document.styleSheets.length), 0);
         assert.equal(await page.evaluate(() => globalThis.__pinefetchScreenshot.ready), false);
@@ -207,6 +206,66 @@ async function checkBeforeStyles(browser, engine, theme) {
         mainGate.resolve();
         await context.close();
     }
+}
+
+async function checkLanguages(page) {
+    const panel = page.locator('#settingsAppearancePanel');
+    const choose = lang => panel.locator('label:has(input[value="' + lang + '"])').click();
+    assert.equal(await panel.locator('.oj-app-settings').count(), 1);
+    assert.equal(await panel.locator('img').getAttribute('src'), 'images/logo.png');
+    assert.equal(await panel.locator('.oj-app-settings-identity h2').textContent(), 'PineFetch');
+    assert.equal(await panel.locator('.oj-app-settings-identity .oj-caption').textContent(), version);
+    const preferences = () =>
+        page.evaluate(() =>
+            ['magicImportEnabled', 'idImportEnabled', 'saveCaptions', 'saveThumbnails', 'notificationsEnabled'].map(
+                id => globalThis.document.getElementById(id).checked
+            )
+        );
+    const saved = await preferences();
+    await page.evaluate(() => {
+        globalThis.localStorage.setItem('test-unrelated', 'History');
+        globalThis.document.getElementById('urlInput').value = 'Settings';
+    });
+    await choose('de');
+    assert.equal(await page.locator('html').getAttribute('lang'), 'de');
+    assert.equal(await page.evaluate(() => globalThis.localStorage.getItem('pinefetch-language')), 'de');
+    assert.equal(await page.evaluate(() => globalThis.localStorage.getItem('oj-theme')), 'light');
+    assert.equal(await page.evaluate(() => globalThis.localStorage.getItem('test-unrelated')), 'History');
+    assert.equal(await page.locator('#urlInput').inputValue(), 'Settings');
+    assert.deepEqual(await preferences(), saved);
+    assert.equal(await panel.getByRole('radio', { name: 'Hell' }).isChecked(), true);
+    assert.equal(await page.locator('#viewHistoryBtn').innerText(), 'Verlauf');
+    assert.equal(await page.locator('#historySearchInput').getAttribute('placeholder'), 'Titel suchen');
+    assert.equal(await page.locator('#queueAutoStartBtn').textContent(), 'Autostart aus');
+    assert.equal(await page.locator('#historyDetailsTitle').innerText(), 'Videodetails');
+    assert.equal(await page.locator('#fasterWhisperModelValue').textContent(), 'Schnell (base)');
+    await panel.getByRole('button', { name: 'Über PineFetch' }).click();
+    const modal = page.locator('dialog.oj-about-modal[open]');
+    await modal.waitFor();
+    assert.equal(await page.locator('.oj-about-modal').count(), 1);
+    await modal.getByRole('button', { name: 'Schließen' }).click();
+    await page.locator('#viewTagsBtn').click();
+    await page.getByRole('button', { name: 'Tag Theme fixture öffnen' }).waitFor();
+    await page.locator('[data-tags-create]').click();
+    await page.getByRole('dialog', { name: 'Tag erstellen' }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await ready(page);
+    assert.equal(await page.locator('html').getAttribute('lang'), 'de');
+    assert.match(await page.locator('#presetValue').innerText(), /Beste Qualität/);
+    await appearance(page);
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.waitForFunction(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth);
+    assert.equal(await page.locator('#settingsCategories').getAttribute('aria-orientation'), 'horizontal');
+    assert(await panel.evaluate(node => node.scrollWidth <= node.clientWidth));
+    await page.setViewportSize({ width: 1400, height: 960 });
+    await choose('en');
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+    assert.equal(await page.locator('#viewHistoryBtn').innerText(), 'History');
+    assert.equal(await page.locator('#queueAutoStartBtn').textContent(), 'Auto-start: off');
+    await panel.getByRole('button', { name: 'About PineFetch' }).click();
+    await modal.getByRole('button', { name: 'Close' }).click();
+    await assertTheme(page, 'light', 'light');
 }
 
 async function checkViews(page, theme, engine) {
@@ -247,7 +306,7 @@ async function checkViews(page, theme, engine) {
         'Appearance must fit a narrow window'
     );
     assert.equal(await page.locator('#settingsCategories').getAttribute('aria-orientation'), 'horizontal');
-    assert(await page.locator('#themeToggle').isVisible());
+    assert(await page.getByRole('radio', { name: 'System' }).isVisible());
     await snapshot(page, engine + '-' + theme + '-appearance-390');
     await page.setViewportSize({ width: 1400, height: 960 });
 }
@@ -273,7 +332,7 @@ try {
                 await page.emulateMedia({ colorScheme: 'dark' });
                 await assertTheme(page, 'dark', null);
                 await checkViews(page, 'dark', engine.name());
-                await page.locator('#themeToggle').click();
+                await page.locator('#settingsAppearancePanel label').filter({ hasText: 'Light' }).click();
                 await assertTheme(page, 'light', 'light');
                 await checkViews(page, 'light', engine.name());
                 // Explicit choice remains active as the OS changes in either direction.
@@ -281,16 +340,21 @@ try {
                 await assertTheme(page, 'light', 'light');
                 await page.emulateMedia({ colorScheme: 'dark' });
                 await assertTheme(page, 'light', 'light');
-                await page.locator('#themeToggle').focus();
-                await page.keyboard.press('Enter');
+                await page.getByRole('radio', { name: 'Light' }).focus();
+                await page.keyboard.press('ArrowRight');
                 await assertTheme(page, 'dark', 'dark');
-                await page.keyboard.press('Space');
+                await page.keyboard.press('ArrowLeft');
+                await assertTheme(page, 'light', 'light');
+                await page.keyboard.press('ArrowLeft');
+                await assertTheme(page, 'dark', null);
+                await page.keyboard.press('ArrowRight');
                 await assertTheme(page, 'light', 'light');
                 await page.reload();
                 await ready(page);
                 await appearance(page);
                 await assertTheme(page, 'light', 'light');
                 await page.waitForFunction(() => globalThis.__themeEvidence.firstStyledFrame !== null);
+                await checkLanguages(page);
                 savedState = await context.storageState();
                 assert.deepEqual(errors, []);
             } finally {

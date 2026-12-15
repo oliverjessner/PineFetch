@@ -133,14 +133,9 @@ body {
     grid-template-columns: minmax(0, 1fr);
 }
 
-.pinefetch-split.pinefetch-settings-active .pinefetch-panel-right {
-    display: none;
-}
-
+.pinefetch-split.pinefetch-settings-active .pinefetch-panel-right,
 .pinefetch-split.pinefetch-settings-active .pinefetch-panel-left > .oj-section-header {
-    width: 100%;
-    max-width: 1100px;
-    margin: 0;
+    display: none;
 }
 
 .pinefetch-panel {

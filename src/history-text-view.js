@@ -1,3 +1,4 @@
+import { language as uiLanguage, t, setLabel } from './i18n.js';
 import { createTextPagination } from './text-pagination.js';
 import { textSections, sectionMatches, documentMatches } from './large-text.js';
 import { searchKey } from './unicode-search.js';
@@ -53,11 +54,11 @@ export const copyAllText = async ({
         await navigator.clipboard.writeText(text);
         if (!isCurrent()) return false;
         status.textContent = '';
-        toast(successMessage, { type: 'success' });
+        toast(t(successMessage), { type: 'success', dismissLabel: t('Dismiss notification') });
         return true;
     } catch (error) {
         appendLog?.(`[History copy] ${error}`, true);
-        if (isCurrent()) status.textContent = errorMessage;
+        if (isCurrent()) setLabel(status, errorMessage);
         return false;
     }
 };
@@ -71,7 +72,10 @@ export const createTextEntry = (row, query = '', ranges) => {
     time.textContent = row.time === null ? '—' : textTimestamp(row.time);
     time.disabled = row.time === null;
     if (row.time !== null) time.title = textTimestamp(row.time);
-    time.setAttribute('aria-label', row.time === null ? 'Text without timestamps' : `Go to ${textTimestamp(row.time)}`);
+    time.setAttribute(
+        'aria-label',
+        row.time === null ? t('Text without timestamps') : t('Go to {{value}}', { value: textTimestamp(row.time) })
+    );
     const text = document.createElement('p');
     text.className = 'oj-text';
     highlightText(text, row.text, query, ranges);
@@ -107,7 +111,7 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
                 isCurrent,
                 status,
                 appendLog,
-                successMessage: 'Selected text copied.',
+                successMessage: t('Selected text copied.'),
             }),
         copyCitation: (text, isCurrent) =>
             copyAllText({
@@ -115,8 +119,8 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
                 isCurrent,
                 status,
                 appendLog,
-                successMessage: 'Citation copied.',
-                errorMessage: 'Citation could not be copied. Try again.',
+                successMessage: t('Citation copied.'),
+                errorMessage: t('Citation could not be copied. Try again.'),
             }),
     });
     const pager = createTextPagination(viewport, () => {
@@ -164,13 +168,13 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
         input.disabled = !source;
         count.textContent = source
             ? query
-                ? `${visible.length.toLocaleString()} ${visible.length === 1 ? 'entry' : 'entries'} found`
-                : `${rows.length.toLocaleString()} ${rows.length === 1 ? 'entry' : 'entries'}`
+                ? `${visible.length.toLocaleString(uiLanguage())} ${visible.length === 1 ? t('entry') : t('entries')} ${t('found')}`
+                : `${rows.length.toLocaleString(uiLanguage())} ${rows.length === 1 ? t('entry') : t('entries')}`
             : '';
         if (source && !visible.length) {
             const empty = document.createElement('li');
             empty.className = 'oj-helper';
-            empty.textContent = 'No text matches your search.';
+            setLabel(empty, 'No text matches your search.');
             list.append(empty);
         }
         if (!visible.some(row => row.id === selected)) selected = null;

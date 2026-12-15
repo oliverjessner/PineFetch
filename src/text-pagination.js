@@ -1,10 +1,11 @@
+import { language as uiLanguage, setLabel, setAccessibleName } from './i18n.js';
 export const createTextPagination = (viewport, onChange, size = 200) => {
     let start = 0;
     let total = 0;
     const controls = document.createElement('div');
     controls.className = 'oj-cluster pinefetch-text-pagination';
     controls.setAttribute('role', 'group');
-    controls.setAttribute('aria-label', 'Text pages');
+    setAccessibleName(controls, 'Text pages');
     const previous = document.createElement('button');
     const next = document.createElement('button');
     const label = document.createElement('span');
@@ -16,7 +17,7 @@ export const createTextPagination = (viewport, onChange, size = 200) => {
     ]) {
         button.type = 'button';
         button.className = 'oj-button oj-button-ghost oj-button-compact';
-        button.textContent = text;
+        setLabel(button, text);
         button.addEventListener('click', () => {
             start = Math.max(0, Math.min(Math.max(0, Math.ceil(total / size) - 1) * size, start + direction * size));
             viewport.scrollTop = 0;
@@ -47,7 +48,11 @@ export const createTextPagination = (viewport, onChange, size = 200) => {
             controls.hidden = total <= size;
             previous.disabled = start === 0;
             next.disabled = start + size >= total;
-            label.textContent = `${(start + 1).toLocaleString()}–${Math.min(start + size, total).toLocaleString()} of ${total.toLocaleString()}`;
+            setLabel(label, '{{value}}–{{second}} of {{third}}', {
+                value: (start + 1).toLocaleString(uiLanguage()),
+                second: Math.min(start + size, total).toLocaleString(uiLanguage()),
+                third: total.toLocaleString(uiLanguage()),
+            });
             return rows.slice(start, start + size);
         },
     };

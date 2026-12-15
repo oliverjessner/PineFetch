@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { textTimestamp } from './history-text.js';
 import { citationSourceLink } from './url-utils.js';
 
@@ -86,7 +87,7 @@ export const formatSimpleCitation = (pieces, context = {}) => {
     const timing = citationTiming(pieces, context);
     const timestamp = timing
         ? textTimestamp(Math.floor(timing.start / 1000) * 1000).slice(0, -4)
-        : 'Timestamps unavailable';
+        : t('Timestamps unavailable');
     const link = citationSourceLink(context.url);
     return [`“${excerpt}”`, timestamp, link || basename(context.filename)].filter(Boolean).join(' ');
 };
@@ -98,19 +99,19 @@ export const formatCitation = (pieces, context = {}) => {
     const link = citationSourceLink(context.url, timing?.basis === 'source' ? timing.start / 1000 : null);
     const lines = [`“${excerpt}”`, ''];
     const title = sourceTitle(context);
-    if (title) lines.push(`Source: ${title}`);
+    if (title) lines.push(t('Source: {{value}}', { value: title }));
     const filename = basename(context.filename);
-    if (!link && filename && filename !== title) lines.push(`File: ${filename}`);
-    if (context.publisher) lines.push(`Published by: ${context.publisher}`);
+    if (!link && filename && filename !== title) lines.push(t('File: {{value}}', { value: filename }));
+    if (context.publisher) lines.push(t('Published by: {{value}}', { value: context.publisher }));
     if (timing) {
         const range = `${textTimestamp(timing.start)}${timing.end === null ? '' : `–${textTimestamp(timing.end)}`}`;
-        const details = [timing.precision === 'word' && 'word timestamps', timing.basis === 'file' && 'file time']
+        const details = [timing.precision === 'word' && t('word timestamps'), timing.basis === 'file' && t('file time')]
             .filter(Boolean)
             .join('; ');
-        lines.push(`Time: ${range}${details ? ` (${details})` : ''}`);
-    } else lines.push('Time: Timestamps unavailable');
+        lines.push(t('Time: {{value}}{{second}}', { value: range, second: details ? ` (${details})` : '' }));
+    } else lines.push(t('Time: Timestamps unavailable'));
     if (link) lines.push(`Link: ${link}`);
     const textSource = [context.textSource, context.language].filter(Boolean).join(', ');
-    if (textSource) lines.push(`Text source: ${textSource}`);
+    if (textSource) lines.push(t('Text source: {{value}}', { value: textSource }));
     return lines.join('\n');
 };

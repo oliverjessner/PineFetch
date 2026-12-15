@@ -1,3 +1,4 @@
+import { setLabel, t } from './i18n.js';
 const safeMediaSuffix = /\.(?:mp4|mov|mkv|webm|avi|m4v|mp3|wav|m4a|flac|aac|ogg|opus)$/i;
 export const canOpenImportedFile = entry =>
     safeMediaSuffix.test(entry?.filename || '') && safeMediaSuffix.test(entry?.output_path || '');
@@ -60,7 +61,7 @@ export const createHistoryMediaView = ({ root, api, onTime = () => {}, appendLog
     const fallbackPlayer = message => {
         localState = 'unavailable';
         stopVideo();
-        status.textContent = message;
+        setLabel(status, message);
         renderFallback();
         notifyUnavailable();
     };
@@ -68,7 +69,7 @@ export const createHistoryMediaView = ({ root, api, onTime = () => {}, appendLog
         let url;
         try {
             url = source?.path && api.fileSource(source.path);
-            if (!url) throw new Error('The local playback file could not be opened.');
+            if (!url) throw new Error(t('The local playback file could not be opened.'));
         } catch (error) {
             releaseLease(source?.lease_id);
             throw error;
@@ -88,7 +89,7 @@ export const createHistoryMediaView = ({ root, api, onTime = () => {}, appendLog
     };
     const recoverPlayback = async () => {
         if (compatibilityAttempted) {
-            fallbackPlayer('The local media could not be loaded. Reopen this tab to try again.');
+            fallbackPlayer(t('The local media could not be loaded. Reopen this tab to try again.'));
             return;
         }
         compatibilityAttempted = true;
@@ -96,7 +97,7 @@ export const createHistoryMediaView = ({ root, api, onTime = () => {}, appendLog
         if (localState === 'ready' && Number.isFinite(video.currentTime)) pending = video.currentTime;
         localState = 'preparing';
         stopVideo();
-        status.textContent = 'Preparing local media for playback… This can take a few minutes.';
+        setLabel(status, 'Preparing local media for playback… This can take a few minutes.');
         renderFallback();
         notifyUnavailable();
         try {
@@ -105,12 +106,12 @@ export const createHistoryMediaView = ({ root, api, onTime = () => {}, appendLog
                 releaseLease(source?.lease_id);
                 return;
             }
-            status.textContent = 'Loading local playback media…';
+            setLabel(status, 'Loading local playback media…');
             loadVideo(source, request);
         } catch (error) {
             appendLog(`[local playback] ${error}`, true);
             if (request === revision)
-                fallbackPlayer('The media could not be prepared for local playback. See Settings → Terminal Log.');
+                fallbackPlayer(t('The media could not be prepared for local playback. See Settings → Terminal Log.'));
         }
     };
     const seek = seconds => {
@@ -156,13 +157,13 @@ export const createHistoryMediaView = ({ root, api, onTime = () => {}, appendLog
             pending = 0;
             image = '';
             root.classList.toggle('pinefetch-audio-player', entry?.medium === 'audio');
-            video.setAttribute('aria-label', entry?.medium === 'audio' ? 'Saved audio' : 'Saved video');
+            video.setAttribute('aria-label', entry?.medium === 'audio' ? t('Saved audio') : t('Saved video'));
             video.removeAttribute('poster');
             stopVideo();
             fallback.removeAttribute('src');
             fallback.hidden = true;
             status.hidden = false;
-            status.textContent = 'Select a timestamp to navigate the saved media.';
+            setLabel(status, 'Select a timestamp to navigate the saved media.');
         },
         activate: async () => {
             if (requested || !entry?.id) return;
@@ -171,7 +172,7 @@ export const createHistoryMediaView = ({ root, api, onTime = () => {}, appendLog
             unavailableNotified = false;
             const request = revision;
             status.hidden = false;
-            status.textContent = 'Loading saved media…';
+            setLabel(status, 'Loading saved media…');
             try {
                 const source = await api.getHistoryMedia({ id: entry.id });
                 if (request !== revision) {
@@ -180,7 +181,7 @@ export const createHistoryMediaView = ({ root, api, onTime = () => {}, appendLog
                 }
                 if (!source?.path) {
                     releaseLease(source?.lease_id);
-                    fallbackPlayer('The saved media could not be opened. Check that the local file is available.');
+                    fallbackPlayer(t('The saved media could not be opened. Check that the local file is available.'));
                     return;
                 }
                 loadVideo(source, request);
@@ -189,8 +190,12 @@ export const createHistoryMediaView = ({ root, api, onTime = () => {}, appendLog
                 if (request === revision)
                     fallbackPlayer(
                         entry?.source === 'local'
-                            ? 'The imported media is unavailable. Check its location or locate a missing reference from Overview.'
-                            : 'No saved video is available. Keep the video with the transcript or download the video to play it here.'
+                            ? t(
+                                  'The imported media is unavailable. Check its location or locate a missing reference from Overview.'
+                              )
+                            : t(
+                                  'No saved video is available. Keep the video with the transcript or download the video to play it here.'
+                              )
                     );
             }
         },

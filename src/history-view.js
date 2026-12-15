@@ -1,3 +1,4 @@
+import { language as uiLanguage, t, setLabel } from './i18n.js';
 import { createTagController } from './tags.js';
 import { createTagsView } from './tags-view.js';
 import { createHistoryFilters } from './history-filters.js';
@@ -116,7 +117,7 @@ export const createHistoryView = ({
                     row.querySelector('[data-tag-history-id]')?.replaceWith(tags.chips(row.dataset.historyId));
         } catch (error) {
             appendLog(`[Tags] ${error}`, true);
-            setHistoryActionStatus('Tag labels could not be refreshed. Reopen History to retry.', true);
+            setHistoryActionStatus(t('Tag labels could not be refreshed. Reopen History to retry.'), true);
         }
     };
     let tagOptionsRequest = 0;
@@ -128,7 +129,7 @@ export const createHistoryView = ({
             if (request !== tagOptionsRequest) return;
             const selected = state.historyTagId;
             els.historyTagFilter.replaceChildren(
-                new Option('All Tags', ''),
+                new Option(t('All Tags'), ''),
                 ...definitions.map(tag => new Option(tag.name, tag.id))
             );
             state.historyTagId = definitions.some(tag => tag.id === selected) ? selected : null;
@@ -148,7 +149,7 @@ export const createHistoryView = ({
         clear: () => {
             state.historySearchField = 'title';
             searchFieldChoice.setValue('title');
-            els.historySearchInput.placeholder = 'Search titles';
+            els.historySearchInput.placeholder = t('Search titles');
             state.historySource = '';
             sourceChoice.setValue('');
             state.historyExactUser = false;
@@ -236,7 +237,7 @@ export const createHistoryView = ({
         if (!tagPage) tagsView?.deactivate();
         for (const button of tagBackButtons) {
             button.hidden = !(detail || account) || !state.tagContext;
-            button.textContent = `Back to ${state.tagContext?.name || 'Tag'}`;
+            setLabel(button, 'Back to {{value}}', { value: state.tagContext?.name || 'Tag' });
         }
         els.historyAccountView.hidden = !account;
         els.historyDetailsView.hidden = !detail;
@@ -259,13 +260,13 @@ export const createHistoryView = ({
         const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
         if (diffDays === 0) {
-            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            return date.toLocaleTimeString(uiLanguage(), { hour: '2-digit', minute: '2-digit' });
         } else if (diffDays === 1) {
-            return 'Yesterday';
+            return t('Yesterday');
         } else if (diffDays < 7) {
-            return date.toLocaleDateString([], { weekday: 'short' });
+            return date.toLocaleDateString(uiLanguage(), { weekday: 'short' });
         } else {
-            return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+            return date.toLocaleDateString(uiLanguage(), { month: 'short', day: 'numeric' });
         }
     };
 
@@ -290,7 +291,7 @@ export const createHistoryView = ({
         state.historyLoading = isLoading;
         els.loadMoreHistoryBtn.disabled = isLoading;
         updateHistoryMutationControls();
-        els.loadMoreHistoryBtn.textContent = isLoading ? 'Loading...' : 'Load more';
+        setLabel(els.loadMoreHistoryBtn, isLoading ? 'Loading...' : 'Load more');
     };
 
     const canReturnHistoryFocus = (context, opener) =>
@@ -318,7 +319,9 @@ export const createHistoryView = ({
 
     const updateHistoryResultCount = () => {
         const hasCount = Boolean(state.historyQuery || state.historyTagId) && state.historyTotalCount !== null;
-        els.historyResultCount.textContent = hasCount ? `${state.historyTotalCount.toLocaleString()} found` : '';
+        els.historyResultCount.textContent = hasCount
+            ? t('{{value}} found', { value: state.historyTotalCount.toLocaleString(uiLanguage()) })
+            : '';
         els.historyResultCount.hidden = !isActive() || state.page !== 'list' || !hasCount;
     };
 
@@ -328,7 +331,7 @@ export const createHistoryView = ({
     };
 
     const setHistoryActionStatus = (message, isError = false) => {
-        els.historyActionStatus.textContent = message;
+        setLabel(els.historyActionStatus, message);
         els.historyActionStatus.hidden = !message;
         els.historyActionStatus.classList.toggle('oj-status-error', isError);
         els.historyActionStatus.classList.toggle('oj-status-success', Boolean(message && !isError));
@@ -347,7 +350,7 @@ export const createHistoryView = ({
             const icon = createPlatformIcon(entry?.source);
             if (icon) name.prepend(icon);
             const value = document.createElement('strong');
-            value.textContent = count.toLocaleString();
+            value.textContent = count.toLocaleString(uiLanguage());
             row.append(name, value);
             fragment.appendChild(row);
         }
@@ -392,7 +395,7 @@ export const createHistoryView = ({
         try {
             const stats = await api.getHistoryStats();
             if (request !== historyStatsRequest || requestedRevision !== state.historyRevision) return;
-            els.historyVideoCount.textContent = Number(stats?.video_count || 0).toLocaleString();
+            els.historyVideoCount.textContent = Number(stats?.video_count || 0).toLocaleString(uiLanguage());
             els.historyTotalSize.textContent = formatFileSize(stats?.total_file_size_bytes);
             els.historyTotalDuration.textContent = formatDuration(Number(stats?.total_duration_seconds || 0));
             renderHistorySources(stats?.source_counts);
@@ -432,7 +435,7 @@ export const createHistoryView = ({
         const openBtn = document.createElement('button');
         openBtn.type = 'button';
         openBtn.className = 'pinefetch-history-open-btn';
-        openBtn.setAttribute('aria-label', `Open video details: ${entryLabel}`);
+        openBtn.setAttribute('aria-label', t('Open video details: {{value}}', { value: entryLabel }));
         openBtn.setAttribute('aria-haspopup', 'menu');
         openBtn.setAttribute('aria-controls', 'historyContextMenu');
 
@@ -461,11 +464,11 @@ export const createHistoryView = ({
             name.textContent = sourceLabel.title;
             sourceLabel.append(sourceIcon, name);
         } else {
-            sourceLabel.textContent = sourceLabel.title;
+            setLabel(sourceLabel, sourceLabel.title);
         }
         const medium = document.createElement('span');
         medium.className = 'pinefetch-history-meta-group';
-        medium.append(sourceLabel, document.createTextNode(entry.medium || ''));
+        medium.append(sourceLabel, document.createTextNode(t(entry.medium || '')));
         meta.append(medium);
         const appendMeta = (text, className) => {
             if (!text) return;
@@ -483,9 +486,9 @@ export const createHistoryView = ({
             meta.append(group);
         };
         const uploadDate = formatUploadTimestamp(entry.timestamp) || formatUploadDate(entry.upload_date);
-        appendMeta(entry.uploader ? `by ${entry.uploader}` : '', 'pinefetch-history-creator');
+        appendMeta(entry.uploader ? t('by {{creator}}', { creator: entry.uploader }) : '', 'pinefetch-history-creator');
         appendMeta(entry.filename || '', 'pinefetch-history-filename');
-        appendMeta(uploadDate ? `uploaded ${uploadDate}` : '', 'pinefetch-history-upload-date');
+        appendMeta(uploadDate ? t('uploaded {{date}}', { date: uploadDate }) : '', 'pinefetch-history-upload-date');
         appendMeta(dateStr, 'pinefetch-history-saved-date');
         content.appendChild(meta);
         const ocrIndicator = document.createElement('span');
@@ -500,7 +503,10 @@ export const createHistoryView = ({
             const thumbnailButton = document.createElement('button');
             thumbnailButton.type = 'button';
             thumbnailButton.className = 'pinefetch-history-thumbnail-btn';
-            thumbnailButton.setAttribute('aria-label', `Open video details from thumbnail: ${entryLabel}`);
+            thumbnailButton.setAttribute(
+                'aria-label',
+                t('Open video details from thumbnail: {{value}}', { value: entryLabel })
+            );
             thumbnailButton.setAttribute('aria-haspopup', 'menu');
             thumbnailButton.setAttribute('aria-controls', 'historyContextMenu');
             thumbnailButton.onclick = open || (() => void historyDetailsView.open(entry.id, thumbnailButton));
@@ -518,7 +524,7 @@ export const createHistoryView = ({
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'oj-button oj-button-ghost oj-button-compact';
-            button.textContent = `View creator: ${entry.uploader}`;
+            setLabel(button, 'View creator: {{value}}', { value: entry.uploader });
             button.addEventListener('click', account);
             actions.append(button);
         }
@@ -526,8 +532,8 @@ export const createHistoryView = ({
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'oj-button oj-button-ghost oj-button-compact';
-            button.textContent = 'Remove this tag';
-            button.setAttribute('aria-label', `Remove this tag from ${entryLabel}`);
+            setLabel(button, 'Remove this tag');
+            button.setAttribute('aria-label', t('Remove this tag from {{value}}', { value: entryLabel }));
             button.addEventListener('click', async () => {
                 if (button.disabled) return;
                 button.disabled = true;
@@ -550,8 +556,8 @@ export const createHistoryView = ({
         removeIcon.className = 'fa-solid fa-xmark';
         removeIcon.setAttribute('aria-hidden', 'true');
         removeBtn.appendChild(removeIcon);
-        removeBtn.title = 'Remove from history';
-        removeBtn.setAttribute('aria-label', `Remove from history: ${entryLabel}`);
+        removeBtn.title = t('Remove from history');
+        removeBtn.setAttribute('aria-label', t('Remove from history: {{value}}', { value: entryLabel }));
         removeBtn.disabled = !api.available || state.historyClearing || state.historyRemoving;
         removeBtn.onclick = async event => {
             event.stopPropagation();
@@ -564,19 +570,22 @@ export const createHistoryView = ({
                 updateHistoryMutationControls();
                 if (
                     !(await confirmDialog({
-                        title: 'Remove from history?',
+                        title: t('Remove from history?'),
                         message:
-                            'Remove “' +
+                            t('Remove “') +
                             entryLabel +
-                            "” from History and delete its saved transcripts, captions, creator subtitles, OCR results and Social Insights? Saved account insights are also removed if this is the account's last History entry. This cannot be undone. Media files will stay on disk.",
-                        confirmLabel: 'Remove from history',
+                            t(
+                                "” from History and delete its saved transcripts, captions, creator subtitles, OCR results and Social Insights? Saved account insights are also removed if this is the account's last History entry. This cannot be undone. Media files will stay on disk."
+                            ),
+                        cancelLabel: t('Cancel'),
+                        confirmLabel: t('Remove from history'),
                         variant: 'danger',
                     }))
                 )
                     return;
                 if (!isActive() || state.page !== 'list' || context.view !== state.historyViewRevision) return;
                 updateHistoryMutationControls();
-                setHistoryActionStatus('Removing history entry...');
+                setHistoryActionStatus(t('Removing history entry...'));
                 const rows = [...els.historyList.children];
                 const index = rows.findIndex(row => row.dataset.historyId === entry.id);
                 const neighbours = [...rows.slice(index + 1), ...rows.slice(0, index).reverse()].map(
@@ -598,9 +607,9 @@ export const createHistoryView = ({
                         opener: removeBtn,
                     };
                 await renderHistory({ force: true });
-                setHistoryActionStatus('History entry removed. Media files remain on disk.');
+                setHistoryActionStatus(t('History entry removed. Media files remain on disk.'));
             } catch (err) {
-                setHistoryActionStatus('Could not remove this history entry. Try again.', true);
+                setHistoryActionStatus(t('Could not remove this history entry. Try again.'), true);
                 appendLog(`[history] ${err}`, true);
             } finally {
                 state.historyRemoving = false;
@@ -665,7 +674,7 @@ export const createHistoryView = ({
                 await tags.batch(entries.map(entry => entry.id));
             } catch (error) {
                 appendLog(`[Tags] ${error}`, true);
-                setHistoryActionStatus('Tag labels could not be loaded. Reopen History to retry.', true);
+                setHistoryActionStatus(t('Tag labels could not be loaded. Reopen History to retry.'), true);
             }
             if (state.historyRevision !== requestedRevision) {
                 needsFollowUpRefresh = true;
@@ -692,13 +701,18 @@ export const createHistoryView = ({
             }
 
             if (requestedQuery && requestedSource) {
-                els.historyHint.textContent = `No ${formatHistorySource(requestedSource)} results for “${requestedQuery}”.`;
+                setLabel(els.historyHint, 'No {{value}} results for “{{second}}”.', {
+                    value: formatHistorySource(requestedSource),
+                    second: requestedQuery,
+                });
             } else if (requestedQuery) {
-                els.historyHint.textContent = `No history results for “${requestedQuery}”.`;
+                setLabel(els.historyHint, 'No history results for “{{value}}”.', { value: requestedQuery });
             } else if (requestedSource) {
-                els.historyHint.textContent = `No history from ${formatHistorySource(requestedSource)}.`;
+                setLabel(els.historyHint, 'No history from {{value}}.', {
+                    value: formatHistorySource(requestedSource),
+                });
             } else {
-                els.historyHint.textContent = 'No history yet. Downloaded and imported media will appear here.';
+                setLabel(els.historyHint, 'No history yet. Downloaded and imported media will appear here.');
             }
             els.historyHint.hidden = entries.length > 0 || append;
             state.historyOffset = offset + entries.length;
@@ -737,7 +751,7 @@ export const createHistoryView = ({
         historySearchTimer = null;
         els.historySearchInput.value = uploader;
         searchFieldChoice.setValue('user');
-        els.historySearchInput.placeholder = 'Search users';
+        els.historySearchInput.placeholder = t('Search users');
         state.historyQuery = uploader;
         state.historySearchField = 'user';
         state.historySource = source;
@@ -783,6 +797,12 @@ export const createHistoryView = ({
             else tagsView.resume();
         } else els.historyList.scrollTop = state.scrollTop;
     };
+    const searchPlaceholders = {
+        title: 'Search titles',
+        description: 'Search descriptions',
+        user: 'Search users',
+        transcript: 'Search transcripts',
+    };
     const bindEvents = () => {
         void refreshTagOptions();
         els.historyTagFilter.addEventListener('change', () => {
@@ -810,12 +830,6 @@ export const createHistoryView = ({
         );
         historyDetailsView.bindEvents();
         accountView.bindEvents();
-        const searchPlaceholders = {
-            title: 'Search titles',
-            description: 'Search descriptions',
-            user: 'Search users',
-            transcript: 'Search transcripts',
-        };
         const applyHistoryFilters = () => {
             const query = els.historySearchInput.value.trim();
             const searchField = searchFieldChoice.getValue();
@@ -840,7 +854,9 @@ export const createHistoryView = ({
         const applySelectFilters = () => {
             if (historySearchTimer !== null) clearTimeout(historySearchTimer);
             historySearchTimer = null;
-            els.historySearchInput.placeholder = searchPlaceholders[searchFieldChoice.getValue()] || 'Search history';
+            els.historySearchInput.placeholder = t(
+                searchPlaceholders[searchFieldChoice.getValue()] || 'Search history'
+            );
             applyHistoryFilters();
         };
 
@@ -874,23 +890,25 @@ export const createHistoryView = ({
                 updateHistoryMutationControls();
                 if (
                     !(await confirmDialog({
-                        title: 'Clear history?',
-                        message:
-                            'Delete all History entries and their saved transcripts, captions, creator subtitles, OCR results and Social Insights, including saved account insights? This cannot be undone. Media files will stay on disk.',
-                        confirmLabel: 'Clear history',
+                        title: t('Clear history?'),
+                        message: t(
+                            'Delete all History entries and their saved transcripts, captions, creator subtitles, OCR results and Social Insights, including saved account insights? This cannot be undone. Media files will stay on disk.'
+                        ),
+                        cancelLabel: t('Cancel'),
+                        confirmLabel: t('Clear history'),
                         variant: 'danger',
                     }))
                 )
                     return;
                 updateHistoryMutationControls();
-                setHistoryActionStatus('Deleting history...');
+                setHistoryActionStatus(t('Deleting history...'));
                 await api.clearHistory();
                 cleared = true;
                 if (historySearchTimer !== null) clearTimeout(historySearchTimer);
                 historySearchTimer = null;
                 els.historySearchInput.value = '';
                 searchFieldChoice.setValue('title');
-                els.historySearchInput.placeholder = searchPlaceholders.title;
+                els.historySearchInput.placeholder = t(searchPlaceholders.title);
                 sourceChoice.setValue('');
                 state.historyQuery = '';
                 state.historySearchField = 'title';
@@ -900,9 +918,9 @@ export const createHistoryView = ({
                 state.historyCreatorEntryId = null;
                 invalidateHistoryCache();
                 await renderHistory({ force: true });
-                setHistoryActionStatus('History deleted. Media files remain on disk.');
+                setHistoryActionStatus(t('History deleted. Media files remain on disk.'));
             } catch (err) {
-                setHistoryActionStatus(`Could not delete history: ${err}`, true);
+                setHistoryActionStatus(t('Could not delete history: {{value}}', { value: err }), true);
                 appendLog(`[history] ${err}`, true);
             } finally {
                 state.historyClearing = false;
@@ -924,12 +942,12 @@ export const createHistoryView = ({
 
     const renderOcrIndicator = (element, record) => {
         const labels = {
-            queued: 'OCR pending',
-            running: 'OCR processing',
-            completed: 'OCR completed',
-            failed: 'OCR failed',
-            cancelled: 'OCR cancelled',
-            interrupted: 'OCR interrupted',
+            queued: t('OCR pending'),
+            running: t('OCR processing'),
+            completed: t('OCR completed'),
+            failed: t('OCR failed'),
+            cancelled: t('OCR cancelled'),
+            interrupted: t('OCR interrupted'),
         };
         const label = labels[record?.status];
         element.hidden = !label;
@@ -946,6 +964,17 @@ export const createHistoryView = ({
         element.append(icon, document.createTextNode(label));
     };
     return Object.freeze({
+        updateLanguage() {
+            tagsView.changed({});
+            invalidateHistoryCache();
+            updateHistorySourceOptions();
+            filters.update();
+            els.historySearchInput.placeholder = t(
+                searchPlaceholders[searchFieldChoice.getValue()] || 'Search history'
+            );
+            const allTags = els.historyTagFilter.querySelector('option[value=""]');
+            if (allTags) setLabel(allTags, 'All Tags');
+        },
         render: renderHistory,
         bindEvents,
         onChanged,

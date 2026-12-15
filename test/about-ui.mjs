@@ -160,10 +160,10 @@ async function ready(page) {
     await page.evaluate(() => globalThis.document.fonts.ready);
 }
 
-async function diagnostics(page) {
+async function appearance(page) {
     await page.locator('#viewSettingsBtn').click();
-    await page.locator('#settingsDiagnosticsTab').click();
-    await page.locator('#aboutBtn').waitFor();
+    await page.locator('#settingsAppearanceTab').click();
+    await page.locator('#settingsAppearancePanel button').waitFor();
 }
 
 async function assertSingleModal(page) {
@@ -219,8 +219,8 @@ async function startupRequest(browser) {
 async function routesFocusAndLinks(browser) {
     await withPage(browser, { holdMetadata: true }, async (page, context) => {
         await ready(page);
-        await diagnostics(page);
-        const button = page.locator('#aboutBtn');
+        await appearance(page);
+        const button = page.locator('#settingsAppearancePanel button');
         await button.click();
         await page.waitForFunction(() => globalThis.__aboutUi.metadataCalls.length === 2);
         await button.click();
@@ -228,7 +228,7 @@ async function routesFocusAndLinks(browser) {
             globalThis.__aboutUi.requestAbout();
             globalThis.__aboutUi.requestAbout();
         });
-        await page.locator('#settingsDiagnosticsTab').focus();
+        await page.locator('#settingsAppearanceTab').focus();
         await page.evaluate(() => globalThis.__aboutUi.releaseMetadata());
         const modal = await assertSingleModal(page);
         assert.equal(await page.locator('#viewSettingsBtn').getAttribute('aria-current'), 'page');
@@ -255,7 +255,7 @@ async function routesFocusAndLinks(browser) {
             );
             assert(
                 await modal.evaluate(node => {
-                    globalThis.document.getElementById('settingsDiagnosticsTab').focus();
+                    globalThis.document.getElementById('settingsAppearanceTab').focus();
                     return node.contains(globalThis.document.activeElement);
                 }),
                 'The inert background must reject programmatic focus while About is modal'
@@ -267,7 +267,7 @@ async function routesFocusAndLinks(browser) {
         });
         await modal.getByRole('button', { name: 'Close', exact: true }).click();
         await modal.waitFor({ state: 'hidden' });
-        await page.waitForFunction(() => globalThis.document.activeElement.id === 'aboutBtn');
+        await page.waitForFunction(() => globalThis.document.activeElement.matches('#settingsAppearancePanel button'));
         assert(await button.evaluate(node => node === globalThis.document.activeElement));
         assert.deepEqual(await page.evaluate(() => globalThis.__aboutUi.metadataCalls), ['appName', 'appVersion']);
 
@@ -275,7 +275,7 @@ async function routesFocusAndLinks(browser) {
             ['Download', '#downloadView', '#urlInput'],
             ['History', '#historyView', '#historySearchInput'],
             ['Tags', '#tagsView', '#viewTagsBtn'],
-            ['Settings', '#settingsView', '#aboutBtn'],
+            ['Settings', '#settingsView', '#settingsAppearancePanel button'],
         ]) {
             await page.locator('#view' + view + 'Btn').click();
             await page.locator(selector).waitFor();
@@ -318,13 +318,13 @@ async function routesFocusAndLinks(browser) {
 async function metadataRetryAndDeferral(browser) {
     await withPage(browser, {}, async page => {
         await ready(page);
-        await diagnostics(page);
+        await appearance(page);
         await page.evaluate(() => (globalThis.__aboutUi.failMetadata = true));
-        await page.locator('#aboutBtn').click();
+        await page.locator('#settingsAppearancePanel button').click();
         await page.locator('.oj-toast').filter({ hasText: 'Could not load app information.' }).waitFor();
         assert.equal(await page.locator('.oj-about-modal').count(), 0);
         await page.evaluate(() => (globalThis.__aboutUi.failMetadata = false));
-        await page.locator('#aboutBtn').click();
+        await page.locator('#settingsAppearancePanel button').click();
         const modal = await assertSingleModal(page);
         assert.equal(await page.evaluate(() => globalThis.__aboutUi.metadataCalls.length), 4);
         await closeEscape(page, modal);
@@ -357,8 +357,8 @@ async function metadataRetryAndDeferral(browser) {
 async function appearanceAndLateOpener(browser, engine) {
     await withPage(browser, {}, async page => {
         await ready(page);
-        await diagnostics(page);
-        await page.locator('#aboutBtn').click();
+        await appearance(page);
+        await page.locator('#settingsAppearancePanel button').click();
         const modal = await assertSingleModal(page);
         assert.deepEqual(
             await modal.locator('.oj-about-panel-logo').evaluate(node => [node.width, node.height, node.alt]),
@@ -434,11 +434,27 @@ async function appearanceAndLateOpener(browser, engine) {
     });
 }
 
+async function webPreview(browser) {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 960 } });
+    try {
+        await page.goto(origin);
+        await appearance(page);
+        await page.locator('#settingsAppearancePanel label:has(input[value="de"])').click();
+        await page.getByRole('button', { name: 'Über PineFetch' }).click();
+        const dialog = page.getByRole('dialog', { name: 'PineFetch' });
+        assert.equal(await dialog.locator('.oj-about-panel-version').textContent(), version);
+        await dialog.getByRole('button', { name: 'Schließen' }).click();
+        assert.equal(await page.locator('.oj-about-modal').count(), 1);
+    } finally {
+        await page.close();
+    }
+}
+
 async function pendingMetadataDisposal(browser) {
     await withPage(browser, { holdMetadata: true }, async page => {
         await ready(page);
-        await diagnostics(page);
-        await page.locator('#aboutBtn').click();
+        await appearance(page);
+        await page.locator('#settingsAppearancePanel button').click();
         await page.waitForFunction(() => globalThis.__aboutUi.metadataCalls.length === 2);
         await page.evaluate(() => {
             globalThis.dispatchEvent(new globalThis.Event('pagehide'));
@@ -460,6 +476,7 @@ try {
     for (const engine of [chromium, webkit]) {
         const browser = await engine.launch();
         try {
+            await webPreview(browser);
             await startupRequest(browser);
             await routesFocusAndLinks(browser);
             await metadataRetryAndDeferral(browser);

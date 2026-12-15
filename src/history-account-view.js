@@ -1,3 +1,4 @@
+import { language as uiLanguage, t, setLabel } from './i18n.js';
 import { formatHistorySource } from './formatters.js';
 import { createHistorySocialInsightsView } from './history-social-insights-view.js';
 import { createPlatformIcon } from './platform-icons.js';
@@ -25,7 +26,7 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
         )
     );
     const status = (element, message = '', error = false) => {
-        element.textContent = message;
+        setLabel(element, message);
         element.hidden = !message;
         element.classList.toggle('oj-status-error', error);
     };
@@ -33,7 +34,7 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
         state.profile = url || '';
         els.historyAccountOpenBtn.disabled = !state.profile || !api.available || state.openingProfile;
         els.historyAccountOpenBtn.title =
-            state.profile || 'Load Social Insights or browse videos to find this profile.';
+            state.profile || t('Load Social Insights or browse videos to find this profile.');
         els.historyAccountProfileHint.hidden = Boolean(state.profile);
         if (state.profile) els.historyAccountOpenBtn.removeAttribute('aria-describedby');
         else els.historyAccountOpenBtn.setAttribute('aria-describedby', 'historyAccountProfileHint');
@@ -86,7 +87,7 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
         const affordance = document.createElement('span');
         affordance.className = 'pinefetch-account-row-action';
         affordance.setAttribute('aria-hidden', 'true');
-        affordance.textContent = action;
+        setLabel(affordance, action);
         const icon = document.createElement('i');
         icon.className = 'fa-solid fa-arrow-right';
         affordance.append(icon);
@@ -104,7 +105,7 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
                 { video: 'VIDEO', audio: 'AUDIO', transcript: 'TEXT' }[entry.medium] ||
                 'FILE',
             action: 'Details',
-            label: 'Open video details',
+            label: t('Open video details'),
             activate: button => openVideo(entry.id, button),
         });
         item.dataset.historyId = entry.id;
@@ -117,9 +118,9 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
         state.reading = true;
         els.historyAccountRetryBtn.hidden = true;
         els.historyAccountMoreSavedBtn.disabled = true;
-        els.historyAccountMoreSavedBtn.textContent = 'Loading downloads…';
+        setLabel(els.historyAccountMoreSavedBtn, 'Loading downloads…');
         els.historyAccountSavedList.setAttribute('aria-busy', 'true');
-        status(els.historyAccountStatus, append ? 'Loading more saved downloads…' : 'Loading account…');
+        status(els.historyAccountStatus, append ? t('Loading more saved downloads…') : t('Loading account…'));
         try {
             const page = await api.getHistoryAccount({
                 id,
@@ -129,16 +130,19 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
             });
             if (state.id !== id || state.request !== request) return;
             state.identityVerified = page.identity_verified !== false;
-            const total = page.saved.total_count.toLocaleString();
+            const total = page.saved.total_count.toLocaleString(uiLanguage());
             els.historyAccountTitle.textContent = page.uploader;
             els.historyAccountBreadcrumbCurrent.textContent = page.uploader;
             els.historyAccountBreadcrumbCurrent.title = page.uploader;
             els.historyAccountMeta.textContent = formatHistorySource(page.source);
             const platformIcon = createPlatformIcon(page.source);
             if (platformIcon) els.historyAccountMeta.prepend(platformIcon);
-            els.historyAccountSummary.textContent = `${total} saved ${page.saved.total_count === 1 ? 'download' : 'downloads'}`;
+            setLabel(els.historyAccountSummary, '{{value}} saved {{second}}', {
+                value: total,
+                second: page.saved.total_count === 1 ? t('download') : t('downloads'),
+            });
             els.historyAccountSavedCount.textContent = total;
-            els.historyAccountSavedCount.setAttribute('aria-label', `${total} saved downloads`);
+            els.historyAccountSavedCount.setAttribute('aria-label', t('{{value}} saved downloads', { value: total }));
             if (!append) els.historyAccountSavedList.replaceChildren();
             const visibleIds = new Set([...els.historyAccountSavedList.children].map(row => row.dataset.historyId));
             for (const entry of page.saved.entries) {
@@ -154,7 +158,9 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
             status(
                 els.historyAccountStatus,
                 page.identity_verified === false
-                    ? 'Creator identity is unverified. Only this download is shown; loading the profile may verify a stable platform ID.'
+                    ? t(
+                          'Creator identity is unverified. Only this download is shown; loading the profile may verify a stable platform ID.'
+                      )
                     : ''
             );
             if (!append) social.hydrate(id, page.insights);
@@ -164,8 +170,8 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
                 status(
                     els.historyAccountStatus,
                     append
-                        ? 'More saved downloads could not be loaded. Try again.'
-                        : 'The account could not be loaded. Try again or return to History.',
+                        ? t('More saved downloads could not be loaded. Try again.')
+                        : t('The account could not be loaded. Try again or return to History.'),
                     true
                 );
                 els.historyAccountRetryBtn.hidden = append;
@@ -174,23 +180,25 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
             if (state.id === id && state.request === request) {
                 state.reading = false;
                 els.historyAccountMoreSavedBtn.disabled = false;
-                els.historyAccountMoreSavedBtn.textContent = 'Load more saved videos';
+                setLabel(els.historyAccountMoreSavedBtn, 'Load more saved videos');
                 els.historyAccountSavedList.setAttribute('aria-busy', 'false');
             }
         }
     };
     const renderDiscovery = () => {
         const busy = state.remoteBusy || pendingVideos.has(state.id);
-        if (busy) status(els.historyAccountVideosStatus, 'Loading profile videos…');
+        if (busy) status(els.historyAccountVideosStatus, t('Loading profile videos…'));
         const populated = els.historyAccountRemoteList.childElementCount > 0;
         for (const button of [els.historyAccountVideosBtn, els.historyAccountMoreVideosBtn]) {
             button.disabled = busy || !state.id || !api.available;
             button.setAttribute('aria-busy', String(busy));
         }
         els.historyAccountVideosBtn.classList.toggle('oj-button-loading', busy);
-        els.historyAccountVideosBtn.textContent =
-            state.discovery === 'error' ? 'Try again' : state.discovery === 'idle' ? 'Browse videos' : 'Refresh videos';
-        els.historyAccountMoreVideosBtn.textContent = 'Load more videos';
+        setLabel(
+            els.historyAccountVideosBtn,
+            state.discovery === 'error' ? 'Try again' : state.discovery === 'idle' ? 'Browse videos' : 'Refresh videos'
+        );
+        setLabel(els.historyAccountMoreVideosBtn, 'Load more videos');
         els.historyAccountMoreVideosBtn.hidden = !state.remoteMore;
         els.historyAccountRemoteList.setAttribute('aria-busy', String(busy));
         els.historyAccountVideosPlaceholder.hidden = populated;
@@ -202,24 +210,24 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
               ? 'fa-solid fa-circle-exclamation'
               : 'fa-solid fa-cloud-arrow-down';
         const messages = busy
-            ? ['', 'You can keep reviewing saved downloads while the public profile loads.']
+            ? ['', t('You can keep reviewing saved downloads while the public profile loads.')]
             : state.discovery === 'error'
               ? [
-                    'Profile videos are unavailable',
-                    'Try again, or use Open profile to visit the account. Some platforms require sign-in.',
+                    t('Profile videos are unavailable'),
+                    t('Try again, or use Open profile to visit the account. Some platforms require sign-in.'),
                 ]
               : state.discovery === 'empty'
                 ? [
-                      'No public videos found',
-                      'The profile returned no videos. You can refresh the list or open the profile.',
+                      t('No public videos found'),
+                      t('The profile returned no videos. You can refresh the list or open the profile.'),
                   ]
                 : [
-                      'Discover more from this account',
-                      'Browse public videos, then choose one to prepare a download. Your History stays unchanged.',
+                      t('Discover more from this account'),
+                      t('Browse public videos, then choose one to prepare a download. Your History stays unchanged.'),
                   ];
-        els.historyAccountVideosStateTitle.textContent = messages[0];
+        setLabel(els.historyAccountVideosStateTitle, messages[0]);
         els.historyAccountVideosStateTitle.hidden = busy;
-        els.historyAccountVideosStateDescription.textContent = messages[1];
+        setLabel(els.historyAccountVideosStateDescription, messages[1]);
     };
     const loadVideos = async (append = false) => {
         const id = state.id;
@@ -243,7 +251,7 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
                         title: entry.title || entry.url,
                         type: 'WEB',
                         action: 'Download',
-                        label: 'Prepare download',
+                        label: t('Prepare download'),
                         url: entry.url,
                         activate: () => prepareDownload(entry.url),
                     })
@@ -256,8 +264,10 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
             status(
                 els.historyAccountVideosStatus,
                 count
-                    ? `${count} public ${count === 1 ? 'video' : 'videos'} loaded.${page.has_more ? ' More are available.' : ''}`
-                    : 'No public videos were returned by this profile.'
+                    ? t(count === 1 ? '{{value}} public video loaded.' : '{{value}} public videos loaded.', {
+                          value: count,
+                      }) + (page.has_more ? t(' More are available.') : '')
+                    : t('No public videos were returned by this profile.')
             );
         } catch (error) {
             appendLog(`[account videos] ${error}`, true);
@@ -265,7 +275,11 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
                 state.discovery = 'error';
                 status(
                     els.historyAccountVideosStatus,
-                    `Profile videos could not be loaded.${els.historyAccountRemoteList.childElementCount ? ' Previously loaded videos are still shown.' : ' The platform may require sign-in or may not expose its video list.'}`,
+                    t('Profile videos could not be loaded.{{value}}', {
+                        value: els.historyAccountRemoteList.childElementCount
+                            ? t(' Previously loaded videos are still shown.')
+                            : t(' The platform may require sign-in or may not expose its video list.'),
+                    }),
                     true
                 );
             }
@@ -291,10 +305,10 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
         state.discovery = 'idle';
         setProfile('');
         els.historyAccountOpenBtn.setAttribute('aria-busy', 'false');
-        els.historyAccountTitle.textContent = 'Account';
-        els.historyAccountBreadcrumbCurrent.textContent = 'Account';
+        setLabel(els.historyAccountTitle, 'Account');
+        setLabel(els.historyAccountBreadcrumbCurrent, 'Account');
         els.historyAccountBreadcrumbCurrent.removeAttribute('title');
-        els.historyAccountMeta.textContent = 'Loading';
+        setLabel(els.historyAccountMeta, 'Loading');
         els.historyAccountSummary.textContent = '';
         els.historyAccountSavedCount.textContent = '';
         els.historyAccountSavedList.replaceChildren();
@@ -326,7 +340,7 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
             } catch (error) {
                 appendLog(`[account open] ${error}`, true);
                 if (request === state.request)
-                    status(els.historyAccountStatus, 'The profile could not be opened. Try again.', true);
+                    status(els.historyAccountStatus, t('The profile could not be opened. Try again.'), true);
             } finally {
                 if (request === state.request) {
                     state.openingProfile = false;

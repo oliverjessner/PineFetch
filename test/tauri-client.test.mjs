@@ -126,6 +126,7 @@ test('every command forwards its existing name, payload and result unchanged', a
     const separateMethods = new Set([
         'fileSource',
         'readClipboardPlugin',
+        'setMenuLanguage',
         'getAppName',
         'getAppVersion',
         ...Object.keys(events),

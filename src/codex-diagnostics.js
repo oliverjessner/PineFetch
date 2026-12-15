@@ -1,28 +1,38 @@
+import { t, setLabel } from './i18n.js';
 // Readiness is explicit: a successful CLI exit or API-key login is not a
 // confirmed authentication with the required execution restrictions.
 export const codexStatus = diagnostics => {
     const status = diagnostics?.status;
     const states = {
         not_installed: [
-            'Not installed',
-            'Install Codex CLI, then run codex login in Terminal and sign in with ChatGPT.',
+            t('Not installed'),
+            t('Install Codex CLI, then run codex login in Terminal and sign in with ChatGPT.'),
         ],
         unauthenticated: [
-            'Installed, not authenticated',
-            'Run codex login in Terminal and sign in with ChatGPT, then check again.',
+            t('Installed, not authenticated'),
+            t('Run codex login in Terminal and sign in with ChatGPT, then check again.'),
         ],
-        chatgpt: ['Connected with ChatGPT', 'Your existing ChatGPT login is used. No OpenAI API key is required.'],
+        chatgpt: [
+            t('Connected with ChatGPT'),
+            t('Your existing ChatGPT login is used. No OpenAI API key is required.'),
+        ],
         api_key: [
-            'Authenticated using API key',
-            'Your existing Codex API-key authentication is used. To use ChatGPT instead, run codex logout, then codex login in Terminal.',
+            t('Authenticated using API key'),
+            t(
+                'Your existing Codex API-key authentication is used. To use ChatGPT instead, run codex logout, then codex login in Terminal.'
+            ),
         ],
         unknown_auth: [
-            'Unknown authentication method',
-            'ChatGPT authentication could not be confirmed. Run codex login status in Terminal, then sign in with ChatGPT using codex login.',
+            t('Unknown authentication method'),
+            t(
+                'ChatGPT authentication could not be confirmed. Run codex login status in Terminal, then sign in with ChatGPT using codex login.'
+            ),
         ],
         failed: [
-            'Diagnostics failed',
-            'Check your Codex installation in Terminal with codex --version and codex login status, then check again.',
+            t('Diagnostics failed'),
+            t(
+                'Check your Codex installation in Terminal with codex --version and codex login status, then check again.'
+            ),
         ],
     };
     const [label, help] = states[status] || states.failed;
@@ -33,7 +43,9 @@ export const codexStatus = diagnostics => {
         label,
         help:
             authenticated && !ready
-                ? 'Update Codex CLI to a compatible version, then check again. The required execution restrictions must be supported.'
+                ? t(
+                      'Update Codex CLI to a compatible version, then check again. The required execution restrictions must be supported.'
+                  )
                 : help,
     };
 };
@@ -56,11 +68,14 @@ export const createCodexDiagnostics = ({ root, api }) => {
             unknown_auth: 'Check login — run codex login status',
             failed: 'Check failed — try again',
         };
-        status.textContent = busy
-            ? 'Checking…'
-            : !api.available
-              ? 'Open PineFetch desktop'
-              : states[diagnostics?.status] || states.failed;
+        setLabel(
+            status,
+            busy
+                ? 'Checking…'
+                : !api.available
+                  ? 'Open PineFetch desktop'
+                  : states[diagnostics?.status] || states.failed
+        );
         version.textContent = !busy && diagnostics?.version ? `· v${diagnostics.version}` : '';
         version.hidden = !version.textContent;
         indicator.className = busy ? 'oj-spinner' : 'oj-status-dot';

@@ -7,6 +7,7 @@ export const createTauriClient = tauri => {
         available: Boolean(invoke),
         checkYoutubeCookieAccess: args => invoke('check_youtube_cookie_access', args),
         eventsAvailable: Boolean(listen),
+        setMenuLanguage: async language => tauri?.event?.emit?.('app:language', language),
         getAppName: async () => {
             if (typeof tauri?.app?.getName !== 'function') throw new Error('Tauri app name API is unavailable.');
             return tauri.app.getName();

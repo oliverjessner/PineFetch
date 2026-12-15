@@ -1,3 +1,4 @@
+import { setLabel, t } from './i18n.js';
 // History search choices use one native, non-modal surface. Query state and
 // persistence stay in history-view; the existing choice menus are reused here.
 export const createHistoryFilters = ({ els, values, clear }) => {
@@ -46,8 +47,8 @@ export const createHistoryFilters = ({ els, values, clear }) => {
         update: () => {
             const { searchField = 'title', source, tagId } = values();
             const count = Number(searchField !== 'title') + Number(Boolean(source)) + Number(Boolean(tagId));
-            els.historyFiltersValue.textContent = count ? `Filters · ${count}` : 'Filters';
-            trigger.setAttribute('aria-label', count ? `Filters, ${count} active` : 'Filters');
+            setLabel(els.historyFiltersValue, count ? t('Filters · {{value}}', { value: count }) : 'Filters');
+            trigger.setAttribute('aria-label', count ? t('Filters, {{value}} active', { value: count }) : t('Filters'));
             trigger.classList.toggle('pinefetch-filters-active', count > 0);
             els.historyClearFiltersBtn.disabled = count === 0;
             position();

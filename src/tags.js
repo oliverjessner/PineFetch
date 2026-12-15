@@ -1,3 +1,4 @@
+import { language as uiLanguage, bindMarkup, t } from './i18n.js';
 import { confirmDialog } from './vendor/oj/index.js';
 import { createTagChip, tagPalette, tagColor } from './tag-ui.js';
 import { createQuickTags } from './quick-tags.js';
@@ -11,6 +12,7 @@ export const createTagController = ({ api, appendLog, onChange = () => {}, openT
     editor.className = 'oj-dialog pinefetch-tag-dialog';
     editor.setAttribute('aria-labelledby', 'tagEditorTitle');
     editor.innerHTML = `<form class="oj-stack" novalidate><h2 class="oj-heading-2" id="tagEditorTitle">Create Tag</h2><label class="oj-field">Name<input id="tagNameInput" class="oj-input" name="name" required autocomplete="off" aria-describedby="tagNameHelp"></label><p class="oj-helper" id="tagNameHelp">Required · up to 80 characters</p><label class="oj-field">Description<textarea id="tagDescriptionInput" class="oj-input" name="description" rows="3" aria-describedby="tagDescriptionHelp"></textarea></label><p class="oj-helper" id="tagDescriptionHelp">Optional · up to 500 characters</p><fieldset class="oj-stack"><legend class="oj-label">Color</legend><div class="oj-cluster" data-tag-palette></div><div class="oj-cluster"><label>Pick color <input id="tagColorPicker" type="color" value="#35c9a5"></label><label class="oj-field oj-grow">HEX color<input id="tagColorInput" class="oj-input" name="color" value="#35C9A5" autocomplete="off" spellcheck="false"></label></div></fieldset><div data-tag-preview aria-label="Tag preview"></div><p class="oj-status oj-status-error" role="status" data-tag-error></p><div class="oj-cluster"><button type="button" class="oj-button oj-button-ghost" data-tag-cancel>Cancel</button><button type="submit" class="oj-button oj-button-primary" data-tag-submit>Create Tag</button></div></form>`;
+    bindMarkup(editor);
     document.body.append(editor);
     const element = selector => editor.querySelector(selector);
     let editorResolve;
@@ -20,7 +22,7 @@ export const createTagController = ({ api, appendLog, onChange = () => {}, openT
     const preview = () => {
         element('[data-tag-preview]').replaceChildren(
             createTagChip({
-                name: element('[name=name]').value.trim() || 'Tag preview',
+                name: element('[name=name]').value.trim() || t('Tag preview'),
                 color: element('[name=color]').value,
             })
         );
@@ -30,7 +32,7 @@ export const createTagController = ({ api, appendLog, onChange = () => {}, openT
         button.type = 'button';
         button.className = 'pinefetch-tag-swatch';
         button.style.backgroundColor = color;
-        button.setAttribute('aria-label', `Use ${color}`);
+        button.setAttribute('aria-label', t('Use {{value}}', { value: color }));
         button.addEventListener('click', () => {
             element('[name=color]').value = color;
             element('#tagColorPicker').value = color;
@@ -73,8 +75,8 @@ export const createTagController = ({ api, appendLog, onChange = () => {}, openT
         error.textContent = '';
         if (!name || [...name].length > 80 || [...description].length > 500) {
             error.textContent = !name
-                ? 'Enter a tag name.'
-                : 'Use up to 80 characters for names and 500 for descriptions.';
+                ? t('Enter a tag name.')
+                : t('Use up to 80 characters for names and 500 for descriptions.');
             return;
         }
         const request = editorRevision;
@@ -110,8 +112,8 @@ export const createTagController = ({ api, appendLog, onChange = () => {}, openT
         if (editor.open) return Promise.resolve(null);
         editorRevision++;
         editorTag = tag;
-        element('#tagEditorTitle').textContent = tag ? 'Edit Tag' : 'Create Tag';
-        element('[data-tag-submit]').textContent = tag ? 'Save Changes' : 'Create Tag';
+        element('#tagEditorTitle').textContent = tag ? t('Edit Tag') : t('Create Tag');
+        element('[data-tag-submit]').textContent = tag ? t('Save Changes') : t('Create Tag');
         element('[name=name]').value = tag?.name || '';
         element('[name=description]').value = tag?.description || '';
         element('[name=color]').value = tag?.color || tagPalette[0];
@@ -126,14 +128,18 @@ export const createTagController = ({ api, appendLog, onChange = () => {}, openT
     };
     const removeDefinition = async tag => {
         quick?.close();
-        if (document.querySelector('dialog:modal')) throw new Error('Close the open dialog before deleting a tag.');
+        if (document.querySelector('dialog:modal')) throw new Error(t('Close the open dialog before deleting a tag.'));
         const current = await api.getTag({ id: tag.id });
-        if (document.querySelector('dialog:modal')) throw new Error('Close the open dialog before deleting a tag.');
+        if (document.querySelector('dialog:modal')) throw new Error(t('Close the open dialog before deleting a tag.'));
         if (
             !(await confirmDialog({
-                title: 'Delete tag?',
-                message: `Delete “${current.name}” and remove its assignments from ${current.content_count.toLocaleString()} saved items? Saved content, media and texts will remain.`,
-                confirmLabel: 'Delete Tag',
+                title: t('Delete tag?'),
+                message: t(
+                    'Delete “{{value}}” and remove its assignments from {{second}} saved items? Saved content, media and texts will remain.',
+                    { value: current.name, second: current.content_count.toLocaleString(uiLanguage()) }
+                ),
+                cancelLabel: t('Cancel'),
+                confirmLabel: t('Delete Tag'),
                 variant: 'danger',
             }))
         )
@@ -167,7 +173,7 @@ export const createTagController = ({ api, appendLog, onChange = () => {}, openT
                 .slice(3)
                 .map(tag => tag.name)
                 .join(', ');
-            button.setAttribute('aria-label', `Manage all ${tags.length} tags`);
+            button.setAttribute('aria-label', t('Manage all {{value}} tags', { value: tags.length }));
             button.addEventListener('click', event => void manage(id, event.currentTarget));
             root.append(button);
         }
@@ -207,9 +213,11 @@ export const createTagController = ({ api, appendLog, onChange = () => {}, openT
         detailLoading = false;
     const detailRemovals = new Set();
     const compactDetails = matchMedia('(max-width: 620px)');
-    if (detailsRoot)
+    if (detailsRoot) {
         detailsRoot.innerHTML =
             '<hr class="oj-divider"><div class="oj-cluster" data-detail-tags-row><span class="oj-label">Tags</span><span data-detail-tags></span><button type="button" class="oj-button oj-button-ghost oj-button-compact" data-detail-tags-overflow hidden></button><button type="button" class="oj-button oj-button-secondary oj-button-compact" data-detail-tags-add>+ Add Tag</button><span class="oj-helper oj-sr-only" role="status" data-detail-tag-status></span></div>';
+        bindMarkup(detailsRoot);
+    }
     const detailStatus = (message = '', error = false) => {
         const status = detailsRoot?.querySelector('[data-detail-tag-status]');
         if (!status) return;
@@ -240,7 +248,10 @@ export const createTagController = ({ api, appendLog, onChange = () => {}, openT
         more.hidden = rows.length <= limit;
         const remaining = Math.max(0, rows.length - limit);
         more.textContent = `+${remaining}`;
-        more.setAttribute('aria-label', `Show ${remaining} more ${remaining === 1 ? 'tag' : 'tags'}`);
+        more.setAttribute(
+            'aria-label',
+            t('Show {{value}} more {{second}}', { value: remaining, second: t(remaining === 1 ? 'tag' : 'tags') })
+        );
         more.title = rows
             .slice(limit)
             .map(tag => tag.name)
@@ -285,7 +296,7 @@ export const createTagController = ({ api, appendLog, onChange = () => {}, openT
         const request = ++detailRequest;
         if (!detailsRoot) return;
         detailLoading = Boolean(id);
-        detailStatus(id ? 'Loading tags…' : '');
+        detailStatus(id ? t('Loading tags…') : '');
         renderDetails();
         if (!id) return;
         try {

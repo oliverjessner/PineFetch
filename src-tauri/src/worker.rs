@@ -190,7 +190,14 @@ pub(super) fn notify_queue_completed(app: &AppHandle, state: &AppState, summary:
     if !summary.should_notify(enabled) {
         return;
     }
-    let body = format!("All {} downloads finished successfully.", summary.succeeded);
+    let body = if app.state::<crate::GermanUi>().0.load(Ordering::Relaxed) {
+        format!(
+            "Alle {} Downloads wurden erfolgreich abgeschlossen.",
+            summary.succeeded
+        )
+    } else {
+        format!("All {} downloads finished successfully.", summary.succeeded)
+    };
     if let Err(err) = show_queue_notification(app, &body) {
         emit_log(
             app,

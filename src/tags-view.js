@@ -1,3 +1,4 @@
+import { language as uiLanguage, bindMarkup, t, setLabel } from './i18n.js';
 import { initTabs, initDropdowns } from './vendor/oj/index.js';
 import { searchContains } from './unicode-search.js';
 import { createTagChip, tagColor } from './tag-ui.js';
@@ -32,6 +33,7 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
             <p class="oj-helper" data-tags-empty></p><button type="button" class="oj-button oj-button-ghost" data-tags-more hidden>Load more</button>
         </div>
     </div>`;
+    bindMarkup(root);
     const el = name => root.querySelector(`[data-tags-${name}]`);
     initTabs(el('tabs'));
     const state = {
@@ -81,17 +83,17 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
         el('no-matches').hidden =
             Boolean(state.id) || !state.definitions.length || Boolean(el('definitions').childElementCount);
         root.querySelector('input').placeholder = !state.id
-            ? 'Search tags...'
+            ? t('Search tags...')
             : state.tab === 'content'
-              ? 'Search content...'
-              : 'Search accounts...';
+              ? t('Search content...')
+              : t('Search accounts...');
         el('search').hidden = !state.id && !state.definitions.length;
         el('empty-state').hidden = Boolean(state.id) || !state.overviewLoaded || Boolean(state.definitions.length);
         el('search-label').textContent = !state.id
-            ? 'Search tags'
+            ? t('Search tags')
             : state.tab === 'content'
-              ? 'Search content'
-              : 'Search accounts';
+              ? t('Search content')
+              : t('Search accounts');
         for (const button of [
             el('create'),
             el('empty-create'),
@@ -120,7 +122,7 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
             const open = document.createElement('button');
             open.type = 'button';
             open.className = 'oj-button oj-button-ghost pinefetch-tag-definition-open';
-            open.setAttribute('aria-label', `Open tag ${tag.name}`);
+            open.setAttribute('aria-label', t('Open tag {{value}}', { value: tag.name }));
             open.title = [tag.name, tag.description].filter(Boolean).join('\n');
             open.addEventListener('click', () => void openTag(tag.id));
             const dot = document.createElement('span');
@@ -144,8 +146,12 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
             const counts = document.createElement('div');
             counts.className = 'oj-caption pinefetch-tag-definition-counts';
             for (const value of [
-                `${tag.content_count.toLocaleString()} saved items`,
-                `${tag.account_count.toLocaleString()} accounts`,
+                t(tag.content_count === 1 ? '{{value}} saved item' : '{{value}} saved items', {
+                    value: tag.content_count.toLocaleString(uiLanguage()),
+                }),
+                t(tag.account_count === 1 ? '{{value}} account' : '{{value}} accounts', {
+                    value: tag.account_count.toLocaleString(uiLanguage()),
+                }),
             ]) {
                 const count = document.createElement('span');
                 count.textContent = value;
@@ -155,9 +161,12 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
             actions.className = 'oj-dropdown pinefetch-tag-definition-actions';
             actions.setAttribute('data-oj-dropdown', '');
             actions.innerHTML = `<button type="button" class="oj-button oj-button-ghost oj-button-icon" data-oj-dropdown-trigger><span aria-hidden="true">⋯</span></button><div class="oj-menu" data-oj-dropdown-menu role="menu" hidden><button type="button" class="oj-menu-item" role="menuitem" data-oj-value="edit">Edit Tag</button><button type="button" class="oj-menu-item oj-menu-item-danger" role="menuitem" data-oj-value="delete">Delete Tag</button></div>`;
+            bindMarkup(actions);
             const trigger = actions.querySelector('button');
-            trigger.setAttribute('aria-label', `Actions for tag ${tag.name}`);
-            actions.querySelector('[role=menu]').setAttribute('aria-label', `Actions for tag ${tag.name}`);
+            trigger.setAttribute('aria-label', t('Actions for tag {{value}}', { value: tag.name }));
+            actions
+                .querySelector('[role=menu]')
+                .setAttribute('aria-label', t('Actions for tag {{value}}', { value: tag.name }));
             const closeOtherMenu = () => {
                 if (activeMenu !== trigger) closeMenu();
             };
@@ -195,7 +204,7 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
         el('no-matches').hidden = items.length > 0 || !state.definitions.length;
         el('empty').hidden = true;
         el('more').hidden = items.length <= state.limit;
-        el('more').textContent = 'Show more tags';
+        setLabel(el('more'), 'Show more tags');
         el('scroll').scrollTop = query;
     };
     const renderHeader = tag => {
@@ -205,8 +214,12 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
         el('description-text').textContent = tag.description;
         el('description-text').title = tag.description;
         el('description').hidden = !tag.description;
-        root.querySelector('#tagContentTab').textContent = `Content (${tag.content_count.toLocaleString()})`;
-        root.querySelector('#tagAccountsTab').textContent = `Accounts (${tag.account_count.toLocaleString()})`;
+        setLabel(root.querySelector('#tagContentTab'), 'Content ({{value}})', {
+            value: tag.content_count.toLocaleString(uiLanguage()),
+        });
+        setLabel(root.querySelector('#tagAccountsTab'), 'Accounts ({{value}})', {
+            value: tag.account_count.toLocaleString(uiLanguage()),
+        });
     };
     const load = async (append = false, restoreScroll = null) => {
         closeMenu();
@@ -215,7 +228,7 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
         state.loading = true;
         state.dirty = false;
         el('empty').hidden = true;
-        status('Loading tags…');
+        status(t('Loading tags…'));
         controls();
         const scroll = el('scroll').scrollTop;
         try {
@@ -289,25 +302,40 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
                     });
                     const meta = document.createElement('p');
                     meta.className = 'oj-helper';
-                    meta.textContent = `${formatHistorySource(entry.source)} · ${entry.content_count.toLocaleString()} tagged items${entry.identity_verified ? '' : ' · Unverified creator'}${entry.latest_at ? ` · Last saved ${formatLocalDateTime(new Date(entry.latest_at))}` : ''}`;
+                    setLabel(
+                        meta,
+                        entry.content_count === 1
+                            ? '{{value}} · {{second}} tagged item{{third}}{{fourth}}'
+                            : '{{value}} · {{second}} tagged items{{third}}{{fourth}}',
+                        {
+                            value: formatHistorySource(entry.source),
+                            second: entry.content_count.toLocaleString(uiLanguage()),
+                            third: entry.identity_verified ? '' : t(' · Unverified creator'),
+                            fourth: entry.latest_at
+                                ? t(' · Last saved {{value}}', {
+                                      value: formatLocalDateTime(new Date(entry.latest_at)),
+                                  })
+                                : '',
+                        }
+                    );
                     row.append(name, meta);
                     target.append(row);
                 }
             }
             state.cursor = page.next_cursor || null;
             el('more').hidden = !page.has_more;
-            el('more').textContent = tab === 'content' ? 'Load more content' : 'Load more accounts';
+            el('more').textContent = tab === 'content' ? t('Load more content') : t('Load more accounts');
             el('empty').hidden = target.childElementCount > 0;
             el('empty').textContent =
                 tab === 'content'
-                    ? 'No saved items match this tag and search.'
-                    : 'No creator accounts match this tag and search.';
+                    ? t('No saved items match this tag and search.')
+                    : t('No creator accounts match this tag and search.');
             status();
         } catch (error) {
             appendLog(`[Tags] ${error}`, true);
             if (request === state.request) {
                 status(String(error), true);
-                if (id && !state.tag) root.querySelector('h2').textContent = 'Tag unavailable';
+                if (id && !state.tag) setLabel(root.querySelector('h2'), 'Tag unavailable');
             }
         } finally {
             if (request === state.request) {
@@ -357,7 +385,7 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
         state.cursor = null;
         state.query = '';
         state.accountQuery = '';
-        root.querySelector('h2').textContent = 'Tags';
+        setLabel(root.querySelector('h2'), 'Tags');
         el('description-text').textContent = '';
         el('description-text').removeAttribute('title');
         el('description').hidden = true;
@@ -372,8 +400,8 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
         el('content').replaceChildren();
         el('accounts').replaceChildren();
         state.tag = null;
-        el('crumb').textContent = 'Tag';
-        root.querySelector('h2').textContent = 'Loading tag…';
+        setLabel(el('crumb'), 'Tag');
+        setLabel(root.querySelector('h2'), 'Loading tag…');
         el('description-text').textContent = '';
         el('description-text').removeAttribute('title');
         el('description').hidden = true;

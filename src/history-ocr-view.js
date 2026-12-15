@@ -1,3 +1,4 @@
+import { language as uiLanguage, t, setLabel } from './i18n.js';
 import { textSections, sectionMatches, documentMatches } from './large-text.js';
 import { createTextPagination } from './text-pagination.js';
 import { searchContains, trimSearchQuery } from './unicode-search.js';
@@ -99,11 +100,15 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
     const renderPreview = () => {
         els.historyOcrPreview.setAttribute('aria-busy', String(state.frameLoading));
         media.setFrame(state.frameImage);
-        if (state.frameImage) els.historyOcrFrame.alt = `Saved video frame at ${timestamp(state.selected.time)}`;
+        if (state.frameImage)
+            els.historyOcrFrame.alt = t('Saved video frame at {{value}}', { value: timestamp(state.selected.time) });
         els.historyOcrFrameStatus.hidden = Boolean(state.frameImage) || media.hasVideo();
-        els.historyOcrFrameStatus.textContent = state.frameLoading
-            ? 'Loading selected frame…'
-            : state.frameError || state.emptyMessage || 'No frame selected.';
+        setLabel(
+            els.historyOcrFrameStatus,
+            state.frameLoading
+                ? 'Loading selected frame…'
+                : state.frameError || state.emptyMessage || 'No frame selected.'
+        );
         els.historyOcrFrameTime.textContent = state.selected
             ? state.selected.time === null
                 ? '—'
@@ -147,7 +152,8 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
         state.frameLoading =
             row.time !== null && Boolean(row.id) && Boolean(state.content?.result_revision) && !media.hasVideo();
         state.frameImage = '';
-        state.frameError = state.frameLoading || media.hasVideo() ? '' : 'No video frame is available for this text.';
+        state.frameError =
+            state.frameLoading || media.hasVideo() ? '' : t('No video frame is available for this text.');
         updateRowControls();
         renderPreview();
         if (!state.frameLoading) return;
@@ -157,7 +163,7 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
             const image = await Promise.race([
                 api.getHistoryOcrFrame({ id, selection: selected }),
                 new Promise((_, reject) => {
-                    timer = setTimeout(() => reject(new Error('Frame preview timed out.')), 30000);
+                    timer = setTimeout(() => reject(new Error(t('Frame preview timed out.'))), 30000);
                 }),
             ]);
             if (id !== state.id || request !== state.frameRequest || !visible() || state.disposed) return;
@@ -166,10 +172,10 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
             appendLog(`[OCR frame] ${error}`, true);
             if (id !== state.id || request !== state.frameRequest || !visible() || state.disposed) return;
             state.frameError = /timed out/i.test(String(error))
-                ? 'The frame took too long to load. Select the text to try again.'
+                ? t('The frame took too long to load. Select the text to try again.')
                 : /changed/i.test(String(error))
-                  ? 'The saved video or OCR results changed. Reopen OCR or run the analysis again.'
-                  : 'The selected frame is unavailable. Check that the saved video and FFmpeg are available.';
+                  ? t('The saved video or OCR results changed. Reopen OCR or run the analysis again.')
+                  : t('The selected frame is unavailable. Check that the saved video and FFmpeg are available.');
         } finally {
             clearTimeout(timer);
         }
@@ -190,9 +196,13 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
         const selected = selection(row);
         if (
             !(await confirmDialog({
-                title: 'Delete frame text?',
-                message: `Delete all OCR text from the frame at ${timestamp(row.time)}? Other frames and the saved video will stay unchanged.`,
-                confirmLabel: 'Delete frame text',
+                title: t('Delete frame text?'),
+                message: t(
+                    'Delete all OCR text from the frame at {{value}}? Other frames and the saved video will stay unchanged.',
+                    { value: timestamp(row.time) }
+                ),
+                cancelLabel: t('Cancel'),
+                confirmLabel: t('Delete frame text'),
                 variant: 'danger',
             }))
         )
@@ -217,8 +227,8 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
             appendLog(`[OCR delete] ${error}`, true);
             if (id !== state.id || request !== state.deleteRequest || state.disposed) return;
             state.actionError = /changed|no longer/i.test(String(error))
-                ? 'OCR results changed. Reopen OCR and try again.'
-                : 'The frame text could not be deleted. Try again after analysis finishes.';
+                ? t('OCR results changed. Reopen OCR and try again.')
+                : t('The frame text could not be deleted. Try again after analysis finishes.');
         }
         if (id !== state.id || request !== state.deleteRequest || state.disposed) return;
         state.deleting = false;
@@ -255,7 +265,7 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
             ocrActive(jobs.get(state.id)?.status) ||
             state.content?.last_attempt_status === 'running';
         els.historyOcrDuplicatesBtn.setAttribute('aria-busy', String(state.cleaning));
-        els.historyOcrDuplicatesBtn.textContent = state.cleaning ? 'Checking duplicates…' : 'Remove All Duplicates';
+        setLabel(els.historyOcrDuplicatesBtn, state.cleaning ? 'Checking duplicates…' : 'Remove All Duplicates');
         els.historyOcrSearchInput.disabled = !hasResult() || state.cleaning || state.deleting;
         const rows = state.rows;
         const query = trimSearchQuery(els.historyOcrSearchInput.value);
@@ -288,8 +298,8 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
                 const remove = document.createElement('button');
                 remove.type = 'button';
                 remove.className = 'oj-icon-button oj-button-compact pinefetch-ocr-delete';
-                remove.setAttribute('aria-label', `Delete frame text at ${timestamp(row.time)}`);
-                remove.setAttribute('data-oj-tooltip', 'Delete frame text');
+                remove.setAttribute('aria-label', t('Delete frame text at {{value}}', { value: timestamp(row.time) }));
+                remove.setAttribute('data-oj-tooltip', t('Delete frame text'));
                 const icon = document.createElement('i');
                 icon.className = 'fa-solid fa-trash-can';
                 icon.setAttribute('aria-hidden', 'true');
@@ -312,19 +322,19 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
         els.historyOcrResultCount.hidden = !hasResult();
         const count = query ? state.content?.matched_count : state.content?.total_count;
         els.historyOcrResultCount.textContent = loaded
-            ? `${(count || 0).toLocaleString()} ${count === 1 ? 'frame' : 'frames'} ${query ? 'found' : 'with text'}${state.content?.has_more ? ` · ${state.frames.length.toLocaleString()} shown` : ''}${state.content?.text ? ' · Legacy text available' : ''}`
+            ? `${(count || 0).toLocaleString(uiLanguage())} ${count === 1 ? t('frame') : t('frames')} ${query ? t('found') : t('with text')}${state.content?.has_more ? t(' · {{value}} shown', { value: state.frames.length.toLocaleString(uiLanguage()) }) : ''}${state.content?.text ? t(' · Legacy text available') : ''}`
             : state.pageLoading
-              ? 'Loading frames…'
+              ? t('Loading frames…')
               : '';
         state.emptyMessage = rows.length
             ? ''
             : query && loaded
-              ? 'No detected text matches your search.'
+              ? t('No detected text matches your search.')
               : state.loading || state.pageLoading
-                ? 'Loading OCR…'
+                ? t('Loading OCR…')
                 : hasResult()
-                  ? 'No text was detected in the sampled video frames.'
-                  : 'No saved OCR text.';
+                  ? t('No text was detected in the sampled video frames.')
+                  : t('No saved OCR text.');
         els.historyOcrEmpty.hidden = rows.length > 0;
         els.historyOcrEmpty.textContent = state.emptyMessage;
         els.historyOcrLoadMoreBtn.hidden = !state.content?.has_more;
@@ -361,25 +371,27 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
         const hasTotalFrames = Number.isSafeInteger(totalFrames) && totalFrames > 0;
         const finishing = running && hasTotalFrames && progress.total_frames_is_estimate === false;
         const statusLabel = finishing
-            ? 'Finishing OCR…'
+            ? t('Finishing OCR…')
             : state.loading && !progress
-              ? 'Loading OCR…'
-              : statusLabels[status] || 'Not checked yet';
-        if (els.historyOcrStatus.textContent !== statusLabel) els.historyOcrStatus.textContent = statusLabel;
+              ? t('Loading OCR…')
+              : statusLabels[status] || t('Not checked yet');
+        if (els.historyOcrStatus.textContent !== t(statusLabel)) setLabel(els.historyOcrStatus, statusLabel);
         const error = state.startError || progress?.message || (!active ? content?.last_error : '');
         els.historyOcrNotice.textContent = error ? ocrErrorMessage(error) : '';
         els.historyOcrNotice.hidden = !error || (status === 'cancelled' && !state.startError);
         els.historyOcrStartBtn.hidden = active;
         els.historyOcrStartBtn.disabled =
             state.loading || state.pageLoading || state.deleting || state.cleaning || !api.available;
-        els.historyOcrStartBtn.textContent =
+        setLabel(
+            els.historyOcrStartBtn,
             status === 'failed' || status === 'interrupted'
                 ? 'Retry Analysis'
                 : status === 'cancelled'
                   ? 'Start Again'
                   : hasResult()
                     ? 'Run OCR Again'
-                    : 'Start OCR Analysis';
+                    : 'Start OCR Analysis'
+        );
         els.historyOcrProgress.hidden = !active;
         els.historyOcrAnalysis.hidden = !active;
         els.historyOcrProgress.max = 1;
@@ -391,7 +403,7 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
         }
         const showCounters = running && (hasDuration || progress?.frames_checked > 0);
         els.historyOcrPreparing.textContent =
-            status === 'queued' ? 'Waiting for OCR to start…' : 'Preparing the saved video…';
+            status === 'queued' ? t('Waiting for OCR to start…') : t('Preparing the saved video…');
         els.historyOcrPreparing.hidden = !active || showCounters;
         els.historyOcrProgressText.hidden = !showCounters;
         els.historyOcrProgress.setAttribute(
@@ -405,9 +417,9 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
         }
         if (showCounters) {
             const time = formatMediaTime(observedTime);
-            const timeTotal = hasDuration ? formatMediaTime(duration) : 'Unknown';
+            const timeTotal = hasDuration ? formatMediaTime(duration) : t('Unknown');
             const frames = String(progress?.frames_checked || 0);
-            const framesTotal = hasTotalFrames ? String(totalFrames) : 'Unknown';
+            const framesTotal = hasTotalFrames ? String(totalFrames) : t('Unknown');
             // Keep reserved widths if extraction's final total has fewer digits.
             state.timeCharacters = Math.max(state.timeCharacters, time.length, timeTotal.length);
             state.frameCharacters = Math.max(state.frameCharacters, frames.length, framesTotal.length);
@@ -504,8 +516,8 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
             appendLog(`[OCR frames] ${error}`, true);
             if (id !== state.id || request !== state.pageRequest || state.disposed) return;
             state.actionError = /changed/i.test(String(error))
-                ? 'OCR results changed. Reloading frames…'
-                : 'OCR frames could not be loaded. Try again.';
+                ? t('OCR results changed. Reloading frames…')
+                : t('OCR frames could not be loaded. Try again.');
             if (/changed/i.test(String(error))) void load();
         } finally {
             if (id === state.id && request === state.pageRequest && !state.disposed) {
@@ -561,13 +573,20 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
             if (!current() || !visible()) return;
             if (preview.result_revision !== revision) throw new Error('OCR results changed.');
             if (!preview.duplicate_count) {
-                toast('No duplicate OCR frames found.');
+                toast(t('No duplicate OCR frames found.'));
                 return;
             }
             const confirmed = await confirmDialog({
-                title: 'Remove all duplicate OCR frames?',
-                message: `Remove ${preview.duplicate_count.toLocaleString()} duplicate OCR ${preview.duplicate_count === 1 ? 'frame' : 'frames'} from all saved results? The first frame of each consecutive repetition is kept. The saved video stays unchanged.`,
-                confirmLabel: 'Remove duplicates',
+                title: t('Remove all duplicate OCR frames?'),
+                message: t(
+                    'Remove {{value}} duplicate OCR {{second}} from all saved results? The first frame of each consecutive repetition is kept. The saved video stays unchanged.',
+                    {
+                        value: preview.duplicate_count.toLocaleString(uiLanguage()),
+                        second: preview.duplicate_count === 1 ? t('frame') : t('frames'),
+                    }
+                ),
+                cancelLabel: t('Cancel'),
+                confirmLabel: t('Remove duplicates'),
                 variant: 'danger',
             });
             if (!confirmed || !current() || !visible()) return;
@@ -589,16 +608,19 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
             if (!current()) return;
             toast(
                 result.removed_count
-                    ? `Removed ${result.removed_count.toLocaleString()} duplicate OCR ${result.removed_count === 1 ? 'frame' : 'frames'}.`
-                    : 'No duplicate OCR frames found.',
-                { type: 'success' }
+                    ? t('Removed {{value}} duplicate OCR {{second}}.', {
+                          value: result.removed_count.toLocaleString(uiLanguage()),
+                          second: result.removed_count === 1 ? t('frame') : t('frames'),
+                      })
+                    : t('No duplicate OCR frames found.'),
+                { type: 'success', dismissLabel: t('Dismiss notification') }
             );
         } catch (error) {
             appendLog(`[OCR duplicates] ${error}`, true);
             if (!current()) return;
             state.actionError = /changed|no longer/i.test(String(error))
-                ? 'OCR results changed. Reopen OCR and try again.'
-                : 'Duplicate OCR frames could not be removed. Wait for analysis to finish and try again.';
+                ? t('OCR results changed. Reopen OCR and try again.')
+                : t('Duplicate OCR frames could not be removed. Wait for analysis to finish and try again.');
         } finally {
             if (current()) {
                 state.cleaning = false;
@@ -759,7 +781,7 @@ export const createHistoryOcrView = ({ els, api, appendLog, jobs, media }) => {
         });
         els.historyOcrFrame.addEventListener('error', () => {
             state.frameImage = '';
-            state.frameError = 'The selected frame could not be displayed. Select the text to try again.';
+            state.frameError = t('The selected frame could not be displayed. Select the text to try again.');
             renderPreview();
         });
         const unsubscribe = jobs.subscribe((id, progress) => {

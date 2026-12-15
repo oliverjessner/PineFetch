@@ -76,6 +76,7 @@ pub(crate) fn menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     // This fresh menu is not installed yet; retain every other native item and position.
     slot.parent.remove(&slot.item)?;
     slot.parent.insert(&about, slot.index)?;
+    app.manage(about);
     Ok(menu)
 }
 

@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 const timestampParamNames = new Set(['t', 'start', 'start_time', 'time_continue']);
 
 // ID import is opt-in. Resolve IDs to ordinary platform URLs before metadata,
@@ -25,13 +26,13 @@ const normalizeVideoInput = (value, idImportEnabled = false) => {
 const videoInputError = (value, idImportEnabled = false) => {
     const input = `${value || ''}`.trim();
     if (!input || isValidHttpUrl(normalizeVideoInput(input, idImportEnabled))) return '';
-    if (!/^(?:[A-Za-z]+:)?[A-Za-z0-9_-]+$/.test(input)) return 'Enter a valid http:// or https:// video URL.';
-    if (!idImportEnabled) return 'Enable ID import in Settings → Download to use video IDs, or enter a full URL.';
+    if (!/^(?:[A-Za-z]+:)?[A-Za-z0-9_-]+$/.test(input)) return t('Enter a valid http:// or https:// video URL.');
+    if (!idImportEnabled) return t('Enable ID import in Settings → Download to use video IDs, or enter a full URL.');
     if (/^youtube:/i.test(input))
-        return 'A YouTube ID must contain exactly 11 letters, numbers, underscores or hyphens.';
-    if (/^tiktok:/i.test(input)) return 'Use tiktok: followed by a numeric video ID (6–25 digits).';
-    if (/^instagram:/i.test(input)) return 'Use instagram: followed by a valid post shortcode (3–128 characters).';
-    return 'Specify the platform: youtube:<ID>, tiktok:<ID>, or instagram:<shortcode>.';
+        return t('A YouTube ID must contain exactly 11 letters, numbers, underscores or hyphens.');
+    if (/^tiktok:/i.test(input)) return t('Use tiktok: followed by a numeric video ID (6–25 digits).');
+    if (/^instagram:/i.test(input)) return t('Use instagram: followed by a valid post shortcode (3–128 characters).');
+    return t('Specify the platform: youtube:<ID>, tiktok:<ID>, or instagram:<shortcode>.');
 };
 
 const normalizeYouTubePlaylistUrl = input => {

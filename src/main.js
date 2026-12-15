@@ -1,4 +1,6 @@
-import { initOJ, initTheme, toast } from './vendor/oj/index.js';
+import { language as uiLanguage, t, setLabel, bindMarkup, setLanguage } from './i18n.js';
+import appInfo from './vendor/app-info.js';
+import { createAppSettings, initOJ, toast } from './vendor/oj/index.js';
 import { createDropdownChoice } from './dropdown-choice.js';
 import { formatDuration, formatFileSize } from './formatters.js';
 import { createPlatformIcon } from './platform-icons.js';
@@ -31,9 +33,9 @@ import {
     resolveYouTubeThumbnail,
 } from './url-utils.js';
 
+bindMarkup(document.body);
 const state = createAppState();
 const els = Object.seal({
-    aboutBtn: document.getElementById('aboutBtn'),
     brandHistoryBtn: document.getElementById('brandHistoryBtn'),
     magicImportEnabled: document.getElementById('magicImportEnabled'),
     idImportEnabled: document.getElementById('idImportEnabled'),
@@ -358,12 +360,12 @@ const findPresetForDownloadJob = job =>
 
 const loadDownloadPresets = async () => {
     const definitions = await api.getDownloadPresets();
-    if (!Array.isArray(definitions)) throw new Error('Backend did not return download formats.');
+    if (!Array.isArray(definitions)) throw new Error(t('Backend did not return download formats.'));
     const byKey = new Map(definitions.map(definition => [definition.key, definition]));
     presetOptions = presetLabels.map(label => {
         const definition = byKey.get(label.key);
         if (!definition || typeof definition.format !== 'string') {
-            throw new Error(`Download format “${label.key}” is unavailable.`);
+            throw new Error(t('Download format “{{value}}” is unavailable.', { value: label.key }));
         }
         return Object.freeze({
             ...label,
@@ -411,7 +413,7 @@ let playlistImportSequence = 0;
 
 const formatCutStartLabel = seconds => {
     if (!Number.isFinite(Number(seconds)) || Number(seconds) <= 0) return null;
-    return `from ${formatDuration(Number(seconds))}`;
+    return t('from {{time}}', { time: formatDuration(Number(seconds)) });
 };
 
 const createIcon = (name, family = 'fa-solid') => {
@@ -509,7 +511,7 @@ const getQueuedTxtImportKeys = () => {
 
 let downloadActionRevision = 0;
 const setDownloadActionStatus = (message = '') => {
-    els.downloadActionStatus.textContent = message;
+    setLabel(els.downloadActionStatus, message);
     els.downloadActionStatus.hidden = !message;
     els.downloadActionStatus.classList.toggle('oj-status-error', Boolean(message));
 };
@@ -519,7 +521,7 @@ const clearDownloadActionStatus = () => {
 };
 
 const setInfoBadge = text => {
-    els.infoBadge.textContent = text;
+    setLabel(els.infoBadge, text);
     els.manualInfoHint.hidden = text !== 'Not checked';
     els.infoBadge.classList.toggle('oj-badge-success', text === 'Ready');
     els.infoBadge.classList.toggle('oj-badge-info', text === 'Loading...');
@@ -571,27 +573,27 @@ const setActiveView = (view, route = {}) => {
     els.viewSettingsBtn.setAttribute('aria-current', isSettings ? 'page' : 'false');
 
     if (isDownload) {
-        els.leftPanelTitle.textContent = 'Download';
-        els.rightPanelTitle.textContent = 'Queue / Progress';
+        setLabel(els.leftPanelTitle, 'Download');
+        setLabel(els.rightPanelTitle, 'Queue / Progress');
         els.queueBadge.style.display = 'inline-flex';
         els.infoBadge.style.display = 'inline-flex';
         localImport.activate();
         runAfterViewPaint(flushQueueRender);
     } else if (isHistory) {
-        els.leftPanelTitle.textContent = 'History';
-        els.rightPanelTitle.textContent = 'Statistics';
+        setLabel(els.leftPanelTitle, 'History');
+        setLabel(els.rightPanelTitle, 'Statistics');
         els.queueBadge.style.display = 'none';
         els.infoBadge.style.display = 'none';
         runAfterViewPaint(() => {
             void historyView.render();
         });
     } else if (isTags) {
-        els.leftPanelTitle.textContent = 'Tags';
+        setLabel(els.leftPanelTitle, 'Tags');
         els.queueBadge.style.display = 'none';
         els.infoBadge.style.display = 'none';
     } else {
-        els.leftPanelTitle.textContent = 'Settings';
-        els.rightPanelTitle.textContent = 'Options';
+        setLabel(els.leftPanelTitle, 'Settings');
+        setLabel(els.rightPanelTitle, 'Options');
         els.queueBadge.style.display = 'none';
         els.infoBadge.style.display = 'none';
         runAfterViewPaint(() => {
@@ -618,7 +620,7 @@ const renderQueueContextMenu = () => {
         button.setAttribute('role', 'menuitem');
         button.dataset.action = 'download';
         button.dataset.presetKey = preset.key;
-        button.textContent = preset.menuLabel;
+        setLabel(button, preset.menuLabel);
         els.queueContextDownloads.appendChild(button);
     });
 };
@@ -647,7 +649,7 @@ const syncQueueContextMenuState = () => {
 
     els.queueContextCancelBtn.hidden = !showCancel;
     els.queueContextCancelBtn.disabled = !canCancel;
-    els.queueContextCancelBtn.textContent = isCancelling ? 'Cancelling...' : 'Cancel download';
+    setLabel(els.queueContextCancelBtn, isCancelling ? 'Cancelling...' : 'Cancel download');
     els.queueContextRemoveBtn.hidden = !canRemove;
     els.queueContextRemoveBtn.disabled = clearQueueInFlight || pendingQueueRemovalIds.has(job?.id);
     els.queueContextRetryBtn.hidden = !job?.recovered;
@@ -710,7 +712,7 @@ const renderInfo = () => {
 const updateDownloadOptionHints = () => {
     updateLoadInfoAvailability();
     els.videoInputHelp.hidden = !els.idImportEnabled.checked;
-    els.urlInput.placeholder = els.idImportEnabled.checked ? 'https://... or video ID' : 'https://...';
+    els.urlInput.placeholder = els.idImportEnabled.checked ? t('https://... or video ID') : 'https://...';
     showVideoInputError(els.urlInput.value);
     const preset = presets[getSelectedPresetKey()];
     const isTranscription = Boolean(preset?.transcribeText);
@@ -729,9 +731,14 @@ const updateDownloadOptionHints = () => {
     const captionPlatformName = captionPlatformNames[captionPlatform];
     els.captionHint.hidden = !captionPlatformName;
     if (captionPlatformName) {
-        els.captionHint.textContent = els.saveCaptions.checked
-            ? `${captionPlatformName} post text: saved in History and as .caption.txt when available.`
-            : `${captionPlatformName} post text: saved in History when available.`;
+        setLabel(
+            els.captionHint,
+            els.saveCaptions.checked
+                ? t('{{value}} post text: saved in History and as .caption.txt when available.', {
+                      value: captionPlatformName,
+                  })
+                : t('{{value}} post text: saved in History when available.', { value: captionPlatformName })
+        );
     }
 };
 
@@ -740,22 +747,24 @@ const renderQueueControls = () => {
     const isBusy = state.queueWorkerRunning || Array.from(state.jobs.values()).some(job => isQueueBusy(job.state));
     const setQueueModeHint = text => {
         if (els.queueModeHint) {
-            els.queueModeHint.textContent = text;
+            setLabel(els.queueModeHint, text);
             els.queueModeHint.hidden = !text;
         }
     };
 
-    els.queueAutoStartBtn.textContent = `Auto-start: ${state.queueAutoStartEnabled ? 'on' : 'off'}`;
+    setLabel(els.queueAutoStartBtn, 'Auto-start: {{value}}', {
+        value: state.queueAutoStartEnabled ? t('on') : t('off'),
+    });
     els.queueAutoStartBtn.setAttribute('aria-pressed', String(state.queueAutoStartEnabled));
 
     els.startQueueBtn.disabled = (state.queueAutoStartEnabled && !state.queuePaused) || queuedCount === 0 || isBusy;
     els.clearQueueBtn.disabled = state.jobs.size === 0 || clearQueueInFlight || pendingQueueRemovalIds.size > 0;
     syncQueueContextMenuState();
     els.pauseQueueBtn.disabled = !state.queuePaused && queuedCount === 0 && !isBusy;
-    els.pauseQueueBtn.textContent = state.queuePaused ? 'Resume queue' : 'Pause after current';
+    setLabel(els.pauseQueueBtn, state.queuePaused ? 'Resume queue' : 'Pause after current');
 
     if (state.queuePaused) {
-        setQueueModeHint('Paused. The current item can finish; waiting items start when you resume.');
+        setQueueModeHint(t('Paused. The current item can finish; waiting items start when you resume.'));
         return;
     }
 
@@ -765,27 +774,27 @@ const renderQueueControls = () => {
     }
 
     if (isBusy) {
-        setQueueModeHint('Manual mode is active. The current queue run will finish before new items wait.');
+        setQueueModeHint(t('Manual mode is active. The current queue run will finish before new items wait.'));
         return;
     }
 
     if (queuedCount > 0) {
-        setQueueModeHint('Manual mode is active. Build the queue first, then click Download.');
+        setQueueModeHint(t('Manual mode is active. Build the queue first, then click Download.'));
         return;
     }
 
-    setQueueModeHint('Manual mode is active. New items stay queued until you click Download.');
+    setQueueModeHint(t('Manual mode is active. New items stay queued until you click Download.'));
 };
 
 const getQueueMetaItems = job => {
-    const items = [job.formatLabel || ''];
+    const items = [t(job.formatLabel || '')];
     if (job.state === 'downloading') {
-        if (Number.isFinite(job.percent)) items.push(`Progress: ${Math.round(job.percent)}%`);
-        if (job.speed && job.speed !== '-') items.push(`Speed: ${job.speed}`);
+        if (Number.isFinite(job.percent)) items.push(t('Progress: {{value}}%', { value: Math.round(job.percent) }));
+        if (job.speed && job.speed !== '-') items.push(t('Speed: {{value}}', { value: job.speed }));
         if (job.eta && job.eta !== '-') items.push(`ETA: ${job.eta}`);
     }
     if (job.state === 'transcribing' || job.state === 'cancelling') {
-        items.push(job.state === 'transcribing' ? 'Creating transcript' : 'Stopping download');
+        items.push(job.state === 'transcribing' ? t('Creating transcript') : t('Stopping download'));
     }
     const cutStartLabel = formatCutStartLabel(job.cutStartTime);
     if (cutStartLabel) items.push(cutStartLabel);
@@ -831,7 +840,7 @@ const renderQueue = () => {
         title.type = 'button';
         title.setAttribute(
             'aria-label',
-            `${(job.state === 'success' || job.state === 'transcribing') && job.outputPath ? 'Open folder for' : 'Select'} ${job.label || job.url}`
+            `${(job.state === 'success' || job.state === 'transcribing') && job.outputPath ? t('Open folder for') : t('Select')} ${job.label || job.url}`
         );
         const platform = detectPlatform(job.url || '');
         if (platform) {
@@ -858,11 +867,14 @@ const renderQueue = () => {
                 cancelling: 'oj-badge-warning',
             }[job.state] || '';
         badge.className = `oj-badge ${badgeVariant} pinefetch-queue-badge`;
-        badge.textContent = job.recovered
-            ? 'Interrupted'
-            : { success: 'Completed', error: 'Failed', transcribing: 'Transcribing' }[job.state] ||
-              job.state ||
-              'queued';
+        setLabel(
+            badge,
+            job.recovered
+                ? 'Interrupted'
+                : { success: 'Completed', error: 'Failed', transcribing: 'Transcribing' }[job.state] ||
+                      job.state ||
+                      'queued'
+        );
 
         const moreBtn = document.createElement('button');
         moreBtn.className = 'oj-icon-button pinefetch-queue-more-btn';
@@ -871,7 +883,7 @@ const renderQueue = () => {
         moreBtn.setAttribute('aria-haspopup', 'menu');
         moreBtn.setAttribute('aria-controls', 'queueContextMenu');
         moreBtn.setAttribute('aria-expanded', String(state.contextMenuJobId === job.id));
-        moreBtn.setAttribute('aria-label', `More actions for ${job.label || job.url}`);
+        moreBtn.setAttribute('aria-label', t('More actions for {{value}}', { value: job.label || job.url }));
         moreBtn.onclick = event => {
             event.stopPropagation();
             const rect = moreBtn.getBoundingClientRect();
@@ -889,7 +901,7 @@ const renderQueue = () => {
         progress.hidden = !isDownloading && !isProcessing && job.state !== 'success';
         progress.setAttribute(
             'aria-label',
-            isProcessing ? (job.state === 'transcribing' ? 'Transcribing' : 'Cancelling') : 'Download progress'
+            isProcessing ? (job.state === 'transcribing' ? t('Transcribing') : t('Cancelling')) : t('Download progress')
         );
         if (isProcessing) {
             progress.setAttribute('role', 'progressbar');
@@ -915,7 +927,8 @@ const renderQueue = () => {
             const isHistoryWarning = job.state === 'success' && !job.clearError;
             errorText.className = `oj-status ${isHistoryWarning ? 'oj-status-warning' : 'oj-status-error'} pinefetch-queue-error`;
             errorText.textContent =
-                job.clearError || (job.state === 'success' ? `History warning: ${job.error}` : job.error);
+                job.clearError ||
+                (job.state === 'success' ? t('History warning: {{value}}', { value: job.error }) : job.error);
             content.appendChild(errorText);
         }
         main.appendChild(content);
@@ -946,7 +959,10 @@ const renderQueue = () => {
     }
     syncQueueContextMenuState();
     const activeCount = items.filter(job => isQueueBusy(job.state)).length;
-    els.queueBadge.textContent = `${state.queueIds.length} waiting · ${activeCount} active`;
+    setLabel(els.queueBadge, '{{value}} waiting · {{second}} active', {
+        value: state.queueIds.length,
+        second: activeCount,
+    });
     els.queueEmptyHint.hidden = items.length > 0;
     els.queueList.hidden = items.length === 0;
     renderQueueControls();
@@ -1236,10 +1252,10 @@ const enqueuePlaylistForUrl = (url, presetKey, options = {}) => {
     const showStatus = (message, error = false) => {
         if (sequence !== playlistImportSequence) return;
         els.playlistImportStatus.hidden = false;
-        els.playlistImportStatus.textContent = message;
+        setLabel(els.playlistImportStatus, message);
         els.playlistImportStatus.classList.toggle('oj-status-error', error);
     };
-    showStatus('Loading YouTube playlist…');
+    showStatus(t('Loading YouTube playlist…'));
     if (normalizeDownloadInput(els.urlInput.value) === url) {
         state.info = null;
         state.infoUrl = null;
@@ -1249,7 +1265,7 @@ const enqueuePlaylistForUrl = (url, presetKey, options = {}) => {
         try {
             await initialization;
             const preset = presets[presetKey] || presets.best;
-            if (!preset) throw new Error('Download formats are unavailable.');
+            if (!preset) throw new Error(t('Download formats are unavailable.'));
             const request = playlistRequest(playlistUrl, preset);
             await settings.waitForPendingSave();
             const result = await api.enqueuePlaylist({ request });
@@ -1275,11 +1291,16 @@ const enqueuePlaylistForUrl = (url, presetKey, options = {}) => {
             }
             const count = result.jobs.length;
             const skipped = result.skipped_count
-                ? ` ${pluralize(result.skipped_count, 'unavailable entry', 'unavailable entries')} skipped.`
+                ? t(' {{value}} skipped.', {
+                      value: pluralize(result.skipped_count, 'unavailable entry', 'unavailable entries'),
+                  })
                 : '';
             const message = count
-                ? `Added ${count.toLocaleString()} playlist videos to the queue.${skipped}`
-                : `No available videos found in this playlist.${skipped}`;
+                ? t('Added {{value}} playlist videos to the queue.{{second}}', {
+                      value: count.toLocaleString(uiLanguage()),
+                      second: skipped,
+                  })
+                : t('No available videos found in this playlist.{{value}}', { value: skipped });
             showStatus(message, count === 0);
             appendLog(`[playlist] ${message}`, count === 0);
             if (count) {
@@ -1296,7 +1317,7 @@ const enqueuePlaylistForUrl = (url, presetKey, options = {}) => {
             }
             return result;
         } catch (error) {
-            showStatus('Could not load the playlist. Check the link and try again.', true);
+            showStatus(t('Could not load the playlist. Check the link and try again.'), true);
             appendLog(`[playlist] ${error}`, true);
             return null;
         } finally {
@@ -1410,7 +1431,8 @@ const enqueueDownloadForUrl = async (url, presetKey, options = {}) => {
         }
         return id;
     } catch (err) {
-        if (isCurrentComposerRequest()) setDownloadActionStatus(`Could not add download to the queue: ${err}`);
+        if (isCurrentComposerRequest())
+            setDownloadActionStatus(t('Could not add download to the queue: {{value}}', { value: err }));
         if (`${err || ''}`.includes('URL must start with')) {
             shakeUrlInput();
         }
@@ -1526,20 +1548,23 @@ const toggleQueuePause = async () => {
     }
 };
 
-const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
+const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${t(count === 1 ? singular : plural)}`;
 
 const formatTxtImportCounts = (importedCount, invalidCount, duplicateCount, failedCount = 0) => {
     const parts = [
-        `Imported ${pluralize(importedCount, 'link')}.`,
-        `Skipped ${pluralize(invalidCount, 'invalid line')} and ${pluralize(duplicateCount, 'duplicate')}.`,
+        t('Imported {{value}}.', { value: pluralize(importedCount, 'link') }),
+        t('Skipped {{value}} and {{second}}.', {
+            value: pluralize(invalidCount, 'invalid line'),
+            second: pluralize(duplicateCount, 'duplicate'),
+        }),
     ];
-    if (failedCount > 0) parts.push(`${pluralize(failedCount, 'link')} failed to queue.`);
+    if (failedCount > 0) parts.push(t('{{value}} failed to queue.', { value: pluralize(failedCount, 'link') }));
     return parts.join(' ');
 };
 
 const setTxtImportStatus = (message, isError = false) => {
     if (!els.txtImportStatus) return;
-    els.txtImportStatus.textContent = message;
+    setLabel(els.txtImportStatus, message);
     els.txtImportStatus.hidden = !message;
     els.txtImportStatus.classList.toggle('oj-status-error', Boolean(message && isError));
     els.txtImportStatus.classList.toggle('oj-status-success', Boolean(message && !isError));
@@ -1548,12 +1573,12 @@ const setTxtImportStatus = (message, isError = false) => {
 const setTxtImportBusy = isBusy => {
     if (!els.importTxtBtn) return;
     els.importTxtBtn.disabled = isBusy;
-    els.importTxtBtn.textContent = isBusy ? 'Importing...' : 'Import TXT';
+    setLabel(els.importTxtBtn, isBusy ? 'Importing...' : 'Import TXT');
 };
 
 const importTxtLinks = async () => {
     if (!api.available) {
-        setTxtImportStatus('TXT import is only available in the Tauri app.', true);
+        setTxtImportStatus(t('TXT import is only available in the Tauri app.'), true);
         return;
     }
 
@@ -1567,7 +1592,7 @@ const importTxtLinks = async () => {
         await settings.waitForPendingSave();
         const parsed = parseTxtImportLinks(file.content, Boolean(els.idImportEnabled.checked));
         if (parsed.isEmpty) {
-            const message = 'TXT file is empty.';
+            const message = t('TXT file is empty.');
             setTxtImportStatus(message, true);
             appendLog(`[txt-import] ${message}`, true);
             return;
@@ -1575,13 +1600,17 @@ const importTxtLinks = async () => {
 
         const idHint =
             parsed.invalidCount > 0 && els.idImportEnabled.checked
-                ? ' Ambiguous IDs need youtube:, tiktok: or instagram:.'
+                ? t(' Ambiguous IDs need youtube:, tiktok: or instagram:.')
                 : '';
         if (parsed.items.length === 0) {
-            const message = `No valid YouTube, TikTok, or Instagram links found. Skipped ${pluralize(
-                parsed.invalidCount,
-                'invalid line'
-            )} and ${pluralize(parsed.duplicateCount, 'duplicate')}.${idHint}`;
+            const message = t(
+                'No valid YouTube, TikTok, or Instagram links found. Skipped {{value}} and {{second}}.{{third}}',
+                {
+                    value: pluralize(parsed.invalidCount, 'invalid line'),
+                    second: pluralize(parsed.duplicateCount, 'duplicate'),
+                    third: idHint,
+                }
+            );
             setTxtImportStatus(message, true);
             appendLog(`[txt-import] ${message}`, true);
             return;
@@ -1610,19 +1639,19 @@ const importTxtLinks = async () => {
             }
         }
 
-        const skippedSummary = `Skipped ${pluralize(parsed.invalidCount, 'invalid line')} and ${pluralize(
-            duplicateCount,
-            'duplicate'
-        )}.`;
+        const skippedSummary = t('Skipped {{value}} and {{second}}.', {
+            value: pluralize(parsed.invalidCount, 'invalid line'),
+            second: pluralize(duplicateCount, 'duplicate'),
+        });
         const message =
             (importedCount === 0 && failedCount === 0 && duplicateCount > 0
-                ? `No new links imported. ${skippedSummary}`
+                ? t('No new links imported. {{value}}', { value: skippedSummary })
                 : formatTxtImportCounts(importedCount, parsed.invalidCount, duplicateCount, failedCount)) + idHint;
         const isError = importedCount === 0;
         setTxtImportStatus(message, isError);
         appendLog(`[txt-import] ${message}`, isError || failedCount > 0);
     } catch (err) {
-        const message = `TXT import failed: ${err}`;
+        const message = t('TXT import failed: {{value}}', { value: err });
         setTxtImportStatus(message, true);
         appendLog(`[txt-import] ${message}`, true);
     } finally {
@@ -1651,7 +1680,7 @@ const clearQueue = async () => {
         const ids = Array.from(idsToCancel);
         const results = api.available
             ? await Promise.allSettled(ids.map(id => api.cancelDownload({ id })))
-            : ids.map(() => ({ status: 'rejected', reason: 'Backend unavailable' }));
+            : ids.map(() => ({ status: 'rejected', reason: t('Backend unavailable') }));
         const confirmed = new Set();
         let cancelFailed = false;
         results.forEach((result, index) => {
@@ -1660,7 +1689,7 @@ const clearQueue = async () => {
                 confirmed.add(id);
                 return;
             }
-            const reason = `${result.reason || 'Unknown error'}`;
+            const reason = `${result.reason || t('Unknown error')}`;
             if (reason.toLowerCase().includes('job not found')) {
                 const job = state.jobs.get(id);
                 if (job && ['success', 'error', 'cancelled'].includes(job.state)) {
@@ -1673,7 +1702,7 @@ const clearQueue = async () => {
             }
             cancelFailed = true;
             appendLog(`[clear] ${id}: ${reason}`, true);
-            if (state.jobs.has(id)) updateJob(id, { clearError: `Could not cancel: ${reason}` });
+            if (state.jobs.has(id)) updateJob(id, { clearError: t('Could not cancel: {{value}}', { value: reason }) });
         });
 
         for (const id of state.jobs.keys()) {
@@ -1911,7 +1940,7 @@ const bindEvents = () => {
                         ?.focus({ preventScroll: true });
                 });
             } catch (error) {
-                updateJob(job.id, { clearError: 'Could not queue again: ' + error });
+                updateJob(job.id, { clearError: t('Could not queue again: ') + error });
                 appendLog('[queue] ' + error, true);
             } finally {
                 button.disabled = false;
@@ -1922,7 +1951,7 @@ const bindEvents = () => {
         if (button.dataset.action === 'copy-link') {
             try {
                 await navigator.clipboard.writeText(job.url || '');
-                toast('Link copied.', { type: 'success' });
+                toast(t('Link copied.'), { type: 'success', dismissLabel: t('Dismiss notification') });
             } catch (err) {
                 appendLog(`[copy] ${err}`, true);
             }
@@ -1986,7 +2015,7 @@ const bindEvents = () => {
     els.copyLogsBtn.addEventListener('click', async () => {
         try {
             await navigator.clipboard.writeText(state.logs.map(entry => entry.text).join('\n'));
-            toast('Logs copied.', { type: 'success' });
+            toast(t('Logs copied.'), { type: 'success', dismissLabel: t('Dismiss notification') });
         } catch (err) {
             appendLog(`[copy] ${err}`, true);
         }
@@ -2072,10 +2101,9 @@ const bindBackendEvents = async () => {
 
 const about = createAboutView({
     api,
-    button: els.aboutBtn,
     onError: (message, error) => {
         appendLog(`[about] ${error}`, true);
-        toast(message, { type: 'error' });
+        toast(message, { type: 'error', dismissLabel: t('Dismiss notification') });
     },
 });
 
@@ -2084,12 +2112,41 @@ const init = async () => {
     els.presetTrigger.setAttribute('aria-busy', 'true');
     els.startDownloadBtn.disabled = true;
     els.importTxtBtn.disabled = true;
-    els.presetValue.textContent = 'Loading formats...';
-    renderQueueControls();
+    setLabel(els.presetValue, 'Loading formats...');
     bindEvents();
-    const cleanupTheme = initTheme(document);
+    const appSettings = createAppSettings({
+        ...appInfo,
+        theme: { storageKey: 'oj-theme' },
+        languageStorageKey: 'pinefetch-language',
+        onAbout: about.open,
+    });
+    const applyLanguage = language => {
+        setLanguage(language);
+        about.updateLanguage();
+        api.setMenuLanguage(language).catch(error => appendLog(`[menu] ${error}`, true));
+    };
+    const onLanguageChange = event => {
+        applyLanguage(event.detail.language);
+        historyView.updateLanguage();
+        browserImport.updateLanguage();
+        localImport.updateLanguage();
+        updateDownloadOptionHints();
+        renderQueue();
+    };
+    appSettings.node.addEventListener('oj:languagechange', onLanguageChange);
+    document.getElementById('settingsAppearancePanel').append(appSettings.node);
+    applyLanguage(appSettings.language());
+    renderQueueControls();
     const cleanupOJ = initOJ();
-    window.addEventListener('pagehide', cleanupTheme, { once: true });
+    window.addEventListener(
+        'pagehide',
+        () => {
+            appSettings.node.removeEventListener('oj:languagechange', onLanguageChange);
+            appSettings.dispose();
+            appSettings.node.remove();
+        },
+        { once: true }
+    );
     window.addEventListener('pagehide', cleanupOJ, { once: true });
     window.addEventListener('pagehide', () => about.dispose(), { once: true });
     setActiveView('download');
@@ -2098,7 +2155,7 @@ const init = async () => {
     });
     void about.initialize();
     if (!api.available || !api.eventsAvailable) {
-        els.presetValue.textContent = 'Formats unavailable';
+        setLabel(els.presetValue, 'Formats unavailable');
         els.presetTrigger.removeAttribute('aria-busy');
         appendLog('[tauri] API not available. Start the app with `npm run dev` (Tauri), not in a browser.', true);
         return;
@@ -2109,9 +2166,9 @@ const init = async () => {
         els.startDownloadBtn.disabled = false;
         els.importTxtBtn.disabled = false;
     } catch (err) {
-        els.presetValue.textContent = 'Formats unavailable';
+        setLabel(els.presetValue, 'Formats unavailable');
         setInfoBadge('Formats unavailable');
-        setTxtImportStatus(`Could not load download formats: ${err}`, true);
+        setTxtImportStatus(t('Could not load download formats: {{value}}', { value: err }), true);
         appendLog(`[presets] ${err}`, true);
     } finally {
         els.presetTrigger.removeAttribute('aria-busy');

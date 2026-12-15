@@ -1,6 +1,6 @@
 {
     "name": "pinefetch",
-    "version": "3.3.0",
+    "version": "3.4.0",
     "scripts": {
         "postinstall": "npm run sync:design-system",
         "dev": "npm run sync:version && tauri dev",
@@ -109,7 +109,8 @@
     "dependencies": {
         "@puppeteer/browsers": "3.3.1",
         "fetchary": "3.2.0",
-        "oj-designsystem": "*",
+        "i18next": "27.2.13",
+        "oj-designsystem": "1.0.3",
         "puppeteer-core": "26.0.0"
     }
 }

@@ -1,3 +1,4 @@
+import { language as uiLanguage, setLabel, t } from './i18n.js';
 import { createKeywordEvidenceView } from './keyword-evidence-view.js';
 import { searchKey, trimSearchQuery } from './unicode-search.js';
 import { createDropdownChoice } from './dropdown-choice.js';
@@ -25,7 +26,7 @@ export const createHistoryKeywordsView = ({ els, api, appendLog }) => {
                 : []),
             ...Object.keys(state.content?.sources.subtitle_languages || {}).map(language => ({
                 value: `language:${language}`,
-                label: `Creator subtitles · ${language}`,
+                label: t('Creator subtitles · {{value}}', { value: language }),
             })),
         ]);
     setChoices();
@@ -55,24 +56,28 @@ export const createHistoryKeywordsView = ({ els, api, appendLog }) => {
         els.historyKeywordsSourceTrigger.disabled = state.loading || !content;
         els.historyKeywordsResults.setAttribute('aria-busy', String(state.loading));
         const sources = content?.sources;
-        els.historyKeywordsStatus.textContent =
+        setLabel(
+            els.historyKeywordsStatus,
             state.error ||
-            (state.loading
-                ? 'Mining keywords…'
-                : content
-                  ? `${terms.length.toLocaleString()} ${terms.length === 1 ? 'keyword' : 'keywords'}${terms.length > state.limit ? ` · ${state.limit.toLocaleString()} shown` : ''}`
-                  : '');
+                (state.loading
+                    ? 'Mining keywords…'
+                    : content
+                      ? `${terms.length.toLocaleString(uiLanguage())} ${t(terms.length === 1 ? 'keyword' : 'keywords')}${terms.length > state.limit ? t(' · {{value}} shown', { value: state.limit.toLocaleString(uiLanguage()) }) : ''}`
+                      : '')
+        );
         els.historyKeywordsEmpty.hidden = terms.length > 0 || state.loading || Boolean(state.error);
         els.historyKeywordsEmpty.textContent = content?.terms.length
-            ? 'No keywords match these filters.'
+            ? t('No keywords match these filters.')
             : sources &&
                 !sources.transcript &&
                 !sources.ocr_frames &&
                 !sources.ocr_legacy &&
                 !sources.captions &&
                 !languages.length
-              ? 'No saved text is available. Create a transcript, run OCR or save captions or creator subtitles first.'
-              : 'No keywords occur at least 5 times in the saved texts.';
+              ? t(
+                    'No saved text is available. Create a transcript, run OCR or save captions or creator subtitles first.'
+                )
+              : t('No keywords occur at least 5 times in the saved texts.');
         els.historyKeywordsTable.hidden = !terms.length;
         els.historyKeywordsLoadMoreBtn.hidden = terms.length <= state.limit;
         els.historyKeywordsLoadMoreBtn.disabled = state.loading;
@@ -82,7 +87,7 @@ export const createHistoryKeywordsView = ({ els, api, appendLog }) => {
             header.scope = 'col';
             header.className = 'oj-numeric';
             header.dataset.keywordLanguage = language;
-            header.textContent = `Creator subtitles · ${language}`;
+            setLabel(header, 'Creator subtitles · {{value}}', { value: language });
             headers.insertBefore(header, headers.lastElementChild);
         }
         const occurrenceButton = (text, term, source, language = null) => {
@@ -92,7 +97,8 @@ export const createHistoryKeywordsView = ({ els, api, appendLog }) => {
             button.textContent = text;
             button.setAttribute(
                 'aria-label',
-                `${term.term}: ${source || 'all'} occurrences${language ? ` · ${language}` : ''}`
+                t('{{term}}: {{source}} occurrences', { term: term.term, source: t(source || 'all') }) +
+                    (language ? ` · ${language}` : '')
             );
             button.addEventListener('click', () => evidence.open(term.term, { source, language }, button));
             return button;
@@ -128,11 +134,16 @@ export const createHistoryKeywordsView = ({ els, api, appendLog }) => {
                 const value = language ? term.subtitle_languages?.[language] : term[source];
                 if (value)
                     count.append(
-                        occurrenceButton(value.toLocaleString(), term, source === 'total' ? null : source, language)
+                        occurrenceButton(
+                            value.toLocaleString(uiLanguage()),
+                            term,
+                            source === 'total' ? null : source,
+                            language
+                        )
                     );
                 else {
                     count.textContent = '—';
-                    count.setAttribute('aria-label', 'Not found');
+                    count.setAttribute('aria-label', t('Not found'));
                 }
                 row.append(count);
             }
@@ -167,8 +178,10 @@ export const createHistoryKeywordsView = ({ els, api, appendLog }) => {
             appendLog(`[Keywords] ${error}`, true);
             if (id === state.id && request === state.request)
                 state.error = /limit/i.test(String(error))
-                    ? 'The saved text is too large for keyword mining.'
-                    : `Keywords could not be loaded. Try refreshing.${state.content ? ' Previous results are still shown.' : ''}`;
+                    ? t('The saved text is too large for keyword mining.')
+                    : t('Keywords could not be loaded. Try refreshing.{{value}}', {
+                          value: state.content ? t(' Previous results are still shown.') : '',
+                      });
         } finally {
             if (id === state.id && request === state.request) {
                 state.loading = false;

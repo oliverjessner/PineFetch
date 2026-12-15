@@ -1,3 +1,4 @@
+import { t, setLabel } from './i18n.js';
 import { formatHistorySource, formatLocalDateTime, formatUploadDate } from './formatters.js';
 import { initTabs, toast } from './vendor/oj/index.js';
 import { createHistoryOcrView } from './history-ocr-view.js';
@@ -125,42 +126,49 @@ export const createHistoryDetailsView = ({
         button.setAttribute('aria-busy', String(active));
         const retry = Boolean(record?.error || ['failed', 'cancelled'].includes(progress?.status));
         button.querySelector('[data-transcription-label]').textContent = retry
-            ? 'Retry Transcription'
+            ? t('Retry Transcription')
             : state.details?.entry?.medium === 'audio'
-              ? 'Transcribe Audio'
-              : 'Transcribe Video';
+              ? t('Transcribe Audio')
+              : t('Transcribe Video');
         const cancel = els.historyTranscriptionCancelBtn;
         const restoreCancelFocus = document.activeElement === cancel && !active;
         cancel.hidden = !active;
         cancel.disabled = !progress?.attempt_id || record?.cancelling;
-        cancel.textContent = record?.cancelling ? 'Cancelling…' : 'Cancel';
+        cancel.textContent = record?.cancelling ? t('Cancelling…') : t('Cancel');
         els.historyTranscriptionRefreshBtn.hidden = active;
         els.historyTranscriptionRefreshBtn.disabled = Boolean(record?.loading) || !api.available;
         els.historyTranscriptionRefreshBtn.setAttribute('aria-busy', String(Boolean(record?.loading)));
         const status = els.historyTranscriptionStatus;
         const failed = progress?.status === 'failed';
         status.classList.toggle('oj-status-error', Boolean(record?.error || failed));
-        status.textContent = record?.error
-            ? record.error
-            : active
-              ? record?.cancelling
-                  ? 'Cancelling transcription…'
-                  : progress.phase === 'saving'
-                    ? 'Saving transcript…'
-                    : progress.phase === 'transcribing'
-                      ? `Transcribing locally${progress.model ? ` · Whisper ${progress.model}` : ''}…`
-                      : 'Preparing local transcription…'
-              : record?.loading
-                ? 'Checking saved video…'
-                : failed
-                  ? transcriptionErrorMessage(progress.message)
-                  : progress?.status === 'cancelled'
-                    ? 'Transcription cancelled. You can try again.'
-                    : record?.transcript_available
-                      ? 'Loading saved transcript…'
-                      : record && !record.can_transcribe
-                        ? transcriptionErrorMessage(record.unavailable_reason)
-                        : `Transcribe the saved ${state.details?.entry?.medium === 'audio' ? 'audio' : 'video'} locally with Whisper.`;
+        setLabel(
+            status,
+            record?.error
+                ? record.error
+                : active
+                  ? record?.cancelling
+                      ? 'Cancelling transcription…'
+                      : progress.phase === 'saving'
+                        ? 'Saving transcript…'
+                        : progress.phase === 'transcribing'
+                          ? t('Transcribing locally{{value}}…', {
+                                value: progress.model ? ` · Whisper ${progress.model}` : '',
+                            })
+                          : 'Preparing local transcription…'
+                  : record?.loading
+                    ? 'Checking saved video…'
+                    : failed
+                      ? transcriptionErrorMessage(progress.message)
+                      : progress?.status === 'cancelled'
+                        ? 'Transcription cancelled. You can try again.'
+                        : record?.transcript_available
+                          ? 'Loading saved transcript…'
+                          : record && !record.can_transcribe
+                            ? transcriptionErrorMessage(record.unavailable_reason)
+                            : t('Transcribe the saved {{value}} locally with Whisper.', {
+                                  value: t(state.details?.entry?.medium === 'audio' ? 'audio' : 'video'),
+                              })
+        );
         if (restoreCancelFocus && !button.disabled && els.historyTranscriptTab.getAttribute('aria-selected') === 'true')
             button.focus({ preventScroll: true });
     };
@@ -184,7 +192,7 @@ export const createHistoryDetailsView = ({
         } catch (error) {
             appendLog(`[transcription refresh] ${error}`, true);
             if (id === state.entryId && requestId === state.detailsRequestId)
-                els.historyTranscriptStatus.textContent = 'Transcript saved. Reopen this video to load it.';
+                setLabel(els.historyTranscriptStatus, 'Transcript saved. Reopen this video to load it.');
         } finally {
             if (transcriptRefresh === refresh) transcriptRefresh = null;
         }
@@ -257,17 +265,17 @@ export const createHistoryDetailsView = ({
         if (content?.file_available) return null;
         if (content?.file_unavailable_reason === 'transcript_file_missing')
             return {
-                label: 'transcript file missing',
-                message: 'The transcript file is missing. The saved text is still available.',
+                label: t('transcript file missing'),
+                message: t('The transcript file is missing. The saved text is still available.'),
             };
         if (content?.file_unavailable_reason === 'media_file_missing')
             return {
-                label: 'media file missing',
-                message: 'The media file is missing. The saved AI transcript is still available.',
+                label: t('media file missing'),
+                message: t('The media file is missing. The saved AI transcript is still available.'),
             };
         return {
-            label: 'saved file unavailable',
-            message: 'The saved file is unavailable. The saved text is still available.',
+            label: t('saved file unavailable'),
+            message: t('The saved file is unavailable. The saved text is still available.'),
         };
     };
 
@@ -283,21 +291,21 @@ export const createHistoryDetailsView = ({
         const downloaded = formatDateTime(entry.completed_at || entry.created_at);
         const transcript = details.transcript;
         const transcriptLabel = transcript
-            ? ['Saved', transcript.language?.toUpperCase(), transcriptFileNotice(transcript)?.label]
+            ? [t('Saved'), transcript.language?.toUpperCase(), transcriptFileNotice(transcript)?.label]
                   .filter(Boolean)
                   .join(' · ')
             : null;
         const captionCount = Array.isArray(details.captions) ? details.captions.length : 0;
 
         els.historyOverviewList.replaceChildren();
-        addOverviewRow('Source', source ? formatHistorySource(source) : null);
+        addOverviewRow(t('Source'), source ? formatHistorySource(source) : null);
         if (platform && platform.toLowerCase() !== `${source || ''}`.toLowerCase())
-            addOverviewRow('Platform', platform);
-        addOverviewRow('Original URL', entry.url, entry.url);
-        addOverviewRow('Title', entry.title);
+            addOverviewRow(t('Platform'), platform);
+        addOverviewRow(t('Original URL'), entry.url, entry.url);
+        addOverviewRow(t('Title'), entry.title);
         if (entry.uploader && !local) {
             const term = document.createElement('dt');
-            term.textContent = 'Creator';
+            setLabel(term, 'Creator');
             const description = document.createElement('dd');
             const button = document.createElement('button');
             button.type = 'button';
@@ -309,44 +317,44 @@ export const createHistoryDetailsView = ({
             els.historyOverviewList.append(term, description);
         }
         addOverviewRow(
-            local ? 'Imported' : 'Downloaded',
+            local ? t('Imported') : t('Downloaded'),
             local ? formatDateTime(entry.imported_at || entry.completed_at || entry.created_at) : downloaded
         );
-        if (!local) addOverviewRow('Uploaded', uploaded);
+        if (!local) addOverviewRow(t('Uploaded'), uploaded);
         if (local) {
             addOverviewRow(
-                'Storage',
-                entry.provenance === 'external_local' ? 'Original location' : 'Managed local copy'
+                t('Storage'),
+                entry.provenance === 'external_local' ? t('Original location') : t('Managed local copy')
             );
-            addOverviewRow('Original file', entry.original_path);
+            addOverviewRow(t('Original file'), entry.original_path);
         }
         if (local) {
-            addOverviewRow('Filename', entry.filename);
-            addOverviewRow('File location', entry.output_path);
-            addOverviewRow('Resolution', entry.width && entry.height ? `${entry.width} × ${entry.height}` : null);
-            addOverviewRow('Video codec', entry.video_codec);
-            addOverviewRow('Audio codec', entry.audio_codec);
+            addOverviewRow(t('Filename'), entry.filename);
+            addOverviewRow(t('File location'), entry.output_path);
+            addOverviewRow(t('Resolution'), entry.width && entry.height ? `${entry.width} × ${entry.height}` : null);
+            addOverviewRow(t('Video codec'), entry.video_codec);
+            addOverviewRow(t('Audio codec'), entry.audio_codec);
             addOverviewRow('SHA-256', entry.sha256);
         }
         addOverviewRow(
-            'Duration',
+            t('Duration'),
             entry.duration_seconds !== null &&
                 entry.duration_seconds !== undefined &&
                 Number(entry.duration_seconds) >= 0
                 ? formatDuration(Number(entry.duration_seconds))
                 : null
         );
-        addOverviewRow('Media type', entry.medium);
-        if (entry.file_size_bytes != null) addOverviewRow('File size', formatFileSize(entry.file_size_bytes));
-        addOverviewRow('Thumbnail', entry.thumbnail ? 'Available' : null);
-        addOverviewRow('AI transcript', transcriptLabel);
+        addOverviewRow(t('Media type'), t(entry.medium));
+        if (entry.file_size_bytes != null) addOverviewRow(t('File size'), formatFileSize(entry.file_size_bytes));
+        addOverviewRow(t('Thumbnail'), entry.thumbnail ? t('Available') : null);
+        addOverviewRow(t('AI transcript'), transcriptLabel);
         addOverviewRow(
-            'Creator subtitles',
+            t('Creator subtitles'),
             details.subtitles?.length
-                ? `${details.subtitles.length} ${details.subtitles.length === 1 ? 'track' : 'tracks'}`
+                ? `${details.subtitles.length} ${t(details.subtitles.length === 1 ? 'track' : 'tracks')}`
                 : null
         );
-        addOverviewRow(captionTitle(), captionCount ? `${captionCount} saved` : null);
+        addOverviewRow(captionTitle(), captionCount ? t('{{value}} saved', { value: captionCount }) : null);
     };
 
     const renderTranscript = content => {
@@ -357,7 +365,7 @@ export const createHistoryDetailsView = ({
             citation: content
                 ? {
                       ...citationContext(),
-                      textSource: 'Automatically generated transcript (Whisper)',
+                      textSource: t('Automatically generated transcript (Whisper)'),
                       language: content.language,
                       timeBasis: 'file',
                       sourceOffsetSeconds: content.source_start_seconds,
@@ -365,7 +373,7 @@ export const createHistoryDetailsView = ({
                 : null,
         });
         if (!content) {
-            if (state.details?.transcript) els.historyTranscriptStatus.textContent = 'Loading transcript…';
+            if (state.details?.transcript) setLabel(els.historyTranscriptStatus, 'Loading transcript…');
             return;
         }
 
@@ -375,7 +383,7 @@ export const createHistoryDetailsView = ({
             els.historyTranscriptNotice.hidden = false;
         }
         if (!content.text) {
-            els.historyTranscriptStatus.textContent = 'The stored transcript is empty.';
+            setLabel(els.historyTranscriptStatus, 'The stored transcript is empty.');
             return;
         }
     };
@@ -392,7 +400,7 @@ export const createHistoryDetailsView = ({
         const entryId = state.details?.entry?.id;
         if (!entryId) return;
         const requestId = state.detailsRequestId;
-        els.historyTranscriptStatus.textContent = 'Loading transcript...';
+        setLabel(els.historyTranscriptStatus, 'Loading transcript...');
         els.historyTranscriptText.hidden = true;
         els.historyTranscriptCopyBtn.disabled = true;
         try {
@@ -408,15 +416,15 @@ export const createHistoryDetailsView = ({
         } catch (err) {
             appendLog(`[history details] ${err}`, true);
             if (requestId === state.detailsRequestId && state.entryId === entryId) {
-                els.historyTranscriptStatus.textContent = 'Transcript could not be loaded.';
+                setLabel(els.historyTranscriptStatus, 'Transcript could not be loaded.');
             }
         }
     };
 
     const captionTitle = () =>
         ['youtube', 'vimeo'].includes(state.details?.entry?.source || detectPlatform(state.details?.entry?.url))
-            ? 'Video description'
-            : 'Post caption';
+            ? t('Video description')
+            : t('Post caption');
 
     const renderCaptionOptions = captions => {
         const fragment = document.createDocumentFragment();
@@ -436,17 +444,18 @@ export const createHistoryDetailsView = ({
         els.historyCaptionText.hidden = true;
         els.historyCaptionCopyBtn.disabled = true;
         if (!content) {
-            els.historyCaptionStatus.textContent = `No saved ${captionTitle().toLowerCase()} is available.`;
+            setLabel(els.historyCaptionStatus, 'No saved {{value}} is available.', {
+                value: document.documentElement.lang === 'de' ? captionTitle() : captionTitle().toLowerCase(),
+            });
             return;
         }
 
         if (content.caption_path && !content.file_available) {
-            els.historyCaptionNotice.textContent =
-                'The saved text file is missing. The stored text is still available.';
+            setLabel(els.historyCaptionNotice, 'The saved text file is missing. The stored text is still available.');
             els.historyCaptionNotice.hidden = false;
         }
         if (!content.text) {
-            els.historyCaptionStatus.textContent = 'The saved text is empty.';
+            setLabel(els.historyCaptionStatus, 'The saved text is empty.');
             return;
         }
         els.historyCaptionText.textContent = content.text;
@@ -464,7 +473,7 @@ export const createHistoryDetailsView = ({
             return;
         }
         renderCaption(null);
-        els.historyCaptionStatus.textContent = 'Loading saved text...';
+        setLabel(els.historyCaptionStatus, 'Loading saved text...');
         els.historyCaptionText.hidden = true;
         els.historyCaptionCopyBtn.disabled = true;
         try {
@@ -485,7 +494,7 @@ export const createHistoryDetailsView = ({
                 state.entryId === entryId &&
                 els.historyCaptionTrackSelect.value === mediaPath
             ) {
-                els.historyCaptionStatus.textContent = 'Saved text could not be loaded.';
+                setLabel(els.historyCaptionStatus, 'Saved text could not be loaded.');
             }
         }
     };
@@ -513,8 +522,8 @@ export const createHistoryDetailsView = ({
         keywordsView.reset(entryId);
         aiView.reset(entryId);
         navigateToDetails(entryId);
-        els.historyDetailsTitle.textContent = 'Video Details';
-        els.historyDetailsBreadcrumbCurrent.textContent = 'Video Details';
+        setLabel(els.historyDetailsTitle, 'Video Details');
+        setLabel(els.historyDetailsBreadcrumbCurrent, 'Video Details');
         els.historyDetailsBreadcrumbCurrent.removeAttribute('title');
         els.historyDetailsAccountCrumb.hidden = true;
         els.historyDetailsBreadcrumbAccount.textContent = '';
@@ -523,19 +532,19 @@ export const createHistoryDetailsView = ({
         els.historyDetailsThumbnail.hidden = true;
         els.historyDetailsThumbnail.removeAttribute('src');
         els.historyDetailsHeader.classList.add('pinefetch-no-media');
-        els.historyDetailsStatus.textContent = 'Loading details...';
+        setLabel(els.historyDetailsStatus, 'Loading details...');
         els.historyDetailsTitle.focus({ preventScroll: true });
 
         try {
             const details = await api.getHistoryDetails({ id: entryId });
             if (requestId !== state.detailsRequestId || state.entryId !== entryId) return;
             if (!details) {
-                els.historyDetailsStatus.textContent = 'This history entry is no longer available.';
+                setLabel(els.historyDetailsStatus, 'This history entry is no longer available.');
                 return;
             }
 
             state.details = details;
-            const title = details.entry?.title || details.entry?.filename || 'History entry';
+            const title = details.entry?.title || details.entry?.filename || t('History entry');
             els.historyDetailsTitle.textContent = title;
             els.historyDetailsBreadcrumbCurrent.textContent = title;
             els.historyDetailsBreadcrumbCurrent.title = title;
@@ -560,8 +569,9 @@ export const createHistoryDetailsView = ({
             const safeExternalOpen = !local || canOpenImportedFile(details.entry);
             els.historyDetailsOpenFileBtn.disabled = !details.output_file_available || !safeExternalOpen;
             if (!safeExternalOpen)
-                els.historyDetailsOpenFileBtn.title =
-                    'This filename cannot be opened safely in another app. Use playback or Reveal in Finder.';
+                els.historyDetailsOpenFileBtn.title = t(
+                    'This filename cannot be opened safely in another app. Use playback or Reveal in Finder.'
+                );
             else els.historyDetailsOpenFileBtn.removeAttribute('title');
             els.historyDetailsOpenBrowserBtn.hidden = local;
             els.historyDetailsOpenBrowserBtn.disabled = !details.entry?.url;
@@ -582,11 +592,16 @@ export const createHistoryDetailsView = ({
             els.historyTranscriptCopyBtn.disabled = true;
             els.historyDetailsTabs.hidden = false;
             els.historyCaptionTitle.textContent = captionTitle();
-            els.historyCaptionCopyBtn.setAttribute('aria-label', `Copy ${captionTitle().toLowerCase()}`);
+            els.historyCaptionCopyBtn.setAttribute(
+                'aria-label',
+                t('Copy {{value}}', {
+                    value: document.documentElement.lang === 'de' ? captionTitle() : captionTitle().toLowerCase(),
+                })
+            );
             els.historyCaptionDescription.textContent =
                 captionTitle() === 'Video description'
-                    ? 'Original video description saved with this download.'
-                    : 'Original post text saved with this download.';
+                    ? t('Original video description saved with this download.')
+                    : t('Original post text saved with this download.');
             renderTranscript(null);
             renderCaption(null);
             renderOverview(details);
@@ -608,7 +623,7 @@ export const createHistoryDetailsView = ({
         } catch (err) {
             appendLog(`[history details] ${err}`, true);
             if (requestId === state.detailsRequestId) {
-                els.historyDetailsStatus.textContent = 'History details could not be loaded.';
+                setLabel(els.historyDetailsStatus, 'History details could not be loaded.');
             }
         }
     };
@@ -764,7 +779,11 @@ export const createHistoryDetailsView = ({
                 const opened = localEntry(entry)
                     ? await api.openHistoryFile({ id: entry.id })
                     : await api.openFilePath({ path: entry.output_path });
-                if (!opened) toast('The saved file is no longer available.', { type: 'error' });
+                if (!opened)
+                    toast(t('The saved file is no longer available.'), {
+                        type: 'error',
+                        dismissLabel: t('Dismiss notification'),
+                    });
             } catch (error) {
                 appendLog(`[open] ${error}`, true);
             }
@@ -776,7 +795,10 @@ export const createHistoryDetailsView = ({
                 await api.revealHistoryFile({ id });
             } catch (error) {
                 appendLog(`[reveal] ${error}`, true);
-                toast('The media file could not be revealed. Check that it is available.', { type: 'error' });
+                toast(t('The media file could not be revealed. Check that it is available.'), {
+                    type: 'error',
+                    dismissLabel: t('Dismiss notification'),
+                });
             }
         });
         els.historyDetailsLocateBtn.addEventListener('click', async () => {
@@ -787,16 +809,18 @@ export const createHistoryDetailsView = ({
             try {
                 const paths = await api.pickMediaFiles();
                 if (!paths?.length || id !== state.entryId || request !== state.detailsRequestId) return;
-                if (paths.length !== 1) throw new Error('Select one replacement file.');
-                els.historyDetailsStatus.textContent = 'Checking the replacement file against the saved SHA-256…';
+                if (paths.length !== 1) throw new Error(t('Select one replacement file.'));
+                setLabel(els.historyDetailsStatus, 'Checking the replacement file against the saved SHA-256…');
                 await api.relinkLocalMedia({ id, path: paths[0] });
                 if (id !== state.entryId || request !== state.detailsRequestId) return;
-                toast('File location restored.', { type: 'success' });
+                toast(t('File location restored.'), { type: 'success', dismissLabel: t('Dismiss notification') });
                 await openDetails(id, state.returnFocus);
             } catch (error) {
                 appendLog(`[relink] ${error}`, true);
                 if (id === state.entryId && request === state.detailsRequestId) {
-                    els.historyDetailsStatus.textContent = `File location could not be restored: ${error}`;
+                    setLabel(els.historyDetailsStatus, 'File location could not be restored: {{value}}', {
+                        value: error,
+                    });
                     els.historyDetailsLocateBtn.focus({ preventScroll: true });
                 }
             } finally {
@@ -859,8 +883,8 @@ export const createHistoryDetailsView = ({
                     els.historyOverviewTab.getAttribute('aria-selected') === 'true',
                 status: els.historyCaptionStatus,
                 appendLog,
-                successMessage: `${label} copied.`,
-                errorMessage: `${label} could not be copied.`,
+                successMessage: t('{{value}} copied.', { value: label }),
+                errorMessage: t('{{value}} could not be copied.', { value: label }),
             });
         });
     };

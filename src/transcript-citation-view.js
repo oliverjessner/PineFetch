@@ -1,3 +1,4 @@
+import { t, setLabel, setAccessibleName } from './i18n.js';
 import { formatCitation, formatSimpleCitation } from './transcript-citations.js';
 
 // Intersect the live DOM range with each rendered speech paragraph. Offsets are
@@ -37,7 +38,7 @@ export const createCitationMenu = ({ list, viewport, getRows, copyCitation, copy
     const menu = document.createElement('div');
     menu.className = 'oj-menu pinefetch-context-menu pinefetch-citation-menu';
     menu.setAttribute('role', 'menu');
-    menu.setAttribute('aria-label', 'Citation actions');
+    setAccessibleName(menu, 'Citation actions');
     menu.setAttribute('data-citation-menu', '');
     menu.hidden = true;
     const button = document.createElement('button');
@@ -50,13 +51,13 @@ export const createCitationMenu = ({ list, viewport, getRows, copyCitation, copy
     simpleCopy.className = 'oj-menu-item';
     simpleCopy.setAttribute('role', 'menuitem');
     simpleCopy.tabIndex = -1;
-    simpleCopy.textContent = 'Copy as simple citation';
+    setLabel(simpleCopy, 'Copy as simple citation');
     const normalCopy = document.createElement('button');
     normalCopy.type = 'button';
     normalCopy.className = 'oj-menu-item';
     normalCopy.setAttribute('role', 'menuitem');
     normalCopy.tabIndex = -1;
-    normalCopy.textContent = 'Copy';
+    setLabel(normalCopy, 'Copy');
     menu.append(button, simpleCopy, normalCopy);
     document.body.append(menu);
 
@@ -111,7 +112,7 @@ export const createCitationMenu = ({ list, viewport, getRows, copyCitation, copy
             return;
         }
         returnFocus = viewport.contains(document.activeElement) ? document.activeElement : viewport;
-        button.textContent = selection ? 'Copy as citation' : 'Copy segment as citation';
+        button.textContent = selection ? t('Copy as citation') : t('Copy segment as citation');
         normalCopy.hidden = !selection;
         menu.hidden = false;
         const rect = keyboard ? selection?.range.getBoundingClientRect() || event.target.getBoundingClientRect() : null;

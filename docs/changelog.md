@@ -1,3 +1,7 @@
+# 3.4.0
+
+- Added German and English throughout PineFetch with i18next. Shared app settings now offer System, Light and Dark themes, language selection and About PineFetch.
+
 # 3.3.0
 
 - Added selection-based citations in Subtitles and Transcript with source links, explicit timing provenance, accessible context menus and retained Whisper segment times independent of TXT exports.

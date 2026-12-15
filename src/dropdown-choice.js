@@ -1,3 +1,4 @@
+import { setLabel } from './i18n.js';
 // OJ owns opening, positioning and keyboard navigation. This adapter owns
 // the selected value and safe radio-item markup for PineFetch's choice menus.
 export const createDropdownChoice = ({ menu, value }) => {
@@ -6,7 +7,7 @@ export const createDropdownChoice = ({ menu, value }) => {
 
     const setValue = nextValue => {
         selectedValue = choices.has(nextValue) ? nextValue : (choices.keys().next().value ?? '');
-        if (choices.has(selectedValue)) value.textContent = choices.get(selectedValue);
+        if (choices.has(selectedValue)) setLabel(value, choices.get(selectedValue));
         for (const item of menu.children) {
             item.setAttribute('aria-checked', String(item.dataset.ojValue === selectedValue));
         }
@@ -30,7 +31,7 @@ export const createDropdownChoice = ({ menu, value }) => {
             check.className = 'fa-solid fa-check pinefetch-choice-check';
             check.setAttribute('aria-hidden', 'true');
             const text = document.createElement('span');
-            text.textContent = label;
+            setLabel(text, label);
             item.append(check, text);
             fragment.appendChild(item);
         }

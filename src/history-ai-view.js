@@ -1,3 +1,4 @@
+import { t, setLabel } from './i18n.js';
 import { codexStatus } from './codex-diagnostics.js';
 import { renderAiMarkdown } from './ai-markdown.js';
 
@@ -40,20 +41,33 @@ const codexFailures = new Map([
 const errorMessage = (error, action) => {
     const message = typeof error === 'string' ? error : error?.message || '';
     const codexFailure = codexFailures.get(message);
-    if (codexFailure) return codexFailure;
-    if (/cancel/i.test(message)) return `${action} cancelled. Your saved summary and messages are unchanged.`;
-    if (/timeout|timed out/i.test(message)) return `${action} timed out. Try again when Codex is available.`;
+    if (codexFailure) return t(codexFailure);
+    if (/cancel/i.test(message))
+        return t('{{value}} cancelled. Your saved summary and messages are unchanged.', { value: action });
+    if (/timeout|timed out/i.test(message))
+        return t('{{value}} timed out. Try again when Codex is available.', { value: action });
     if (/transcript.*chang|revision|stale/i.test(message))
-        return 'The transcript changed. Reopen this tab to load its current summary and conversation.';
+        return t('The transcript changed. Reopen this tab to load its current summary and conversation.');
     if (/json|schema|malformed|invalid.*output|empty.*answer|unsupported.*answer/i.test(message))
-        return `${action} returned an incomplete or unsupported response. Nothing was saved. Try again.`;
+        return t('{{value}} returned an incomplete or unsupported response. Nothing was saved. Try again.', {
+            value: action,
+        });
     if (/too (?:long|large)|exceeds|maximum|context limit|size limit/i.test(message))
-        return `${action} could not start because the transcript or question exceeds the supported limit. Use a shorter transcript or question.`;
+        return t(
+            '{{value}} could not start because the transcript or question exceeds the supported limit. Use a shorter transcript or question.',
+            { value: action }
+        );
     if (/policy|sandbox|isolation|restriction/i.test(message))
-        return 'Codex could not enforce the required read-only execution restrictions. Update Codex CLI and check Settings → Diagnostics before trying again.';
+        return t(
+            'Codex could not enforce the required read-only execution restrictions. Update Codex CLI and check Settings → Diagnostics before trying again.'
+        );
     if (/auth|login|installed|executable|compatib/i.test(message))
-        return `${action} could not start. Check Codex CLI in Settings → Diagnostics, then check again here.`;
-    return `${action} failed. Your saved data is still available. Check Codex setup and try again.`;
+        return t('{{value}} could not start. Check Codex CLI in Settings → Diagnostics, then check again here.', {
+            value: action,
+        });
+    return t('{{value}} failed. Your saved data is still available. Check Codex setup and try again.', {
+        value: action,
+    });
 };
 
 const requestIdentity = () =>
@@ -148,8 +162,9 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
         state.transcriptHash = null;
         state.summary = null;
         state.messages = [];
-        state.loadError =
-            'The transcript changed. Reload to start a conversation or analysis for the current transcript.';
+        state.loadError = t(
+            'The transcript changed. Reload to start a conversation or analysis for the current transcript.'
+        );
     };
     const updateButton = (button, busy) => {
         button.classList.toggle('oj-button-loading', busy);
@@ -216,7 +231,7 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
             logo.setAttribute('alt', '');
             logo.setAttribute('aria-hidden', 'true');
             author.append(logo, document.createTextNode('PineFetch'));
-        } else author.textContent = 'You';
+        } else setLabel(author, 'You');
         const content = document.createElement('div');
         content.className = 'oj-prose pinefetch-ai-prose pinefetch-ai-message-content';
         if (assistant) renderAiMarkdown(content, message.content);
@@ -228,8 +243,8 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
             const copy = document.createElement('button');
             copy.type = 'button';
             copy.className = 'oj-icon-button oj-button-ghost oj-button-compact pinefetch-ai-message-copy';
-            copy.setAttribute('aria-label', 'Copy answer');
-            copy.setAttribute('title', 'Copy answer');
+            copy.setAttribute('aria-label', t('Copy answer'));
+            copy.setAttribute('title', t('Copy answer'));
             const icon = document.createElement('i');
             icon.className = 'fa-regular fa-copy';
             icon.setAttribute('aria-hidden', 'true');
@@ -241,13 +256,13 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
                     await navigator.clipboard.writeText(message.content || '');
                     if (!current(id, revision)) return;
                     icon.className = 'fa-solid fa-check';
-                    copy.setAttribute('aria-label', 'Answer copied');
-                    copy.setAttribute('title', 'Copied');
+                    copy.setAttribute('aria-label', t('Answer copied'));
+                    copy.setAttribute('title', t('Copied'));
                     state.chatCopyError = '';
-                    state.chatNotice = 'Answer copied.';
+                    state.chatNotice = t('Answer copied.');
                 } catch {
                     if (!current(id, revision)) return;
-                    state.chatCopyError = 'Answer could not be copied. Try again.';
+                    state.chatCopyError = t('Answer could not be copied. Try again.');
                 }
                 render();
             });
@@ -257,7 +272,7 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
         if (message.pending) {
             const pending = document.createElement('p');
             pending.className = 'oj-helper pinefetch-ai-message-pending';
-            pending.textContent = 'Waiting for an answer…';
+            setLabel(pending, 'Waiting for an answer…');
             item.append(pending);
         }
         return item;
@@ -289,21 +304,21 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
         const codex = codexStatus(state.diagnostics);
         const available = ready();
         ui.setup.textContent = !api.available
-            ? 'Open the PineFetch desktop app to use the locally installed Codex CLI.'
+            ? t('Open the PineFetch desktop app to use the locally installed Codex CLI.')
             : state.checking
-              ? 'Checking Codex CLI…'
+              ? t('Checking Codex CLI…')
               : state.diagnostics && !codex.ready
-                ? 'Codex is not ready. Check Settings → Diagnostics.'
+                ? t('Codex is not ready. Check Settings → Diagnostics.')
                 : '';
         ui['setup-section'].hidden = api.available && (!state.diagnostics || codex.ready);
         ui.check.disabled = state.checking || !api.available;
         ui['source-notice'].textContent =
-            state.loaded && !state.transcript ? 'A saved transcript is required for chat and summaries.' : '';
+            state.loaded && !state.transcript ? t('A saved transcript is required for chat and summaries.') : '';
         ui['source-notice'].hidden = !ui['source-notice'].textContent;
         ui['transcript-controls'].hidden = !ui['source-notice'].textContent;
         ui.transcribe.disabled = !api.available || !state.id || !onTranscribe;
         ui['load-status'].textContent =
-            state.loadError || (state.reading ? 'Loading saved summary and conversation…' : '');
+            state.loadError || (state.reading ? t('Loading saved summary and conversation…') : '');
         ui['load-status'].classList.toggle('oj-status-error', Boolean(state.loadError));
         ui.reload.hidden = !state.loadError && !state.summaryReadError && !state.chatReadError;
         ui.reload.disabled = state.reading || Boolean(state.summaryRequest || state.chatRequest);
@@ -321,32 +336,32 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
             }
         }
         ui['analyze-label'].textContent = state.summaryRequest
-            ? 'Analyzing…'
+            ? t('Analyzing…')
             : state.summary
-              ? 'Regenerate'
-              : 'Analyze Video';
-        ui.analyze.setAttribute('aria-label', state.summary ? 'Regenerate Summary' : 'Analyze Video');
-        ui.analyze.setAttribute('title', state.summary ? 'Regenerate Summary' : 'Analyze Video');
+              ? t('Regenerate')
+              : t('Analyze Video');
+        ui.analyze.setAttribute('aria-label', state.summary ? t('Regenerate Summary') : t('Analyze Video'));
+        ui.analyze.setAttribute('title', state.summary ? t('Regenerate Summary') : t('Analyze Video'));
         ui.analyze.disabled = !available || Boolean(state.summaryRequest);
         updateButton(ui.analyze, Boolean(state.summaryRequest));
         ui['cancel-summary'].hidden = !state.summaryRequest;
         ui.copy.disabled = !state.summary;
         ui['summary-status'].textContent =
             state.summaryError ||
-            (state.summaryRequest ? 'Generating Quick Summary and Key Takeaways…' : state.summaryNotice);
+            (state.summaryRequest ? t('Generating Quick Summary and Key Takeaways…') : state.summaryNotice);
         ui['summary-status'].classList.toggle('oj-status-error', Boolean(state.summaryError));
         ui['retry-summary'].hidden = !state.summaryError || state.summaryReadError;
         ui['retry-summary'].disabled = !available || Boolean(state.summaryRequest);
         ui.question.disabled = !available || state.chatReadError || Boolean(state.chatRequest);
         ui.send.disabled = !available || state.chatReadError || Boolean(state.chatRequest) || !ui.question.value.trim();
-        ui.send.setAttribute('aria-label', state.chatRequest ? 'Preparing answer' : 'Send question');
-        ui.send.setAttribute('title', state.chatRequest ? 'Preparing answer' : 'Send question');
+        ui.send.setAttribute('aria-label', state.chatRequest ? t('Preparing answer') : t('Send question'));
+        ui.send.setAttribute('title', state.chatRequest ? t('Preparing answer') : t('Send question'));
         updateButton(ui.send, Boolean(state.chatRequest));
         ui['cancel-chat'].hidden = !state.chatRequest;
         ui['chat-status'].textContent =
             state.chatError ||
             (state.chatRequest
-                ? 'Reading the transcript and preparing an answer…'
+                ? t('Reading the transcript and preparing an answer…')
                 : state.chatCopyError || state.chatNotice);
         ui['chat-status'].classList.toggle('oj-status-error', Boolean(state.chatError || state.chatCopyError));
         ui['retry-chat'].hidden = !state.failedQuestion || !state.chatError || state.chatReadError;
@@ -367,7 +382,9 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
             // may race the final database commit; never enable a duplicate run.
         } catch {
             if (!quiet && current(id, revision) && state[key] === requestId) {
-                state[`${lane}Error`] = 'Cancellation could not be confirmed. Wait for the current request to finish.';
+                state[`${lane}Error`] = t(
+                    'Cancellation could not be confirmed. Wait for the current request to finish.'
+                );
                 render();
             }
         }
@@ -445,11 +462,12 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
             if (state.transcript && state.transcriptHash) {
                 if (/transcript.*(revision|could not be loaded)/i.test(state.loadError)) state.loadError = '';
             } else if (state.transcript)
-                state.loadError =
-                    'The saved transcript revision could not be verified. Retry Loading before using AI actions.';
+                state.loadError = t(
+                    'The saved transcript revision could not be verified. Retry Loading before using AI actions.'
+                );
         } catch {
             if (current(id, revision) && request === transcriptRefreshRequest)
-                state.loadError = 'The new transcript could not be loaded. Retry Loading to enable AI actions.';
+                state.loadError = t('The new transcript could not be loaded. Retry Loading to enable AI actions.');
         }
         if (current(id, revision) && request === transcriptRefreshRequest) render();
     };
@@ -473,22 +491,29 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
             state.summaryReadError = Boolean(saved.summary_error);
             state.chatReadError = Boolean(saved.chat_error);
             state.summaryError = state.summaryReadError
-                ? 'The saved summary could not be loaded. Regenerate Analysis to replace it. Ask this Video is independent.'
+                ? t(
+                      'The saved summary could not be loaded. Regenerate Analysis to replace it. Ask this Video is independent.'
+                  )
                 : '';
             state.chatError = state.chatReadError
-                ? 'The saved conversation could not be loaded. Retry Loading before sending a question. You can still generate a summary.'
+                ? t(
+                      'The saved conversation could not be loaded. Retry Loading before sending a question. You can still generate a summary.'
+                  )
                 : '';
             state.loaded = true;
             if (state.transcript && !state.transcriptHash)
-                state.loadError =
-                    'The saved transcript revision could not be verified. Retry Loading before using AI actions.';
+                state.loadError = t(
+                    'The saved transcript revision could not be verified. Retry Loading before using AI actions.'
+                );
             if (saved.invalidated)
-                state.summaryNotice =
-                    'Results from earlier transcript revisions are hidden. Chat and analysis use the current saved transcript.';
+                state.summaryNotice = t(
+                    'Results from earlier transcript revisions are hidden. Chat and analysis use the current saved transcript.'
+                );
         } catch {
             if (current(id, revision))
-                state.loadError =
-                    'Saved AI data could not be loaded. Retry to load this video’s transcript and conversation.';
+                state.loadError = t(
+                    'Saved AI data could not be loaded. Retry to load this video’s transcript and conversation.'
+                );
         } finally {
             if (current(id, revision)) {
                 state.reading = false;
@@ -512,7 +537,7 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
             state.summary = summary;
             state.summaryReadError = false;
         } catch (error) {
-            const message = errorMessage(error, 'Analysis');
+            const message = errorMessage(error, t('Analysis'));
             appendLog(`[AI summary] ${message}`, true);
             if (current(id, revision) && state.summaryRequest === requestId) {
                 invalidateChangedTranscript(error);
@@ -548,7 +573,7 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
             if (!current(id, revision) || state.chatRequest !== requestId) return;
             state.messages = response.messages;
         } catch (error) {
-            const message = errorMessage(error, 'Answer');
+            const message = errorMessage(error, t('Answer'));
             appendLog(`[Ask this Video] ${message}`, true);
             if (current(id, revision) && state.chatRequest === requestId) {
                 invalidateChangedTranscript(error);
@@ -616,11 +641,11 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
             const summary = state.summary;
             try {
                 await navigator.clipboard.writeText(
-                    `Quick Summary\n${summary.quick_summary}\n\nKey Takeaways\n${summary.key_takeaways.map(item => `• ${item}`).join('\n')}`
+                    `${t('Quick Summary')}\n${summary.quick_summary}\n\n${t('Key Takeaways')}\n${summary.key_takeaways.map(item => `• ${item}`).join('\n')}`
                 );
-                if (current(id, revision) && summary === state.summary) state.summaryNotice = 'Summary copied.';
+                if (current(id, revision) && summary === state.summary) state.summaryNotice = t('Summary copied.');
             } catch {
-                if (current(id, revision)) state.summaryError = 'Summary could not be copied. Try again.';
+                if (current(id, revision)) state.summaryError = t('Summary could not be copied. Try again.');
             }
             if (current(id, revision)) render();
         });

@@ -1,33 +1,34 @@
+import { t } from './i18n.js';
 // Local transcription belongs to the app, not to an open tab or video view.
 export const transcriptionActive = progress => progress?.status === 'running';
 
 export const transcriptionErrorMessage = error => {
     const message = String(error?.message || error || '');
     if (/already.*transcript|transcript.*already/i.test(message))
-        return 'A transcript is already saved for this video.';
+        return t('A transcript is already saved for this video.');
     if (/already running|another.*transcri|busy/i.test(message))
-        return 'Another transcription is running. Wait for it to finish, then try again.';
+        return t('Another transcription is running. Wait for it to finish, then try again.');
     if (/several|ambiguous|multiple.*video/i.test(message))
-        return 'Several saved videos match. Open the original video’s History entry to transcribe it.';
-    if (/no.*audio|audio.*stream/i.test(message)) return 'This video has no audio track to transcribe.';
+        return t('Several saved videos match. Open the original video’s History entry to transcribe it.');
+    if (/no.*audio|audio.*stream/i.test(message)) return t('This video has no audio track to transcribe.');
     if (/no.*speech|empty.*transcript|no usable transcript/i.test(message))
-        return 'No speech was detected. No transcript was saved.';
-    if (/macOS 14|macOS.*later/i.test(message)) return 'Local transcription requires macOS 14 or later.';
+        return t('No speech was detected. No transcript was saved.');
+    if (/macOS 14|macOS.*later/i.test(message)) return t('Local transcription requires macOS 14 or later.');
     if (/temporary|storage|could not be saved/i.test(message))
-        return 'The transcript could not be saved. Check available disk space and try again.';
+        return t('The transcript could not be saved. Check available disk space and try again.');
     if (/whisper|python|ffmpeg|ffprobe|runtime|helper|model.*(missing|unavailable)/i.test(message))
-        return 'Local transcription tools are unavailable. Check Whisper in Settings and try again.';
+        return t('Local transcription tools are unavailable. Check Whisper in Settings and try again.');
     if (/not.*video|supported.*video|video.*required|video.*container/i.test(message))
-        return 'Transcription requires a saved video with an audio track.';
+        return t('Transcription requires a saved video with an audio track.');
     if (
         /missing|unavailable|no downloaded|no saved|not found|does not exist|unreadable|no longer|path.*invalid/i.test(
             message
         )
     )
-        return 'The saved video is unavailable. Restore the local video file, then check again.';
-    if (/changed/i.test(message)) return 'The saved video changed. Check the local file and try again.';
-    if (/cancel/i.test(message)) return 'Transcription cancelled. You can try again.';
-    return 'Transcription could not be completed. Try again; technical details are in Settings logs.';
+        return t('The saved video is unavailable. Restore the local video file, then check again.');
+    if (/changed/i.test(message)) return t('The saved video changed. Check the local file and try again.');
+    if (/cancel/i.test(message)) return t('Transcription cancelled. You can try again.');
+    return t('Transcription could not be completed. Try again; technical details are in Settings logs.');
 };
 
 export const createHistoryTranscriptionJobs = ({ api, appendLog = () => {} }) => {
@@ -108,7 +109,7 @@ export const createHistoryTranscriptionJobs = ({ api, appendLog = () => {} }) =>
                     publish(id, {
                         ...get(id),
                         loading: false,
-                        error: 'The saved video could not be checked. Check again.',
+                        error: t('The saved video could not be checked. Check again.'),
                     });
                 return get(id);
             } finally {
@@ -165,7 +166,7 @@ export const createHistoryTranscriptionJobs = ({ api, appendLog = () => {} }) =>
                 publish(id, {
                     ...get(id),
                     cancelling: false,
-                    error: 'Cancellation could not be confirmed. Try again.',
+                    error: t('Cancellation could not be confirmed. Try again.'),
                 });
         }
     };

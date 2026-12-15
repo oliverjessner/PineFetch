@@ -22,6 +22,24 @@ unsafe extern "C-unwind" fn application_dock_menu(
     })
 }
 
+pub(crate) fn set_language(german: bool) {
+    DOCK_MENU.with(|stored| {
+        if let Some(menu) = stored.borrow().as_ref() {
+            for item in menu.items() {
+                if let Some(item) = item.as_menuitem() {
+                    let (en, de) = match item.id().as_ref() {
+                        "dock.history" => ("History", "Verlauf"),
+                        "dock.browser-import" => ("Browser Import", "Browser-Import"),
+                        "dock.settings" => ("Settings", "Einstellungen"),
+                        _ => continue,
+                    };
+                    item.set_text(if german { de } else { en });
+                }
+            }
+        }
+    });
+}
+
 pub(crate) fn install(app: &tauri::App) -> Result<(), String> {
     let menu = Menu::with_items(&[
         &MenuItem::with_id("dock.download", "Download", true, None),

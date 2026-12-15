@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
@@ -64,6 +64,25 @@ const exists = path =>
         }
     );
 
+// The unbundled Tauri frontend must also work offline and in the web preview.
+async function syncAppAssets(directory) {
+    const { productName: appName, version } = JSON.parse(
+        await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
+    );
+    const files = {
+        'app-info.js': 'export default ' + JSON.stringify({ appName, version, logo: 'images/logo.png' }) + ';\n',
+        'i18next/index.js': await readFile(fileURLToPath(import.meta.resolve('i18next')), 'utf8'),
+        'i18next/LICENSE': await readFile(join(dirname(require.resolve('i18next/package.json')), 'LICENSE'), 'utf8'),
+    };
+    await mkdir(join(directory, 'i18next'), { recursive: true });
+    for (const [name, content] of Object.entries(files)) {
+        const path = join(directory, name);
+        if ((await readFile(path, 'utf8').catch(() => null)) === content) continue;
+        await writeFile(path + '.tmp', content);
+        await rename(path + '.tmp', path);
+    }
+}
+
 export const syncDesignSystem = async ({
     packageRoot = dirname(require.resolve('oj-designsystem/package.json')),
     destination = defaultDestination,
@@ -73,6 +92,7 @@ export const syncDesignSystem = async ({
     withDesignSystemAssets(
         async () => {
             destination = resolve(destination);
+            if (destination === resolve(defaultDestination)) await syncAppAssets(dirname(destination));
             const previous = join(dirname(destination), '.oj-assets.previous');
             if (!(await exists(destination)) && (await exists(previous))) await renameDirectory(previous, destination);
             const distribution = join(packageRoot, 'dist');

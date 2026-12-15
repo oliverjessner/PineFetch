@@ -1,3 +1,4 @@
+import { setLabel, t } from './i18n.js';
 import { formatFileSize } from './formatters.js';
 import { toast } from './vendor/oj/index.js';
 
@@ -62,7 +63,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
     let disposed = false;
     const unsubscribers = [];
     const status = (element, message, error = false) => {
-        element.textContent = message;
+        setLabel(element, message);
         element.classList.toggle('oj-status-error', error);
     };
     const updateDropzoneBusy = () =>
@@ -74,7 +75,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `oj-button ${secondary ? 'oj-button-secondary' : 'oj-button-ghost'} oj-button-compact`;
-        button.textContent = label;
+        setLabel(button, label);
         button.disabled = disabled;
         button.addEventListener('click', callback);
         return button;
@@ -97,10 +98,10 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
             meta.textContent =
                 file.error ||
                 (file.inspecting
-                    ? 'Inspecting media…'
+                    ? t('Inspecting media…')
                     : `${file.media_type === 'video' ? 'Video' : 'Audio'} · ${formatFileSize(file.file_size_bytes)}`);
             copy.append(filename, meta);
-            const remove = action('Remove', () => {
+            const remove = action(t('Remove'), () => {
                 selection.delete(file.path);
                 const next = [...selection.keys()][0];
                 renderSelection();
@@ -110,7 +111,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
                 (button || elements.localMediaBrowseBtn).focus({ preventScroll: true });
             });
             remove.dataset.path = file.path;
-            remove.setAttribute('aria-label', `Remove ${file.filename}`);
+            remove.setAttribute('aria-label', t('Remove {{value}}', { value: file.filename }));
             item.append(copy, remove);
             fragment.append(item);
         }
@@ -120,17 +121,27 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
         status(
             elements.localMediaSelectionStatus,
             files.length
-                ? `${files.length} ${files.length === 1 ? 'file' : 'files'} selected · ${formatFileSize(bytes)}${inspecting ? ' · Checking media…' : rejected ? ` · ${rejected} unsupported or unavailable` : ''}`
-                : 'No files selected.'
+                ? t('{{value}} {{second}} selected · {{third}}{{fourth}}', {
+                      value: files.length,
+                      second: files.length === 1 ? t('file') : t('files'),
+                      third: formatFileSize(bytes),
+                      fourth: inspecting
+                          ? t(' · Checking media…')
+                          : rejected
+                            ? t(' · {{value}} unsupported or unavailable', { value: rejected })
+                            : '',
+                  })
+                : t('No files selected.')
         );
         elements.localMediaOcr.disabled = videos === 0 || !api.available;
         if (!videos) elements.localMediaOcr.checked = false;
-        elements.localMediaOcrHint.textContent = videos
-            ? 'OCR runs on selected video files. Audio files are skipped.'
-            : 'OCR is available for video files.';
+        setLabel(
+            elements.localMediaOcrHint,
+            videos ? 'OCR runs on selected video files. Audio files are skipped.' : 'OCR is available for video files.'
+        );
         elements.localMediaImportBtn.disabled = !api.available || submitting || inspecting || valid.length === 0;
         elements.localMediaImportBtn.setAttribute('aria-busy', String(submitting));
-        elements.localMediaImportBtn.textContent = submitting ? 'Adding imports…' : 'Import files';
+        setLabel(elements.localMediaImportBtn, submitting ? 'Adding imports…' : 'Import files');
     };
     const renderJobs = () => {
         const focused = document.activeElement?.closest('[data-import-id]');
@@ -147,7 +158,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
             title.textContent = job.filename;
             const state = document.createElement('p');
             state.className = `oj-helper${job.state === 'error' ? ' oj-status-error' : ''}`;
-            state.textContent = labels[job.state] || job.state;
+            setLabel(state, labels[job.state] || job.state);
             item.append(title, state);
             if (importJobActive(job)) {
                 const progress = document.createElement('progress');
@@ -155,7 +166,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
                 progress.max = 100;
                 if (['hashing', 'copying'].includes(job.state))
                     progress.value = Math.max(0, Math.min(100, Number(job.percent) || 0));
-                progress.setAttribute('aria-label', `${labels[job.state]}: ${job.filename}`);
+                progress.setAttribute('aria-label', `${t(labels[job.state])}: ${job.filename}`);
                 item.append(progress);
             }
             if (job.error) {
@@ -167,7 +178,9 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
             if (job.duplicate) {
                 const duplicate = document.createElement('p');
                 duplicate.className = 'oj-text';
-                duplicate.textContent = `Identical media: ${job.duplicate.title || job.duplicate.filename || 'History entry'}`;
+                setLabel(duplicate, 'Identical media: {{value}}', {
+                    value: job.duplicate.title || job.duplicate.filename || t('History entry'),
+                });
                 item.append(duplicate);
             }
             const controls = document.createElement('div');
@@ -178,24 +191,28 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
                 controls.append(button);
             };
             const historyId = job.duplicate?.id || job.history_id;
-            if (historyId) addAction('history', 'Open History entry', () => openHistory(historyId), true);
+            if (historyId) addAction('history', t('Open History entry'), () => openHistory(historyId), true);
             if (job.state === 'duplicate')
-                addAction('skip', 'Skip duplicate', () => {
+                addAction('skip', t('Skip duplicate'), () => {
                     skipped.add(job.id);
                     renderJobs();
                 });
             if (importJobActive(job))
-                addAction('cancel', 'Cancel', async event => {
+                addAction('cancel', t('Cancel'), async event => {
                     event.currentTarget.disabled = true;
                     try {
                         applyJobs(await api.cancelLocalImport({ id: job.id }));
                     } catch (error) {
-                        status(elements.localMediaImportStatus, `Could not cancel import: ${error}`, true);
+                        status(
+                            elements.localMediaImportStatus,
+                            t('Could not cancel import: {{value}}', { value: error }),
+                            true
+                        );
                         renderJobs();
                     }
                 });
             if (['error', 'cancelled'].includes(job.state))
-                addAction('retry', 'Retry', async event => {
+                addAction('retry', t('Retry'), async event => {
                     event.currentTarget.disabled = true;
                     const request = revision;
                     jobs.set(job.id, { ...job, state: 'queued', error: null, percent: 0 });
@@ -205,7 +222,11 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
                         applyJobs(snapshot);
                     } catch (error) {
                         if (request === revision) jobs.set(job.id, job);
-                        status(elements.localMediaImportStatus, `Could not retry import: ${error}`, true);
+                        status(
+                            elements.localMediaImportStatus,
+                            t('Could not retry import: {{value}}', { value: error }),
+                            true
+                        );
                         renderJobs();
                     }
                 });
@@ -218,8 +239,8 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
         status(
             elements.localImportsQueueStatus,
             rows.length
-                ? `${active} pending or processing · ${complete} imported`
-                : 'Imported files will appear in History.'
+                ? t('{{value}} pending or processing · {{second}} imported', { value: active, second: complete })
+                : t('Imported files will appear in History.')
         );
         if (focusId && focusAction) {
             const current = [...elements.localImportsList.querySelectorAll('[data-import-id]')].find(
@@ -250,7 +271,10 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
                 continue;
             jobs.set(job.id, job);
             if (job.state === 'success' && previous?.state !== 'success')
-                toast(`${job.filename} imported.`, { type: 'success' });
+                toast(t('{{value}} imported.', { value: job.filename }), {
+                    type: 'success',
+                    dismissLabel: t('Dismiss notification'),
+                });
         }
         renderJobs();
     };
@@ -275,7 +299,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
                     inspecting: false,
                     error:
                         result?.error ||
-                        (!result?.media_type ? 'This file could not be inspected as video or audio.' : null),
+                        (!result?.media_type ? t('This file could not be inspected as video or audio.') : null),
                 });
             }
         } catch (error) {
@@ -285,7 +309,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
                     selection.set(path, {
                         ...selection.get(path),
                         inspecting: false,
-                        error: 'Could not inspect this file. Check access and select it again.',
+                        error: t('Could not inspect this file. Check access and select it again.'),
                     });
         }
         renderSelection();
@@ -328,7 +352,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
                 await addPaths(await api.pickMediaFiles());
             } catch (error) {
                 appendLog(`[local media picker] ${error}`, true);
-                status(elements.localMediaImportStatus, 'The file picker could not be opened. Try again.', true);
+                status(elements.localMediaImportStatus, t('The file picker could not be opened. Try again.'), true);
             } finally {
                 browsing = false;
                 updateDropzoneBusy();
@@ -340,7 +364,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
             const { valid } = localSelectionSummary([...selection.values()]);
             if (submitting || !valid.length) return;
             submitting = true;
-            status(elements.localMediaImportStatus, 'Adding local files…');
+            status(elements.localMediaImportStatus, t('Adding local files…'));
             renderSelection();
             try {
                 const snapshot = await api.enqueueLocalImport({
@@ -356,11 +380,14 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
                 for (const file of valid) selection.delete(file.path);
                 status(
                     elements.localMediaImportStatus,
-                    `${valid.length} ${valid.length === 1 ? 'file added' : 'files added'} to local imports.`
+                    t('{{value}} {{second}} to local imports.', {
+                        value: valid.length,
+                        second: valid.length === 1 ? t('file added') : t('files added'),
+                    })
                 );
             } catch (error) {
                 appendLog(`[local import] ${error}`, true);
-                status(elements.localMediaImportStatus, `Could not add imports: ${error}`, true);
+                status(elements.localMediaImportStatus, t('Could not add imports: {{value}}', { value: error }), true);
             } finally {
                 submitting = false;
                 renderSelection();
@@ -400,7 +427,7 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
             appendLog(`[local import queue] ${error}`, true);
             status(
                 elements.localMediaImportStatus,
-                'Local import progress could not be loaded. Reopen PineFetch to retry.',
+                t('Local import progress could not be loaded. Reopen PineFetch to retry.'),
                 true
             );
         }
@@ -416,6 +443,10 @@ export const createLocalMediaImportView = ({ root, api, isActive, openHistory, a
     return Object.freeze({
         bindEvents,
         initialize,
+        updateLanguage() {
+            renderSelection();
+            renderJobs();
+        },
         setSource,
         activate: () => setSource(source),
         isOnline: () => source === 'online',

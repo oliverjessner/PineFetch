@@ -1,3 +1,4 @@
+import { language as uiLanguage, setLabel, t } from './i18n.js';
 import { formatLocalDateTime, formatHistorySource } from './formatters.js';
 import { toast } from './vendor/oj/index.js';
 
@@ -44,22 +45,27 @@ export const createHistorySocialInsightsView = ({ els, api, appendLog, profileMe
         const content = state.content;
         const loading = pending.has(state.id);
         els.historySocialLoadBtn.disabled = !api.available || !state.id || state.reading || loading;
-        els.historySocialLoadBtn.textContent = content ? 'Refresh Social Insights' : 'Load Social Insights';
+        setLabel(els.historySocialLoadBtn, content ? 'Refresh Social Insights' : 'Load Social Insights');
         els.historySocialLoadBtn.setAttribute('aria-busy', String(loading));
         els.historySocialLoadBtn.classList.toggle('oj-button-loading', loading);
         els.historySocialStatus.classList.toggle('oj-status-error', Boolean(state.error));
         els.historySocialResults.setAttribute('aria-busy', String(state.reading || loading));
-        els.historySocialStatus.textContent =
+        setLabel(
+            els.historySocialStatus,
             state.error ||
-            (state.reading
-                ? 'Loading saved insights…'
-                : loading
-                  ? 'Fetching public metrics…'
-                  : content
-                    ? statuses[content.data.status] || 'Saved Social Insights'
-                    : 'No Social Insights saved. Load them when you need them.');
+                (state.reading
+                    ? 'Loading saved insights…'
+                    : loading
+                      ? 'Fetching public metrics…'
+                      : content
+                        ? statuses[content.data.status] || 'Saved Social Insights'
+                        : 'No Social Insights saved. Load them when you need them.')
+        );
         els.historySocialMeta.textContent = content
-            ? `Fetched ${formatLocalDateTime(new Date(content.fetched_at))} · ${content.data.platform ? formatHistorySource(content.data.platform) : 'Unknown platform'}`
+            ? t('Fetched {{value}} · {{second}}', {
+                  value: formatLocalDateTime(new Date(content.fetched_at)),
+                  second: content.data.platform ? formatHistorySource(content.data.platform) : t('Unknown platform'),
+              })
             : '';
         els.historySocialMetrics.replaceChildren();
         if (profileMetrics) {
@@ -70,8 +76,8 @@ export const createHistorySocialInsightsView = ({ els, api, appendLog, profileMe
         const missingReason = name => {
             const reason = content.data.unavailable[name];
             return reason === 'identity_mismatch' && profileMetrics
-                ? 'Account identity could not be verified'
-                : reasons[reason] || 'Unavailable';
+                ? t('Account identity could not be verified')
+                : reasons[reason] || t('Unavailable');
         };
         const entries = Object.entries(labels).filter(
             ([name]) =>
@@ -93,9 +99,9 @@ export const createHistorySocialInsightsView = ({ els, api, appendLog, profileMe
             if (profileMetrics && !available) {
                 missing += 1;
                 const term = document.createElement('dt');
-                term.textContent = label;
+                setLabel(term, label);
                 const detail = document.createElement('dd');
-                detail.textContent = missingReason(name);
+                setLabel(detail, missingReason(name));
                 els.historySocialUnavailableList.append(term, detail);
                 continue;
             }
@@ -103,32 +109,35 @@ export const createHistorySocialInsightsView = ({ els, api, appendLog, profileMe
             card.className = profileMetrics ? 'oj-card pinefetch-social-metric' : 'pinefetch-social-metric';
             const heading = document.createElement('h3');
             heading.className = 'oj-label';
-            heading.textContent = label;
+            setLabel(heading, label);
             const value = document.createElement('p');
             value.className = 'oj-heading-2 oj-mono';
-            value.textContent = available ? count.toLocaleString() : '—';
+            value.textContent = available ? count.toLocaleString(uiLanguage()) : '—';
             const detailText =
                 count === null || count === undefined
                     ? missingReason(name)
                     : content.data.sources[name]?.approximate
-                      ? 'Approximate public count'
+                      ? t('Approximate public count')
                       : name === 'score'
-                        ? 'Public score'
+                        ? t('Public score')
                         : name === 'karma'
-                          ? 'Public karma'
+                          ? t('Public karma')
                           : '';
             card.append(heading, value);
             if (detailText) {
                 const detail = document.createElement('p');
                 detail.className = 'oj-helper';
-                detail.textContent = detailText;
+                setLabel(detail, detailText);
                 card.appendChild(detail);
             }
             els.historySocialMetrics.append(card);
         }
         if (profileMetrics) {
             els.historySocialUnavailable.hidden = missing === 0;
-            els.historySocialUnavailableSummary.textContent = `${missing} ${missing === 1 ? 'metric' : 'metrics'} unavailable`;
+            setLabel(els.historySocialUnavailableSummary, '{{value}} {{second}} unavailable', {
+                value: missing,
+                second: missing === 1 ? t('metric') : t('metrics'),
+            });
         }
     };
     const reset = id => {
@@ -161,7 +170,7 @@ export const createHistorySocialInsightsView = ({ els, api, appendLog, profileMe
         } catch (error) {
             appendLog(`[Social Insights read] ${error}`, true);
             if (id === state.id && request === state.request)
-                state.error = 'Saved Social Insights could not be loaded. Reopen this tab to try again.';
+                state.error = t('Saved Social Insights could not be loaded. Reopen this tab to try again.');
         } finally {
             if (id === state.id && request === state.request) {
                 state.reading = false;
@@ -182,26 +191,26 @@ export const createHistorySocialInsightsView = ({ els, api, appendLog, profileMe
                 const content = await operation;
                 if (id !== state.id || request !== state.request) return;
                 state.content = content;
-                toast('Social Insights saved.', { type: 'success' });
+                toast(t('Social Insights saved.'), { type: 'success', dismissLabel: t('Dismiss notification') });
             } catch (error) {
                 appendLog(`[Social Insights fetch] ${error}`, true);
                 if (id === state.id && request === state.request) {
                     const message = /runtime|reinstall/i.test(String(error))
-                        ? 'Social Insights tools are unavailable. Rebuild or reinstall PineFetch.'
+                        ? t('Social Insights tools are unavailable. Rebuild or reinstall PineFetch.')
                         : /account identity/i.test(String(error))
-                          ? 'The account identity could not be verified.'
+                          ? t('The account identity could not be verified.')
                           : /verified account|account URL/i.test(String(error))
-                            ? 'The platform did not expose a verified account address for this video.'
+                            ? t('The platform did not expose a verified account address for this video.')
                             : /profile browsing is unavailable/i.test(String(error))
-                              ? 'Account insights are unavailable for this platform.'
+                              ? t('Account insights are unavailable for this platform.')
                               : /already loading/i.test(String(error))
-                                ? 'This account is already loading. Please wait and try again.'
+                                ? t('This account is already loading. Please wait and try again.')
                                 : /platform blocked/i.test(String(error))
-                                  ? 'The platform blocked this request. Try again later.'
+                                  ? t('The platform blocked this request. Try again later.')
                                   : /requires sign-in/i.test(String(error))
-                                    ? 'The platform requires sign-in to expose these metrics.'
-                                    : 'Social Insights could not be loaded. Check your connection and try again.';
-                    state.error = `${message}${state.content ? ' Previously saved data is still shown.' : ''}`;
+                                    ? t('The platform requires sign-in to expose these metrics.')
+                                    : t('Social Insights could not be loaded. Check your connection and try again.');
+                    state.error = `${message}${state.content ? t(' Previously saved data is still shown.') : ''}`;
                 }
             } finally {
                 pending.delete(id);

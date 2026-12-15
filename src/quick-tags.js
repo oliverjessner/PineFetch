@@ -1,3 +1,4 @@
+import { bindMarkup, t, setLabel } from './i18n.js';
 import { createTagChip, tagPalette } from './tag-ui.js';
 import { searchContains } from './unicode-search.js';
 import { toast } from './vendor/oj/index.js';
@@ -16,6 +17,7 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
     panel.setAttribute('aria-labelledby', 'quickTagsTitle');
     panel.innerHTML = `<section class="oj-stack" data-quick-select><div class="oj-cluster"><h3 id="quickTagsTitle" class="oj-heading-3 oj-grow">Tags</h3><button type="button" class="oj-button oj-button-ghost oj-button-compact" data-quick-close aria-label="Close tag selector">×</button></div><label class="oj-field"><span class="oj-sr-only">Search tags</span><input id="historyTagsSearch" type="search" class="oj-input" autocomplete="off" placeholder="Search tags…" aria-controls="quickTagsOptions"></label><div id="quickTagsOptions" class="oj-stack" role="group" aria-label="Tags for this item" data-quick-options></div><button type="button" class="oj-button oj-button-ghost" data-quick-create>+ Create new tag</button></section>
     <form class="oj-stack" data-quick-form hidden novalidate><button type="button" class="oj-button oj-button-ghost oj-button-compact" data-quick-back>← Back to tags</button><h3 id="quickCreateTitle" class="oj-heading-3">Create Tag</h3><label class="oj-field">Name<input id="quickTagName" class="oj-input" required autocomplete="off"></label><fieldset><legend class="oj-label">Color</legend><div class="oj-cluster" data-quick-palette></div></fieldset><div data-quick-preview aria-label="Tag preview"></div><div class="oj-cluster"><button type="button" class="oj-button oj-button-ghost" data-quick-cancel>Cancel</button><button type="submit" class="oj-button oj-button-primary" data-quick-submit>Create & Add</button></div></form><p class="oj-status" role="status" data-quick-status></p>`;
+    bindMarkup(panel);
     document.body.append(panel);
     const el = name => panel.querySelector(`[data-quick-${name}]`);
     const search = panel.querySelector('#historyTagsSearch');
@@ -103,13 +105,15 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
             trigger.focus({ preventScroll: true });
     };
     const preview = () =>
-        el('preview').replaceChildren(createTagChip({ name: name.value.trim() || 'Tag preview', color: state.color }));
+        el('preview').replaceChildren(
+            createTagChip({ name: name.value.trim() || t('Tag preview'), color: state.color })
+        );
     const render = () => {
         panel.setAttribute('aria-labelledby', state.mode === 'create' ? 'quickCreateTitle' : 'quickTagsTitle');
         el('select').hidden = state.mode !== 'select';
         el('form').hidden = state.mode !== 'create';
-        panel.querySelector('#quickTagsTitle').textContent = state.assignedOnly ? 'Assigned tags' : 'Tags';
-        search.placeholder = state.assignedOnly ? 'Search assigned tags…' : 'Search tags…';
+        panel.querySelector('#quickTagsTitle').textContent = state.assignedOnly ? t('Assigned tags') : 'Tags';
+        search.placeholder = state.assignedOnly ? t('Search assigned tags…') : t('Search tags…');
         el('create').hidden = state.assignedOnly;
         search.disabled = false;
         el('create').disabled = state.loading || state.busy;
@@ -125,7 +129,10 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
             button.dataset.tagId = tag.id;
             button.setAttribute('role', 'checkbox');
             button.setAttribute('aria-checked', String(selected.has(tag.id)));
-            button.setAttribute('aria-label', `${selected.has(tag.id) ? 'Remove' : 'Add'} tag ${tag.name}`);
+            button.setAttribute(
+                'aria-label',
+                t(selected.has(tag.id) ? 'Remove tag {{value}}' : 'Add tag {{value}}', { value: tag.name })
+            );
             button.disabled = state.busy || state.loading;
             const check = document.createElement('span');
             check.className = 'pinefetch-quick-tag-check';
@@ -139,16 +146,16 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
             const empty = document.createElement('p');
             empty.className = 'oj-helper';
             empty.textContent = state.loading
-                ? 'Loading tags…'
+                ? t('Loading tags…')
                 : state.assignedOnly
-                  ? 'No assigned tags match.'
-                  : 'No tags match. Create a new tag below.';
+                  ? t('No assigned tags match.')
+                  : t('No tags match. Create a new tag below.');
             el('options').append(empty);
         }
         if (available.length > 200) {
             const hint = document.createElement('p');
             hint.className = 'oj-helper';
-            hint.textContent = 'Search to narrow the available tags.';
+            setLabel(hint, 'Search to narrow the available tags.');
             el('options').append(hint);
         }
         for (const field of el('form').querySelectorAll('input,fieldset'))
@@ -157,7 +164,7 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
         el('cancel').disabled = state.busy;
         el('submit').disabled = state.busy;
         el('submit').setAttribute('aria-busy', String(state.busy));
-        el('submit').textContent = state.created ? 'Retry Add' : 'Create & Add';
+        el('submit').textContent = state.created ? t('Retry Add') : t('Create & Add');
         for (const swatch of el('palette').children)
             swatch.setAttribute('aria-pressed', String(swatch.dataset.color === state.color));
         preview();
@@ -191,7 +198,7 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
             id = state.id;
         const focused = panel.contains(document.activeElement);
         state.busy = true;
-        status('Saving…');
+        status(t('Saving…'));
         render();
         try {
             await assign(id, tag.id, add);
@@ -199,7 +206,7 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
             state.assigned = add
                 ? [...state.assigned.filter(item => item.id !== tag.id), tag]
                 : state.assigned.filter(item => item.id !== tag.id);
-            status('Saved.');
+            status(t('Saved.'));
         } catch (error) {
             appendLog(`[Quick tags] ${error}`, true);
             if (current(epoch, id)) status(String(error), true);
@@ -224,7 +231,9 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
             state.mode = 'create';
             status(
                 operation.tag
-                    ? `Tag created, but it could not be added. Retry Add to try this assignment again. ${operation.error}`
+                    ? t('Tag created, but it could not be added. Retry Add to try this assignment again. {{value}}', {
+                          value: operation.error,
+                      })
                     : operation.error,
                 true
             );
@@ -232,7 +241,7 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
         } else {
             state.mode = 'select';
             search.value = '';
-            status('Tag created and added.');
+            status(t('Tag created and added.'));
             await load(epoch, id);
             if (current(epoch, id)) search.focus({ preventScroll: true });
         }
@@ -244,13 +253,13 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
         if (state.busy || creations.has(id)) return;
         const draft = { name: name.value.trim(), description: '', color: state.color };
         if (!draft.name || [...draft.name].length > 80) {
-            status(!draft.name ? 'Enter a tag name.' : 'Use up to 80 characters for the name.', true);
+            status(!draft.name ? t('Enter a tag name.') : t('Use up to 80 characters for the name.'), true);
             name.focus();
             return;
         }
         const operation = { tag: state.created, draft, error: null, promise: null };
         state.busy = true;
-        status(state.created ? 'Adding tag…' : 'Creating tag…');
+        status(state.created ? t('Adding tag…') : t('Creating tag…'));
         render();
         creations.set(id, operation);
         operation.promise = (async () => {
@@ -267,8 +276,10 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
                 if (operation.tag) partials.set(id, operation);
                 if (!current(epoch, id) && operation.tag)
                     toast(
-                        'Tag created, but it could not be added to the original item. Reopen its tag selector to retry.',
-                        { type: 'error' }
+                        t(
+                            'Tag created, but it could not be added to the original item. Reopen its tag selector to retry.'
+                        ),
+                        { type: 'error', dismissLabel: t('Dismiss notification') }
                     );
             } finally {
                 creations.delete(id);
@@ -283,7 +294,7 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
         button.className = 'pinefetch-tag-swatch';
         button.style.backgroundColor = color;
         button.dataset.color = color;
-        button.setAttribute('aria-label', `Use ${color}`);
+        button.setAttribute('aria-label', t('Use {{value}}', { value: color }));
         button.addEventListener('click', () => {
             state.color = color;
             render();
@@ -296,7 +307,7 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
         state.created = null;
         partials.delete(state.id);
         if (created) search.value = created.name;
-        status(created ? 'Tag remains available. Select it to add it.' : '');
+        status(created ? t('Tag remains available. Select it to add it.') : '');
         render();
         search.focus({ preventScroll: true });
         if (created) void load();
@@ -440,8 +451,8 @@ export const createQuickTags = ({ api, choices, assign, onCreated, appendLog }) 
                 name.value = operation.draft.name;
                 status(
                     pending
-                        ? 'Creating and adding tag…'
-                        : `Tag created, but it could not be added. Retry Add. ${operation.error}`,
+                        ? t('Creating and adding tag…')
+                        : t('Tag created, but it could not be added. Retry Add. {{value}}', { value: operation.error }),
                     !pending
                 );
                 render();

@@ -1,3 +1,4 @@
+import { t, setLabel } from './i18n.js';
 import { createTextReader } from './history-text-view.js';
 import { renderContentMetadata } from './history-content-details.js';
 
@@ -29,7 +30,7 @@ export const createHistorySubtitlesView = ({ els, api, appendLog, media, getCita
             citation: content
                 ? {
                       ...getCitationContext(),
-                      textSource: 'Subtitles',
+                      textSource: t('Subtitles'),
                       language: content.language,
                       timeBasis: 'source',
                   }
@@ -40,18 +41,21 @@ export const createHistorySubtitlesView = ({ els, api, appendLog, media, getCita
             els.historySubtitleMeta,
             content
                 ? [
-                      ['File path', content.path],
-                      ['Language', content.language],
+                      [t('File path'), content.path],
+                      [t('Language'), content.language],
                       ['Format', content.format.toUpperCase()],
                   ]
                 : []
         );
         const notices = [];
         if (content && !content.file_available)
-            notices.push('The subtitle file is missing. Saved text is shown below.');
+            notices.push(t('The subtitle file is missing. Saved text is shown below.'));
         if (content?.source_start_seconds > 0)
             notices.push(
-                `Original timing is preserved. A cut was requested at ${content.source_start_seconds}s in the full video; playback alignment may be approximate.`
+                t(
+                    'Original timing is preserved. A cut was requested at {{value}}s in the full video; playback alignment may be approximate.',
+                    { value: content.source_start_seconds }
+                )
             );
         els.historySubtitleNotice.textContent = notices.join(' ');
         els.historySubtitleNotice.hidden = !notices.length;
@@ -64,22 +68,20 @@ export const createHistorySubtitlesView = ({ els, api, appendLog, media, getCita
         els.historySubtitleRetryBtn.hidden = true;
         els.historySubtitleStatus.classList.remove('oj-status-error');
         if (!entryId || !tracks.length) {
-            els.historySubtitleStatus.textContent = 'No creator subtitles were saved for this video.';
+            setLabel(els.historySubtitleStatus, 'No creator subtitles were saved for this video.');
             return;
         }
-        els.historySubtitleStatus.textContent = 'Loading subtitles…';
+        setLabel(els.historySubtitleStatus, 'Loading subtitles…');
         try {
             const content = cache.has(path) ? cache.get(path) : await api.getHistorySubtitle({ id: entryId, path });
             if (request !== revision) return;
             cache.set(path, content);
             render(content);
-            els.historySubtitleStatus.textContent = content?.text
-                ? ''
-                : 'No subtitle text is available for this track.';
+            setLabel(els.historySubtitleStatus, content?.text ? '' : 'No subtitle text is available for this track.');
         } catch (error) {
             if (request !== revision) return;
             appendLog(`[subtitles] ${error}`, true);
-            els.historySubtitleStatus.textContent = 'Subtitles could not be loaded. Try again.';
+            setLabel(els.historySubtitleStatus, 'Subtitles could not be loaded. Try again.');
             els.historySubtitleStatus.classList.add('oj-status-error');
             els.historySubtitleRetryBtn.hidden = false;
         }

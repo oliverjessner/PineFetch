@@ -1,4 +1,5 @@
 node_modules
+videos/
 src/vendor/oj/
 src/vendor/.oj-assets.lock/
 src/vendor/.oj-assets.previous/

@@ -1,3 +1,7 @@
+# 3.4.1
+
+- new logo
+
 # 3.4.0
 
 - Added German and English throughout PineFetch with i18next. Shared app settings now offer System, Light and Dark themes, language selection and About PineFetch.

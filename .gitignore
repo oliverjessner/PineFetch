@@ -1,9 +1,9 @@
 node_modules
 videos/
-src/vendor/oj/
-src/vendor/.oj-assets.lock/
-src/vendor/.oj-assets.previous/
-src/vendor/.oj-assets-stage-*/
+src/vendor/oli-designsystem/
+src/vendor/.oli-assets.lock/
+src/vendor/.oli-assets.previous/
+src/vendor/.oli-assets-stage-*/
 src-tauri/target
 src-tauri/gen/schemas/
 .DS_Store

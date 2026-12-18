@@ -6,7 +6,7 @@ import { createTextEntry, highlightText, copyAllText, bindTextSearch, revealText
 import { textTimestamp as timestamp, entryAtTime } from './history-text.js';
 import { formatLocalDateTime, formatMediaTime } from './formatters.js';
 import { ocrActive, ocrErrorMessage, ocrStatus } from './history-ocr-jobs.js';
-import { confirmDialog, initTooltips, toast } from './vendor/oj/index.js';
+import { confirmDialog, initTooltips, toast } from './vendor/oli-designsystem/index.js';
 
 const statusLabels = {
     queued: 'OCR pending',

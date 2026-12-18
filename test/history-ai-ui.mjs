@@ -126,7 +126,6 @@ try {
             const settleLayout = () =>
                 page.evaluate(async () => {
                     await globalThis.document.fonts.ready;
-                    // The shared header schedules its responsive navigation on an animation frame.
                     await new Promise(resolve =>
                         globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))
                     );

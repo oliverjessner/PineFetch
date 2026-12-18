@@ -156,7 +156,7 @@ async function checkBeforeStyles(browser, engine, theme) {
     const mainGate = deferred();
     try {
         const errors = await prepare(context);
-        const stylePaths = new Set(['/styles.css', '/vendor/oj/styles.css']);
+        const stylePaths = new Set(['/styles.css', '/vendor/oli-designsystem/styles.css']);
         await context.route(origin + '/**', async route => {
             const pathname = new URL(route.request().url()).pathname;
             if (stylePaths.has(pathname)) {
@@ -234,7 +234,7 @@ async function checkLanguages(page) {
     assert.equal(await page.locator('#urlInput').inputValue(), 'Settings');
     assert.deepEqual(await preferences(), saved);
     assert.equal(await panel.getByRole('radio', { name: 'Hell' }).isChecked(), true);
-    assert.equal(await page.locator('#viewHistoryBtn').innerText(), 'Verlauf');
+    assert.equal(await page.locator('#viewHistoryBtn span').textContent(), 'Verlauf');
     assert.equal(await page.locator('#historySearchInput').getAttribute('placeholder'), 'Titel suchen');
     assert.equal(await page.locator('#queueAutoStartBtn').textContent(), 'Autostart aus');
     assert.equal(await page.locator('#historyDetailsTitle').innerText(), 'Videodetails');
@@ -256,12 +256,12 @@ async function checkLanguages(page) {
     await appearance(page);
     await page.setViewportSize({ width: 390, height: 900 });
     await page.waitForFunction(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth);
-    assert.equal(await page.locator('#settingsCategories').getAttribute('aria-orientation'), 'horizontal');
+    await page.locator('#settingsCategories[aria-orientation="horizontal"]').waitFor();
     assert(await panel.evaluate(node => node.scrollWidth <= node.clientWidth));
     await page.setViewportSize({ width: 1400, height: 960 });
     await choose('en');
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
-    assert.equal(await page.locator('#viewHistoryBtn').innerText(), 'History');
+    assert.equal(await page.locator('#viewHistoryBtn span').textContent(), 'History');
     assert.equal(await page.locator('#queueAutoStartBtn').textContent(), 'Auto-start: off');
     await panel.getByRole('button', { name: 'About PineFetch' }).click();
     await modal.getByRole('button', { name: 'Close' }).click();
@@ -271,7 +271,7 @@ async function checkLanguages(page) {
 async function checkViews(page, theme, engine) {
     await page.locator('#viewDownloadBtn').click();
     await assertSemantic(page, 'body', { backgroundColor: '--oj-bg', color: '--oj-text' });
-    await assertSemantic(page, '[data-oj-app-header]', { backgroundColor: '--oj-bg', color: '--oj-text' });
+    await assertSemantic(page, '[data-oj-sidebar]', { backgroundColor: '--oj-bg-elevated', color: '--oj-text' });
     await assertSemantic(page, '.pinefetch-panel-left', { backgroundColor: '--oj-surface', color: '--oj-text' });
     await assertSemantic(page, '#urlInput', { backgroundColor: '--oj-field-bg', color: '--oj-field-text' });
     await page.locator('#presetTrigger').click();
@@ -305,7 +305,7 @@ async function checkViews(page, theme, engine) {
         await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth),
         'Appearance must fit a narrow window'
     );
-    assert.equal(await page.locator('#settingsCategories').getAttribute('aria-orientation'), 'horizontal');
+    await page.locator('#settingsCategories[aria-orientation="horizontal"]').waitFor();
     assert(await page.getByRole('radio', { name: 'System' }).isVisible());
     await snapshot(page, engine + '-' + theme + '-appearance-390');
     await page.setViewportSize({ width: 1400, height: 960 });

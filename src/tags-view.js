@@ -1,5 +1,5 @@
 import { language as uiLanguage, bindMarkup, t, setLabel } from './i18n.js';
-import { initTabs, initDropdowns } from './vendor/oj/index.js';
+import { initTabs, initDropdowns } from './vendor/oli-designsystem/index.js';
 import { searchContains } from './unicode-search.js';
 import { createTagChip, tagColor } from './tag-ui.js';
 import { formatHistorySource, formatLocalDateTime } from './formatters.js';

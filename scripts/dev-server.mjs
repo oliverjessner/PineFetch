@@ -52,7 +52,7 @@ export const createDevServer = ({ rootDirectory = root } = {}) =>
                 res.writeHead(200, { 'Content-Type': mime[ext] || 'application/octet-stream' });
                 res.end(data);
             };
-            const assets = resolve(rootDirectory, 'vendor/oj');
+            const assets = resolve(rootDirectory, 'vendor/oli-designsystem');
             if (candidate === assets || candidate.startsWith(`${assets}${sep}`)) {
                 await withDesignSystemAssets(serve, { destination: assets });
             } else {

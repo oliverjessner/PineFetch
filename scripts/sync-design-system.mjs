@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { acquireMutationLock } from './mutation-lock.mjs';
 
 const require = createRequire(import.meta.url);
-const defaultDestination = fileURLToPath(new URL('../src/vendor/oj/', import.meta.url));
+const defaultDestination = fileURLToPath(new URL('../src/vendor/oli-designsystem/', import.meta.url));
 const notices = ['LICENSE', 'README.md', 'THIRD-PARTY-NOTICES.md'];
 
 export async function withDesignSystemAssets(operation, { destination = defaultDestination } = {}) {
@@ -18,7 +18,7 @@ export async function withDesignSystemAssets(operation, { destination = defaultD
     let release;
     while (!release) {
         try {
-            release = await acquireMutationLock(parent, { name: '.oj-assets.lock' });
+            release = await acquireMutationLock(parent, { name: '.oli-assets.lock' });
         } catch (error) {
             if (error.code !== 'EEXIST' || Date.now() >= deadline) throw error;
             await setTimeout(10);
@@ -84,7 +84,7 @@ async function syncAppAssets(directory) {
 }
 
 export const syncDesignSystem = async ({
-    packageRoot = dirname(require.resolve('oj-designsystem/package.json')),
+    packageRoot = dirname(require.resolve('oli-designsystem/package.json')),
     destination = defaultDestination,
     copyDistribution = cp,
     renameDirectory = rename,
@@ -93,7 +93,14 @@ export const syncDesignSystem = async ({
         async () => {
             destination = resolve(destination);
             if (destination === resolve(defaultDestination)) await syncAppAssets(dirname(destination));
-            const previous = join(dirname(destination), '.oj-assets.previous');
+            const previous = join(dirname(destination), '.oli-assets.previous');
+            const finishSync = async () => {
+                await rm(previous, { recursive: true, force: true });
+                // Tauri embeds all of src/, including the old generated distribution on upgrades.
+                if (destination === resolve(defaultDestination)) {
+                    await rm(join(dirname(destination), 'oj'), { recursive: true, force: true });
+                }
+            };
             if (!(await exists(destination)) && (await exists(previous))) await renameDirectory(previous, destination);
             const distribution = join(packageRoot, 'dist');
             const { version } = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
@@ -118,11 +125,11 @@ export const syncDesignSystem = async ({
                 const current =
                     info.isDirectory() && !info.isSymbolicLink() ? await manifest(destination).catch(() => null) : null;
                 if (JSON.stringify(current) === JSON.stringify(expected)) {
-                    await rm(previous, { recursive: true, force: true });
+                    await finishSync();
                     return version;
                 }
             }
-            const staging = await mkdtemp(join(dirname(destination), '.oj-assets-stage-'));
+            const staging = await mkdtemp(join(dirname(destination), '.oli-assets-stage-'));
             let preserveBackup = false;
             try {
                 const next = join(staging, 'next');
@@ -155,7 +162,7 @@ export const syncDesignSystem = async ({
                     }
                     throw error;
                 }
-                await rm(previous, { recursive: true, force: true });
+                await finishSync();
                 return version;
             } finally {
                 await rm(staging, { recursive: true, force: true });
@@ -167,5 +174,5 @@ export const syncDesignSystem = async ({
 
 if (import.meta.main) {
     const version = await syncDesignSystem();
-    console.log(`[design-system] Prepared local oj-designsystem ${version} assets.`);
+    console.log(`[design-system] Prepared local oli-designsystem ${version} assets.`);
 }

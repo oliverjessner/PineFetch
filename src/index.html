@@ -5,44 +5,43 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>PineFetch</title>
         <link rel="icon" type="image/png" sizes="32x32" href="images/favicon.png" />
-        <script src="vendor/oj/theme-init.js"></script>
-        <link rel="stylesheet" href="vendor/oj/styles.css" />
+        <script src="vendor/oli-designsystem/theme-init.js"></script>
+        <link rel="stylesheet" href="vendor/oli-designsystem/styles.css" />
         <link rel="stylesheet" href="styles.css" />
     </head>
     <body class="oj-app">
-        <div class="pinefetch-app-shell pinefetch-shell">
-            <header class="oj-app-header" data-oj-app-header>
-                <a id="brandHistoryBtn" class="oj-app-header-brand" href="#history" data-oj-tooltip="Open history">
-                    <img class="oj-app-header-logo" src="images/logo.png" width="32" height="32" alt="" />
-                    <span class="oj-app-header-name">PineFetch</span>
+        <div class="pinefetch-shell">
+            <aside class="oj-sidebar" data-oj-sidebar data-oj-sidebar-storage-key="pinefetch.sidebar.collapsed">
+                <a id="brandHistoryBtn" class="oj-sidebar-brand" href="#history" aria-label="Open history">
+                    <img src="images/logo.png" width="32" height="32" alt="" />
+                    <span>PineFetch</span>
                 </a>
-                <nav class="oj-app-header-nav" aria-label="Main view">
-                    <div class="oj-nav" data-oj-app-header-links>
-                        <a id="viewDownloadBtn" class="oj-nav-link" href="#download" aria-current="page">
-                            <i class="fa-solid fa-download" aria-hidden="true"></i>
-                            <span>Download</span>
-                        </a>
-                        <a id="viewHistoryBtn" class="oj-nav-link" href="#history">
-                            <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
-                            <span>History</span>
-                        </a>
-                        <a id="viewTagsBtn" class="oj-nav-link" href="#tags">
-                            <i class="fa-solid fa-tag" aria-hidden="true"></i>
-                            <span>Tags</span>
-                        </a>
-                        <a id="viewSettingsBtn" class="oj-nav-link" href="#settings">
-                            <i class="fa-solid fa-gear" aria-hidden="true"></i>
-                            <span>Settings</span>
-                        </a>
-                    </div>
-                    <div class="oj-dropdown oj-app-header-more" data-oj-dropdown hidden>
-                        <button class="oj-button oj-button-ghost" type="button" data-oj-dropdown-trigger>
-                            More <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-                        </button>
-                        <div class="oj-menu" data-oj-dropdown-menu aria-label="More navigation" hidden></div>
-                    </div>
+                <nav class="oj-sidebar-nav" aria-label="Main view">
+                    <a id="viewDownloadBtn" class="oj-nav-link" href="#download" aria-current="page">
+                        <i class="fa-solid fa-download" aria-hidden="true"></i>
+                        <span>Download</span>
+                    </a>
+                    <a id="viewHistoryBtn" class="oj-nav-link" href="#history">
+                        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+                        <span>History</span>
+                    </a>
+                    <a id="viewTagsBtn" class="oj-nav-link" href="#tags">
+                        <i class="fa-solid fa-tag" aria-hidden="true"></i>
+                        <span>Tags</span>
+                    </a>
                 </nav>
-            </header>
+                <div class="oj-sidebar-footer">
+                    <a id="viewSettingsBtn" class="oj-nav-link" href="#settings">
+                        <i class="fa-solid fa-gear" aria-hidden="true"></i>
+                        <span>Settings</span>
+                    </a>
+                    <button class="oj-nav-link" type="button" data-oj-sidebar-toggle>
+                        <i class="fa-solid fa-angles-left" aria-hidden="true"></i>
+                        <span class="oj-sidebar-collapse-label">Collapse sidebar</span>
+                        <span class="oj-sidebar-expand-label">Expand sidebar</span>
+                    </button>
+                </div>
+            </aside>
 
             <main class="pinefetch-split">
                 <section class="oj-panel pinefetch-panel pinefetch-panel-left">
@@ -1200,21 +1199,19 @@
                             </p>
                             <div id="queueList" class="oj-scroll-area pinefetch-queue-list" hidden></div>
                             <p id="queueModeHint" class="oj-helper" hidden></p>
-                            <div class="pinefetch-queue-actions">
-                                <div class="oj-cluster">
-                                    <button
-                                        id="queueAutoStartBtn"
-                                        class="oj-button oj-button-ghost"
-                                        type="button"
-                                        aria-pressed="true"
-                                    >
-                                        Auto-start: on
-                                    </button>
-                                    <button id="startQueueBtn" class="oj-button" type="button">Download</button>
-                                    <button id="pauseQueueBtn" class="oj-button oj-button-ghost" type="button">
-                                        Pause after current
-                                    </button>
-                                </div>
+                            <div class="oj-cluster pinefetch-queue-actions">
+                                <button
+                                    id="queueAutoStartBtn"
+                                    class="oj-button oj-button-ghost"
+                                    type="button"
+                                    aria-pressed="true"
+                                >
+                                    Auto-start: on
+                                </button>
+                                <button id="startQueueBtn" class="oj-button" type="button">Download</button>
+                                <button id="pauseQueueBtn" class="oj-button oj-button-ghost" type="button">
+                                    Pause after current
+                                </button>
                                 <button id="clearQueueBtn" class="oj-button oj-button-ghost" type="button">
                                     Cancel and clear
                                 </button>

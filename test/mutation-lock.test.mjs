@@ -131,7 +131,7 @@ test('named mutation locks are exclusive, non-reentrant and released after sync 
     const root = fixture(t);
     const release = acquireMutationLock(root);
     assert.throws(() => acquireMutationLock(root), { code: 'EEXIST' });
-    const other = acquireMutationLock(root, { name: '.oj-assets.lock' });
+    const other = acquireMutationLock(root, { name: '.oli-assets.lock' });
     other();
     release();
     release();

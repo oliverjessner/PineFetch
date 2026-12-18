@@ -1,6 +1,6 @@
 import { language as uiLanguage, t, setLabel, bindMarkup, setLanguage } from './i18n.js';
 import appInfo from './vendor/app-info.js';
-import { createAppSettings, initOJ, toast } from './vendor/oj/index.js';
+import { createAppSettings, initOJ, setSidebarCollapsed, toast } from './vendor/oli-designsystem/index.js';
 import { createDropdownChoice } from './dropdown-choice.js';
 import { formatDuration, formatFileSize } from './formatters.js';
 import { createPlatformIcon } from './platform-icons.js';
@@ -2138,9 +2138,15 @@ const init = async () => {
     applyLanguage(appSettings.language());
     renderQueueControls();
     const cleanupOJ = initOJ();
+    const narrow = matchMedia('(max-width: 35rem)');
+    const onResize = event => {
+        if (event.matches) setSidebarCollapsed(els.viewDownloadBtn.closest('[data-oj-sidebar]'), true);
+    };
+    narrow.addEventListener('change', onResize);
     window.addEventListener(
         'pagehide',
         () => {
+            narrow.removeEventListener('change', onResize);
             appSettings.node.removeEventListener('oj:languagechange', onLanguageChange);
             appSettings.dispose();
             appSettings.node.remove();

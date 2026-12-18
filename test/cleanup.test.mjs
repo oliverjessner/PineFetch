@@ -99,7 +99,7 @@ test('cleanup removes its generated allowlist and runtime contents while preserv
         'docs/licenses/python-standalone/LICENSE.cpython.txt',
         'src-tauri/icons/icon.icns',
         'src-tauri/src/main.rs',
-        'src/vendor/oj/oj-design-system.js',
+        'src/vendor/oli-designsystem/index.js',
         'src-tauri/gen/manual-notes.txt',
         'src/images/mockups/history.webp',
         'screenshots/manual.png',

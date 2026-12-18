@@ -1,4 +1,4 @@
-## Unreleased
+# 3.4.2
 
 - Moved Download, History, Tags and Settings into the collapsible sidebar from `oli-designsystem` 1.1.0. PineFetch remembers the sidebar state and shows localized tooltips for compact navigation.
 - Updated the offline desktop assets and the screenshot workflow to show the compact navigation.

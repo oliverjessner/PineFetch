@@ -1,6 +1,6 @@
 {
     "name": "pinefetch",
-    "version": "3.4.1",
+    "version": "3.4.2",
     "scripts": {
         "postinstall": "npm run sync:design-system",
         "dev": "npm run sync:version && tauri dev",

@@ -534,7 +534,7 @@ body {
 }
 
 @container (max-width: 440px) {
-    .pinefetch-setting-field {
+    .pinefetch-history-search-controls {
         grid-template-columns: minmax(0, 1fr);
     }
 

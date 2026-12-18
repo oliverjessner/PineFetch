@@ -89,6 +89,8 @@ try {
                 }
                 await page.locator('#brandHistoryBtn').click();
                 await page.locator('#historyView').waitFor();
+                // In short windows the logo tooltip can overlap the first link.
+                await page.keyboard.press('Escape');
                 assert.equal(await page.locator('#viewHistoryBtn').getAttribute('aria-current'), 'page');
                 await page.locator('#viewDownloadBtn').click();
             };
@@ -198,6 +200,10 @@ try {
             await page.locator('#viewHistoryBtn').hover();
             await page.getByRole('tooltip').filter({ hasText: 'Verlauf' }).waitFor();
             await page.keyboard.press('Escape');
+            await page.locator('#viewHistoryBtn').click();
+            const search = await page.locator('#historySearchInput').boundingBox();
+            const filters = await page.locator('#historyFiltersBtn').boundingBox();
+            assert(search.y + search.height <= filters.y && search.width === filters.width);
             await assertFits();
             await toggle.click();
             await assertFits();

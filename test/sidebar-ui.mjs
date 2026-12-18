@@ -174,13 +174,17 @@ try {
                     if (height < 300) {
                         const clear = page.locator('#clearQueueBtn');
                         await clear.scrollIntoViewIfNeeded();
-                        const box = await clear.boundingBox();
-                        assert(box.y + box.height <= height);
                         assert(
                             await clear.evaluate(node => {
                                 const rect = node.getBoundingClientRect();
-                                return node.contains(
-                                    globalThis.document.elementFromPoint(rect.right - 4, rect.bottom - 8)
+                                const area = node.closest('#onlineQueueView').getBoundingClientRect();
+                                // WebKit can draw an overlay scrollbar at the right edge.
+                                const target = globalThis.document.elementFromPoint(
+                                    rect.x + rect.width / 2,
+                                    rect.y + rect.height / 2
+                                );
+                                return (
+                                    rect.top >= area.top - 1 && rect.bottom <= area.bottom + 1 && node.contains(target)
                                 );
                             })
                         );

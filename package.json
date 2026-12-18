@@ -13,6 +13,7 @@
         "mcp": "node scripts/mcp.mjs",
         "sync:version": "node scripts/sync-tauri-version.mjs",
         "sync:design-system": "node scripts/sync-design-system.mjs",
+        "update:designsystem": "npm install oli-designsystem@1.1.0 --save-exact && npm run sync:design-system",
         "sync:icons": "node scripts/sync-icons.mjs",
         "lint": "npm run lint:js && npm run lint:rust",
         "lint:js": "eslint . --max-warnings 0",
@@ -31,7 +32,7 @@
         "test": "npm run test:unit && npm run test:rust",
         "test:unit": "npm run test:js",
         "test:rust": "node scripts/run-rust-tests.mjs all",
-        "test:ui": "npm run test:ui:components && npm run test:header-ui && npm run test:about-ui && npm run test:settings-ui && npm run test:theme-ui && npm run test:tags-ui && npm run test:local-import-ui && npm run test:ai-ui && npm run test:transcription-ui && npm run test:citations-ui && npm run test:queue-ui && npm run test:ux-ui && npm run test:frontend-failures",
+        "test:ui": "npm run test:ui:components && npm run test:sidebar-ui && npm run test:about-ui && npm run test:settings-ui && npm run test:theme-ui && npm run test:tags-ui && npm run test:local-import-ui && npm run test:ai-ui && npm run test:transcription-ui && npm run test:citations-ui && npm run test:queue-ui && npm run test:ux-ui && npm run test:frontend-failures",
         "test:ui:install": "playwright install --with-deps chromium webkit",
         "test:publish": "node --test test/publish-gate.test.mjs test/cleanup.test.mjs test/commands.test.mjs",
         "screenshots": "node scripts/screenshots.mjs",
@@ -45,7 +46,7 @@
         "publish:resume": "node scripts/release-tools.mjs --resume",
         "publish:brew": "node scripts/release-tools.mjs --homebrew-only",
         "test:js": "node --test --test-timeout=30000 \"test/*.test.mjs\"",
-        "test:header-ui": "node test/app-header-ui.mjs",
+        "test:sidebar-ui": "node test/sidebar-ui.mjs",
         "test:about-ui": "node test/about-ui.mjs",
         "test:ai-ui": "node test/history-ai-ui.mjs",
         "test:transcription-ui": "node test/history-transcription-ui.mjs",
@@ -110,7 +111,7 @@
         "@puppeteer/browsers": "3.3.1",
         "fetchary": "3.2.0",
         "i18next": "27.2.13",
-        "oj-designsystem": "1.0.3",
+        "oli-designsystem": "1.1.0",
         "puppeteer-core": "26.0.0"
     }
 }

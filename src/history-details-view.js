@@ -1,6 +1,6 @@
 import { t, setLabel } from './i18n.js';
 import { formatHistorySource, formatLocalDateTime, formatUploadDate } from './formatters.js';
-import { initTabs, toast } from './vendor/oj/index.js';
+import { initTabs, toast } from './vendor/oli-designsystem/index.js';
 import { createHistoryOcrView } from './history-ocr-view.js';
 import { createHistorySocialInsightsView } from './history-social-insights-view.js';
 import { createHistoryKeywordsView } from './history-keywords-view.js';

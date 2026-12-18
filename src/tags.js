@@ -1,5 +1,5 @@
 import { language as uiLanguage, bindMarkup, t } from './i18n.js';
-import { confirmDialog } from './vendor/oj/index.js';
+import { confirmDialog } from './vendor/oli-designsystem/index.js';
 import { createTagChip, tagPalette, tagColor } from './tag-ui.js';
 import { createQuickTags } from './quick-tags.js';
 

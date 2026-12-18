@@ -1,6 +1,6 @@
 import { language as uiLanguage, setLabel, t } from './i18n.js';
 import { formatLocalDateTime, formatHistorySource } from './formatters.js';
-import { toast } from './vendor/oj/index.js';
+import { toast } from './vendor/oli-designsystem/index.js';
 
 const labels = {
     views: 'Views',

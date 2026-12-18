@@ -1,6 +1,6 @@
 import { setLabel, t } from './i18n.js';
 import { formatFileSize } from './formatters.js';
-import { toast } from './vendor/oj/index.js';
+import { toast } from './vendor/oli-designsystem/index.js';
 
 const activeStates = new Set(['queued', 'inspecting', 'hashing', 'copying', 'saving', 'transcribing', 'ocr']);
 const labels = {

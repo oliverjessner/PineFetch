@@ -868,7 +868,7 @@ try {
             page.on('response', response => {
                 if (response.url().endsWith('.woff2')) {
                     assert.equal(response.status(), 200, response.url());
-                    assert(response.url().startsWith(`${origin}/vendor/oj/assets/`));
+                    assert(response.url().startsWith(`${origin}/vendor/oli-designsystem/assets/`));
                     loadedFonts.push(response.url());
                 }
             });
@@ -4770,12 +4770,7 @@ try {
             // Verify desktop minimum size and compact browser layout after font loading.
             for (const width of [1000, 520]) {
                 await page.setViewportSize({ width, height: 960 });
-                // AppHeader measures and moves links on the next animation frame after resize.
-                await page.waitForFunction(() => {
-                    const header = globalThis.document.querySelector('[data-oj-app-header]');
-                    const nav = header.querySelector('.oj-app-header-nav');
-                    return header.scrollWidth <= header.clientWidth && nav.scrollWidth <= nav.clientWidth;
-                });
+                await page.locator('[data-oj-sidebar-toggle]').waitFor();
                 assert(
                     await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth)
                 );

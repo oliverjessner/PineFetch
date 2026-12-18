@@ -1,7 +1,7 @@
 import { bindMarkup, t, setLabel } from './i18n.js';
 import { createTagChip, tagPalette } from './tag-ui.js';
 import { searchContains } from './unicode-search.js';
-import { toast } from './vendor/oj/index.js';
+import { toast } from './vendor/oli-designsystem/index.js';
 
 // One anchored surface, with no modal, backdrop or focus trap. Its native
 // popover layer escapes panel clipping, including inside an existing dialog.

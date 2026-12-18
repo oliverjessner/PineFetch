@@ -2,8 +2,12 @@
 
 Run `npm run screenshots` to regenerate the WebP images in `src/images/mockups/`.
 The workflow opens the real frontend in an isolated Chromium browser at
-1400 × 1080 with a dark theme and a fixed clock. It uses local fixture data;
-no account, saved user data, live Codex request or download is used.
+1400 × 1080 with a dark theme and a fixed clock. Only the capture context starts
+with the main sidebar collapsed. The workflow uses local fixture data.
+No account, saved user data, live Codex request or download is used.
+
+Run `PINEFETCH_SIDEBAR_ARTIFACTS=build/sidebar npm run test:sidebar-ui` for
+expanded and collapsed Light and Dark captures in Chromium and WebKit.
 
 | Image                          | View                                                          |
 | ------------------------------ | ------------------------------------------------------------- |

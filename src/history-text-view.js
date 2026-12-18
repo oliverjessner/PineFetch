@@ -3,7 +3,7 @@ import { createTextPagination } from './text-pagination.js';
 import { textSections, sectionMatches, documentMatches } from './large-text.js';
 import { searchKey } from './unicode-search.js';
 import { trimSearchQuery } from './unicode-search.js';
-import { toast } from './vendor/oj/index.js';
+import { toast } from './vendor/oli-designsystem/index.js';
 import { textTimestamp, textMatches, textEntries } from './history-text.js';
 import { createCitationMenu } from './transcript-citation-view.js';
 

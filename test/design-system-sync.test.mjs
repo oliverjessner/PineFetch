@@ -24,10 +24,10 @@ import { syncDesignSystem } from '../scripts/sync-design-system.mjs';
 import { createDevServer } from '../scripts/dev-server.mjs';
 
 async function fixture(t) {
-    const root = await mkdtemp(join(await realpath(tmpdir()), 'pinefetch-oj-sync-'));
+    const root = await mkdtemp(join(await realpath(tmpdir()), 'pinefetch-oli-sync-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const packageRoot = join(root, 'package');
-    const destination = join(root, 'vendor', 'oj');
+    const destination = join(root, 'vendor', 'oli-designsystem');
     await mkdir(join(packageRoot, 'dist', 'assets'), { recursive: true });
     await mkdir(join(packageRoot, 'dist', 'licenses'));
     await writeFile(join(packageRoot, 'package.json'), '{"version":"1.0.0"}');
@@ -90,7 +90,7 @@ test('copy or stage-validation failures preserve all installed assets', async t 
         /do not match/
     );
     assert.equal(await readFile(join(options.destination, 'assets', 'font.woff2'), 'utf8'), 'font bytes');
-    assert.deepEqual(await readdir(join(options.root, 'vendor')), ['oj']);
+    assert.deepEqual(await readdir(join(options.root, 'vendor')), ['oli-designsystem']);
 });
 
 test('a redirected destination is replaced by a real directory without changing the linked tree', async t => {
@@ -118,7 +118,7 @@ test('failed publication rolls back and interrupted publication recovers the pre
         /publication failed/
     );
     assert.equal(await readFile(join(options.destination, 'styles.css'), 'utf8'), 'old styles');
-    const previous = join(options.root, 'vendor', '.oj-assets.previous');
+    const previous = join(options.root, 'vendor', '.oli-assets.previous');
     await rename(options.destination, previous);
     await assert.rejects(
         syncDesignSystem({
@@ -150,7 +150,7 @@ test('parallel processes publish a complete distribution without copy/remove rac
         )
     );
     assert.equal(await readFile(join(options.destination, 'styles.css'), 'utf8'), 'new styles');
-    assert.deepEqual(await readdir(join(options.root, 'vendor')), ['oj']);
+    assert.deepEqual(await readdir(join(options.root, 'vendor')), ['oli-designsystem']);
 });
 
 test('HTTP readers wait during publication and never observe the missing-directory interval', async t => {
@@ -162,7 +162,7 @@ test('HTTP readers wait during publication and never observe the missing-directo
         server.closeAllConnections();
         return new Promise(resolve => server.close(resolve));
     });
-    const url = `http://127.0.0.1:${server.address().port}/vendor/oj/styles.css`;
+    const url = `http://127.0.0.1:${server.address().port}/vendor/oli-designsystem/styles.css`;
     assert.equal(await (await fetch(url)).text(), 'old styles');
     await writeFile(join(options.packageRoot, 'dist', 'styles.css'), 'new styles');
     const ready = Promise.withResolvers();

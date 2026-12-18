@@ -2,7 +2,7 @@ import { language as uiLanguage, t, setLabel } from './i18n.js';
 import { createTagController } from './tags.js';
 import { createTagsView } from './tags-view.js';
 import { createHistoryFilters } from './history-filters.js';
-import { confirmDialog } from './vendor/oj/index.js';
+import { confirmDialog } from './vendor/oli-designsystem/index.js';
 import { createDropdownChoice } from './dropdown-choice.js';
 import { formatHistorySource, formatLocalDateTime, formatUploadDate } from './formatters.js';
 import { createHistoryAccountView } from './history-account-view.js';

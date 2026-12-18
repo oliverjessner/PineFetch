@@ -1,5 +1,5 @@
 import { t, setLabel } from './i18n.js';
-import { confirmDialog, toast } from './vendor/oj/index.js';
+import { confirmDialog, toast } from './vendor/oli-designsystem/index.js';
 import { formatLocalDateTime } from './formatters.js';
 export const createBrowserImportView = ({ els, api, appendLog, appendTextSpans }) => {
     const linkDumpExtensionRepoUrl = 'https://github.com/oliverjessner/PineFetch-Link-Dump';

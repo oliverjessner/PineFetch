@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const required =
-    'postinstall dev dev:web start tauri build build:check cli mcp sync:version sync:design-system sync:icons lint lint:js lint:rust format format:js format:rust format:check format:check:js format:check:rust check:versions check:syntax check:static check:fast check test test:unit test:rust test:ui test:ui:install test:publish screenshots screenshots:list screenshots:install cleanup cleanup:dry-run clean publish publish:dry-run publish:resume publish:brew'.split(
+    'postinstall dev dev:web start tauri build build:check cli mcp sync:version sync:design-system update:designsystem sync:icons lint lint:js lint:rust format format:js format:rust format:check format:check:js format:check:rust check:versions check:syntax check:static check:fast check test test:unit test:rust test:ui test:ui:install test:publish screenshots screenshots:list screenshots:install cleanup cleanup:dry-run clean publish publish:dry-run publish:resume publish:brew'.split(
         ' '
     );
 
@@ -20,6 +20,8 @@ test('the template commands are present and local entry points resolve', () => {
             assert.ok(existsSync(join(root, file)), file);
         for (const [, alias] of command.matchAll(/npm run ([\w:-]+)/g)) assert.ok(pkg.scripts[alias], alias);
     }
+    assert.equal(pkg.dependencies['oli-designsystem'], '1.1.0');
+    assert.equal(pkg.scripts.postinstall, 'npm run sync:design-system');
     assert.equal(pkg.scripts['cleanup:dry-run'], pkg.scripts.cleanup + ' --dry-run');
     assert.equal(pkg.scripts.clean, pkg.scripts.cleanup);
     assert.equal(pkg.scripts.test, 'npm run test:unit && npm run test:rust');

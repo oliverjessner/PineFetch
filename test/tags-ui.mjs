@@ -249,7 +249,6 @@ try {
             const settleLayout = () =>
                 page.evaluate(async () => {
                     await globalThis.document.fonts.ready;
-                    // The shared header schedules its responsive navigation on an animation frame.
                     await new Promise(resolve =>
                         globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))
                     );
@@ -281,25 +280,7 @@ try {
                 if (!(await page.locator('#historyFiltersPopover').evaluate(panel => panel.matches(':popover-open'))))
                     await page.locator('#historyFiltersBtn').click();
             };
-            const navigate = async id => {
-                // Allow the shared header to finish moving links after a viewport resize.
-                await page.evaluate(
-                    () =>
-                        new Promise(resolve =>
-                            globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))
-                        )
-                );
-                await page.waitForFunction(() => {
-                    const header = globalThis.document.querySelector('[data-oj-app-header]');
-                    const nav = header.querySelector('.oj-app-header-nav');
-                    return header.scrollWidth <= header.clientWidth && nav.scrollWidth <= nav.clientWidth;
-                });
-                const link = page.locator('#' + id);
-                if (await link.evaluate(node => Boolean(node.closest('[data-oj-dropdown-menu][hidden]')))) {
-                    await page.locator('.oj-app-header-more [data-oj-dropdown-trigger]').click();
-                }
-                await link.click();
-            };
+            const navigate = id => page.locator('#' + id).click();
             await navigate('viewHistoryBtn');
             await page.locator('#historyList [data-history-id="tag-entry-60"]').waitFor();
             assert.equal(
@@ -1084,9 +1065,6 @@ try {
                 assert.equal(visibleViews, 1);
             }
             await page.setViewportSize({ width: 1200, height: 900 });
-            // Wait for the responsive header to move the link out of overflow
-            // before testing its native keyboard activation.
-            await page.locator('[data-oj-app-header-links] #viewTagsBtn').waitFor({ state: 'visible' });
             await page.locator('#viewTagsBtn').focus();
             await page.keyboard.press('Enter');
             assert.equal(await page.locator('#viewTagsBtn').getAttribute('aria-current'), 'page');

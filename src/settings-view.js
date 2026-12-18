@@ -353,11 +353,14 @@ export const createSettingsView = ({
 
     const bindEvents = () => {
         const navigation = els.settingsView.querySelector('[role="tablist"]');
-        const compact = window.matchMedia('(max-width: 680px)');
-        const orientNavigation = () =>
-            navigation.setAttribute('aria-orientation', compact.matches ? 'horizontal' : 'vertical');
-        orientNavigation();
-        compact.addEventListener('change', orientNavigation);
+        // Match the actual layout even when only the navigation width changes.
+        const orientation = new ResizeObserver(() => {
+            navigation.setAttribute(
+                'aria-orientation',
+                getComputedStyle(navigation).display === 'grid' ? 'horizontal' : 'vertical'
+            );
+        });
+        orientation.observe(els.settingsView.closest('.pinefetch-split'));
         els.settingsView.addEventListener('oj:change', event => {
             if (event.detail?.panel?.classList.contains('pinefetch-settings-category')) {
                 els.settingsView.querySelector('#settingsContent').scrollTop = 0;
@@ -374,7 +377,7 @@ export const createSettingsView = ({
         window.addEventListener(
             'pagehide',
             () => {
-                compact.removeEventListener('change', orientNavigation);
+                orientation.disconnect();
                 if (saveFeedbackTimer !== null) clearTimeout(saveFeedbackTimer);
             },
             { once: true }

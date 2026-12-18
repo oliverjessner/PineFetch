@@ -627,9 +627,14 @@ const cases = {
                 await settle(page);
                 const online = await layout(page);
                 await page.locator('#viewSettingsBtn').focus();
-                await page.keyboard.press(
-                    page.context().browser().browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab'
+                const tab = page.context().browser().browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+                await page.keyboard.press(tab);
+                assert(
+                    await page
+                        .locator('[data-oj-sidebar-toggle]')
+                        .evaluate(node => node === globalThis.document.activeElement)
                 );
+                await page.keyboard.press(tab);
                 assert.equal(await page.evaluate(() => globalThis.document.activeElement.id), 'sourceOnline');
                 await page.keyboard.press('ArrowRight');
                 assert(await page.locator('#sourceLocal').isChecked());

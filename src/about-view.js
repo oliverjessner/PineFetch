@@ -1,6 +1,6 @@
 import appInfo from './vendor/app-info.js';
 import { t } from './i18n.js';
-import { createAboutModal, toast } from './vendor/oj/index.js';
+import { createAboutModal, toast } from './vendor/oli-designsystem/index.js';
 
 export const createAboutView = ({ api, document = globalThis.document, onError }) => {
     let modal = null;

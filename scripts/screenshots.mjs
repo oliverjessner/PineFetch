@@ -101,6 +101,7 @@ export async function captureScreenshots(directory = outputDirectory) {
                 }
                 return route.abort('blockedbyclient');
             });
+            await context.addInitScript(() => globalThis.localStorage.setItem('pinefetch.sidebar.collapsed', 'true'));
             await context.addInitScript(installScreenshotBridge, { videos, version, ocr, social, keywords, ai, tags });
             const page = await context.newPage();
             const errors = [];
@@ -113,6 +114,7 @@ export async function captureScreenshots(directory = outputDirectory) {
             await page.waitForFunction(() => globalThis.__pinefetchScreenshot?.ready);
 
             const capture = async (filename, aliases = []) => {
+                assert.equal(await page.locator('[data-oj-sidebar-toggle]').getAttribute('aria-expanded'), 'false');
                 // CSS backgrounds are not covered by document.images: decode both kinds.
                 await page.evaluate(async () => {
                     await globalThis.document.fonts.ready;
@@ -140,6 +142,7 @@ export async function captureScreenshots(directory = outputDirectory) {
                             globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))
                         )
                 );
+                await page.locator('[role="tooltip"]:visible').first().waitFor({ state: 'hidden' });
                 const png = await page.screenshot({ animations: 'disabled', caret: 'hide' });
                 assert.deepEqual(errors, [], 'The screenshot page reported errors.');
                 assert.deepEqual(

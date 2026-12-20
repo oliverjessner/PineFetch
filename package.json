@@ -112,6 +112,6 @@
         "fetchary": "3.2.0",
         "i18next": "27.2.13",
         "oli-designsystem": "1.1.0",
-        "puppeteer-core": "26.0.0"
+        "puppeteer-core": "26.3.0"
     }
 }

@@ -3,9 +3,10 @@ import { formatHistorySource } from './formatters.js';
 import { createHistorySocialInsightsView } from './history-social-insights-view.js';
 import { createPlatformIcon } from './platform-icons.js';
 
-export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navigateToHistory, prepareDownload }) => {
+export const createHistoryAccountView = ({ els, api, appendLog, openVideo, prepareDownload }) => {
     const state = {
         id: null,
+        tab: null,
         request: 0,
         offset: 0,
         cursor: null,
@@ -47,8 +48,9 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
             available: api.available,
             getHistorySocialInsights: async ({ id }) => (await api.getHistoryAccount({ id, offset: 0 })).insights,
             loadHistorySocialInsights: async ({ id }) => {
+                const request = state.request;
                 const snapshot = await api.loadHistoryAccountInsights({ id });
-                if (state.id === id) {
+                if (state.id === id && state.request === request) {
                     setProfile(snapshot.profile_url);
                     if (state.identityVerified === false) void loadSaved();
                 }
@@ -132,8 +134,7 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
             state.identityVerified = page.identity_verified !== false;
             const total = page.saved.total_count.toLocaleString(uiLanguage());
             els.historyAccountTitle.textContent = page.uploader;
-            els.historyAccountBreadcrumbCurrent.textContent = page.uploader;
-            els.historyAccountBreadcrumbCurrent.title = page.uploader;
+            state.tab.describe(page.uploader);
             els.historyAccountMeta.textContent = formatHistorySource(page.source);
             const platformIcon = createPlatformIcon(page.source);
             if (platformIcon) els.historyAccountMeta.prepend(platformIcon);
@@ -292,11 +293,13 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
             }
         }
     };
-    const open = id => {
+    const open = (id, tab) => {
+        state.tab = tab;
         state.id = id;
         state.request += 1;
         state.reading = false;
         state.openingProfile = false;
+        state.identityVerified = null;
         state.remoteBusy = false;
         state.offset = 0;
         state.cursor = null;
@@ -306,8 +309,6 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
         setProfile('');
         els.historyAccountOpenBtn.setAttribute('aria-busy', 'false');
         setLabel(els.historyAccountTitle, 'Account');
-        setLabel(els.historyAccountBreadcrumbCurrent, 'Account');
-        els.historyAccountBreadcrumbCurrent.removeAttribute('title');
         setLabel(els.historyAccountMeta, 'Loading');
         els.historyAccountSummary.textContent = '';
         els.historyAccountSavedCount.textContent = '';
@@ -324,7 +325,6 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
     };
     const bindEvents = () => {
         social.bindEvents();
-        els.historyAccountHistoryBtn.addEventListener('click', navigateToHistory);
         els.historyAccountRetryBtn.addEventListener('click', () => void loadSaved());
         els.historyAccountMoreSavedBtn.addEventListener('click', () => void loadSaved(true));
         els.historyAccountVideosBtn.addEventListener('click', () => void loadVideos());
@@ -351,9 +351,13 @@ export const createHistoryAccountView = ({ els, api, appendLog, openVideo, navig
         });
     };
     const leave = () => {
+        if (!state.id) return;
         state.id = null;
+        state.tab = null;
         state.request += 1;
         state.reading = false;
+        els.historyAccountSavedList.replaceChildren();
+        els.historyAccountRemoteList.replaceChildren();
         social.reset(null);
     };
     return Object.freeze({ open, bindEvents, leave });

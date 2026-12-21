@@ -438,7 +438,7 @@ try {
             await ai('analyze').click();
             await page.setViewportSize({ width: 760, height: 700 });
             await ai('show-summary').click();
-            await page.locator('#historyDetailsHistoryBtn').click();
+            await page.locator('#historyHomeTab').click();
             await openVideo('history-2');
             assert.equal(await ai('show-chat').getAttribute('aria-pressed'), 'true');
             await assertComposerVisible();
@@ -452,7 +452,7 @@ try {
                     )
                 )
             );
-            await page.locator('#historyDetailsHistoryBtn').click();
+            await page.locator('#historyHomeTab').click();
             await page.evaluate(() => {
                 globalThis.__aiUi.transcripts['history-2'] = false;
             });

@@ -93,6 +93,12 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
     let rows = [];
     let visible = [];
     let selected = null;
+    // Hidden panels report zero scrollTop in WebKit. Remember the last visible offset.
+    let scrollTop = 0;
+    const rememberScroll = () => {
+        if (viewport.getClientRects().length) scrollTop = viewport.scrollTop;
+    };
+    viewport.addEventListener('scroll', rememberScroll, { passive: true });
     let revision = 0;
     const elements = new Map();
     let cachedQuery = null;
@@ -288,6 +294,18 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
             selected = null;
             render();
         },
+        position: () => {
+            rememberScroll();
+            return { query: input.value, start: pager.start, scrollTop, selected };
+        },
+        restore: position => {
+            input.value = position.query;
+            selected = position.selected;
+            render();
+            if (pager.show(position.start)) render();
+            scrollTop = position.scrollTop;
+            viewport.scrollTop = scrollTop;
+        },
         reveal: ({ query, offset = 0 }) => {
             citationMenu.invalidate({ clearSelection: true });
             input.value = query;
@@ -321,6 +339,8 @@ export const createTextReader = ({ input, copy, status, count, viewport, list, a
             timed = [];
             rows = [];
             selected = null;
+            scrollTop = 0;
+            viewport.scrollTop = 0;
             input.value = '';
             status.textContent = '';
             render();

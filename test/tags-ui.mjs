@@ -1313,6 +1313,9 @@ try {
                 ui.assignments.set(one.id, new Set([ui.definitions.find(tag => tag.name === 'Research').id]));
             });
             await navigate('viewHistoryBtn');
+            await page.locator('#historyDetailsContent').waitFor();
+            assert.equal(await page.locator('#historyDetailsTitle').textContent(), 'Clip 57');
+            await page.locator('#historyHomeTab').click();
             await page.locator('#historySearchInput').fill('Layout audit');
             await page.waitForFunction(
                 () => globalThis.document.querySelectorAll('#historyList [data-history-id]').length === 3
@@ -1404,7 +1407,7 @@ try {
             );
             await thumbnailAction.click();
             await page.locator('#historyDetailsContent').waitFor();
-            await page.locator('#historyDetailsHistoryBtn').click();
+            await page.locator('#historyHomeTab').click();
             assert(await thumbnailAction.evaluate(button => button === globalThis.document.activeElement));
             await thumbnailAction.focus();
             await page.keyboard.press('Shift+F10');

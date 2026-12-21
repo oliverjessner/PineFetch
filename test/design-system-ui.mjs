@@ -1316,6 +1316,12 @@ try {
             const historyRemoveButton = id =>
                 page.locator(`[data-history-id="${id}"] .pinefetch-history-item-remove-btn`);
             const historyDeleteDialog = page.locator('dialog.oj-dialog[open]');
+            await page.locator('[data-history-id="delete-first"] .pinefetch-history-open-btn').click();
+            await page.locator('#historyDetailsContent').waitFor();
+            const deleteTab = page.locator('#historyOpenTabs').getByRole('tab', { name: literalDeleteTitle });
+            assert.equal(await deleteTab.getAttribute('title'), literalDeleteTitle);
+            assert.equal(await deleteTab.locator('img').count(), 0);
+            await page.locator('#historyHomeTab').click();
             const openHistoryDelete = async (id, twice = false) => {
                 const selector = `[data-history-id="${id}"] .pinefetch-history-item-remove-btn`;
                 try {
@@ -1508,6 +1514,7 @@ try {
             });
             await assertHistoryFocus('delete-first', true);
             assert(await historyRemoveButton('delete-first').isEnabled());
+            assert(await deleteTab.isVisible(), 'A failed deletion keeps the tab open');
             assert(await page.locator('#clearHistoryBtn').isEnabled());
             const statsReadsBeforeDelete = await page.evaluate(
                 () => globalThis.__pinefetchUi.commands.filter(call => call.command === 'get_history_stats').length
@@ -1515,6 +1522,7 @@ try {
             await openHistoryDelete('delete-first');
             await historyDeleteDialog.getByRole('button', { name: 'Remove from history', exact: true }).click();
             await page.locator('[data-history-id="delete-first"]').waitFor({ state: 'detached' });
+            assert.equal(await deleteTab.count(), 0);
             await assertHistoryFocus('delete-middle');
             assert.equal((await removeHistoryCalls()).length, 2);
             assert.equal(await searchInput.inputValue(), 'Delete fixture');
@@ -1703,19 +1711,29 @@ try {
             assert(await page.locator('#viewDownloadBtn').isVisible());
             const fullContainer = await page.locator('#historyDetailsView').boundingBox();
             assert(fullContainer.width >= 900);
-            assert.equal(await page.locator('#historyDetailsBreadcrumbAccount').textContent(), 'Blender');
-            assert.equal(await page.locator('#historyDetailsBreadcrumbCurrent').textContent(), 'Blender tutorial 24');
-            assert.equal(await page.locator('#historyDetailsBreadcrumbCurrent').getAttribute('aria-current'), 'page');
-            assert.equal(await page.locator('#historyDetailsBreadcrumbCurrent').evaluate(el => el.tagName), 'SPAN');
-            await page.locator('#historyDetailsAccountBreadcrumbBtn').focus();
+            const openTabs = page.locator('#historyOpenTabs');
+            const selectedTab = openTabs.locator('[role="tab"][aria-selected="true"]');
+            const homeTab = page.locator('#historyHomeTab');
+            const creatorButton = page.locator('#historyDetailsHeader #historyDetailsCreatorBtn');
+            assert.equal(
+                await page.locator('#historyDetailsView .oj-breadcrumb, #historyAccountView .oj-breadcrumb').count(),
+                0
+            );
+            assert(await openTabs.isVisible());
+            assert.equal(await homeTab.getAttribute('aria-selected'), 'false');
+            assert.equal(await selectedTab.textContent(), 'Blender tutorial 24');
+            assert.equal(await creatorButton.textContent(), 'Blender');
+            await creatorButton.focus();
             await page.keyboard.press('Enter');
             await page.waitForFunction(
-                () => globalThis.document.querySelector('#historyAccountBreadcrumbCurrent').textContent === 'Blender'
+                () => globalThis.document.querySelector('#historyAccountTitle').textContent === 'Blender'
             );
-            assert.equal(await page.locator('#historyAccountBreadcrumbCurrent').getAttribute('aria-current'), 'page');
-            await page.locator('#historyAccountHistoryBtn').focus();
+            assert.equal(await selectedTab.textContent(), 'Blender');
+            assert((await openTabs.getByRole('tab').allTextContents()).includes('Blender tutorial 24'));
+            await homeTab.focus();
             await page.keyboard.press('Enter');
             await page.locator('#historyView').waitFor();
+            assert.equal(await homeTab.getAttribute('aria-selected'), 'true');
             assert.equal(await searchInput.inputValue(), 'Blender');
             assert.equal(await page.locator('#historySourceValue').textContent(), 'YouTube');
             assert.equal(await page.locator('#historySearchFieldValue').textContent(), 'User');
@@ -1728,6 +1746,36 @@ try {
                         globalThis.__retainedHistoryRow === globalThis.document.querySelector('.pinefetch-history-item')
                 )
             );
+
+            // Switching documents restores the inner tab. Closing a tab must never remove a download.
+            const firstVideoTab = openTabs.getByRole('tab', { name: 'Blender tutorial 24', exact: true });
+            await firstVideoTab.click();
+            await page.locator('#historyTranscriptTab').click();
+            await homeTab.click();
+            await lastCreator.click();
+            await page.locator('#historyDetailsContent').waitFor();
+            assert.equal(await firstVideoTab.count(), 1);
+            assert.equal(await page.locator('#historyTranscriptTab').getAttribute('aria-selected'), 'true');
+            await homeTab.click();
+            await page.locator('[data-history-id="creator-23"] .pinefetch-history-open-btn').click();
+            await page.locator('#historyDetailsContent').waitFor();
+            assert.equal(await selectedTab.textContent(), 'Blender tutorial 23');
+            assert.equal(await page.locator('#historyOverviewTab').getAttribute('aria-selected'), 'true');
+            await selectedTab.press('Home');
+            assert.equal(await homeTab.getAttribute('aria-selected'), 'true');
+            await homeTab.press('ArrowRight');
+            await page.locator('#historyDetailsContent').waitFor();
+            assert.equal(await selectedTab.textContent(), 'Blender tutorial 24');
+            assert.equal(await page.locator('#historyTranscriptTab').getAttribute('aria-selected'), 'true');
+            await openTabs.getByRole('button', { name: 'Close tab “Blender tutorial 23”' }).click();
+            assert.equal(await selectedTab.textContent(), 'Blender tutorial 24');
+            await selectedTab.press('Delete');
+            await page.locator('#historyAccountView').waitFor();
+            await selectedTab.press('Delete');
+            await page.locator('#historyView').waitFor();
+            assert(await openTabs.isHidden());
+            assert.equal(await page.locator('.pinefetch-history-item').count(), 25);
+            assert.equal(await historyReadCount(), retainedRequests);
 
             // A refresh and a view switch keep the shortcut; manual edits restore partial matching.
             beforeHistoryRequest = await historyCommandCount();
@@ -1784,9 +1832,9 @@ try {
 
             await page.locator('[data-history-id="missing-name"] .pinefetch-history-open-btn').click();
             await page.locator('#historyDetailsContent').waitFor();
-            assert(await page.locator('#historyDetailsAccountCrumb').isHidden());
-            assert.equal(await page.locator('#historyDetailsView .oj-breadcrumb li:visible').count(), 2);
-            await page.locator('#historyDetailsHistoryBtn').click();
+            assert(await creatorButton.isHidden());
+            assert.equal(await selectedTab.textContent(), await page.locator('#historyDetailsTitle').textContent());
+            await homeTab.click();
             await page.locator('#historyView').waitFor();
 
             // Restore the standard history fixtures for the detail and deletion checks.
@@ -2103,7 +2151,7 @@ try {
                 ),
                 1
             );
-            await page.locator('#historyDetailsHistoryBtn').click();
+            await homeTab.click();
             await page.locator('#historyDetailsView').waitFor({ state: 'hidden' });
             assert.equal(await page.locator('#historySubtitleVideo').getAttribute('src'), null);
             await page.waitForFunction(
@@ -2120,13 +2168,14 @@ try {
             await page.keyboard.press('Shift+F10');
             await page.locator('#historyShowMoreDataBtn').click();
             await page.locator('#historyDetailsContent').waitFor();
+            await page.locator('#historyOverviewTab').click();
             await page.locator('#historyCaptionText').waitFor();
             assert.equal(await page.locator('#historyCaptionTitle').textContent(), 'Post caption');
             assert.equal(await page.locator('#historyCaptionCopyBtn').getAttribute('aria-label'), 'Copy post caption');
             assert(await page.locator('#historyCaptionTrackField').isHidden());
             await page.locator('#historyCaptionCopyBtn').click();
             assert.equal(await page.evaluate(() => globalThis.__pinefetchUi.copied), 'Caption content.\n'.repeat(60));
-            await page.locator('#historyDetailsHistoryBtn').click();
+            await homeTab.click();
             await page.evaluate(() => {
                 delete globalThis.__pinefetchUi.detailSource;
                 delete globalThis.__pinefetchUi.detailCaptionCount;
@@ -2148,7 +2197,7 @@ try {
             assert.match(await page.locator('#historySubtitleStatus').textContent(), /No creator subtitles/);
             assert(await page.locator('#historySubtitleCopyBtn').isDisabled());
             assert(await page.locator('#historySubtitleTrackField').isHidden());
-            await page.locator('#historyDetailsHistoryBtn').click();
+            await homeTab.click();
             await page.locator('#historyDetailsView').waitFor({ state: 'hidden' });
 
             // OCR is lazy, safe text, explicitly cancellable, and entry/request scoped.
@@ -2202,7 +2251,7 @@ try {
                 );
             };
             const closeDetails = async () => {
-                await page.locator('#historyDetailsHistoryBtn').click();
+                await homeTab.click();
                 await page.locator('#historyDetailsView').waitFor({ state: 'hidden' });
             };
             const expectOcrStatus = status =>
@@ -2384,7 +2433,8 @@ try {
             assert.equal(await historyReadCount(), backgroundRequests);
             await page.locator('[data-history-id="history-2"] .pinefetch-history-open-btn').click();
             await page.locator('#historyDetailsContent').waitFor();
-            assert.equal(await page.locator('#historyOverviewTab').getAttribute('aria-selected'), 'true');
+            // The second video keeps its own tab while OCR runs on the first one.
+            assert.equal(await page.locator('#historySubtitlesTab').getAttribute('aria-selected'), 'true');
             await page.locator('#historyOcrTab').click();
             await expectOcrStatus('Not checked yet');
             await page.locator('#historyOcrStartBtn').click();
@@ -3305,7 +3355,7 @@ try {
                         globalThis.__pinefetchUi.commands.filter(call => call.command === 'get_history_account').length
                 );
             const beforeAccountOpen = await accountReadCount();
-            await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+            await creatorButton.click();
             await page.locator('#historyAccountView').waitFor();
             await page.waitForFunction(
                 () => globalThis.document.querySelector('#historyAccountSavedList').childElementCount > 0
@@ -3338,14 +3388,14 @@ try {
             });
             await page.locator('#historyAccountSocialLoadBtn').click();
             assert(await page.locator('#historyAccountSocialLoadBtn').isDisabled());
-            await page.locator('#historyAccountHistoryBtn').click();
+            await homeTab.click();
             await page.locator('#historyView').waitFor();
             await page.locator('[data-history-id="history-1"] .pinefetch-history-open-btn').click();
             await page.locator('#historyDetailsContent').waitFor();
             await page.evaluate(() => globalThis.__pinefetchUi.releaseAccount());
             assert(await page.locator('#historyAccountView').isHidden());
             const beforeSavedAccountOpen = await accountReadCount();
-            await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+            await creatorButton.click();
             await page.waitForFunction(
                 () => globalThis.document.querySelector('#historyAccountSocialMetrics').childElementCount === 2
             );
@@ -3494,13 +3544,13 @@ try {
             });
             await page.locator('#historyAccountSavedList button').first().click();
             await page.locator('#historyDetailsContent').waitFor();
-            assert.equal(await page.locator('#historyDetailsBreadcrumbAccount').textContent(), videos[0].uploader);
-            assert.equal(await page.locator('#historyDetailsBreadcrumbCurrent').textContent(), videos[0].title);
+            assert.equal(await creatorButton.textContent(), videos[0].uploader);
+            assert.equal(await selectedTab.textContent(), videos[0].title);
             await page.evaluate(() => {
                 globalThis.__pinefetchUi.failAccountRead = true;
             });
             const beforeFailedAccountOpen = await accountReadCount();
-            await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+            await creatorButton.click();
             await page.locator('#historyAccountRetryBtn').waitFor();
             assert.equal(await accountReadCount(), beforeFailedAccountOpen + 1);
             assert(
@@ -3523,7 +3573,7 @@ try {
                 globalThis.__pinefetchUi.holdAccountRead = true;
             });
             const beforeHeldAccountOpen = await accountReadCount();
-            await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+            await creatorButton.click();
             await page.waitForFunction(() => Boolean(globalThis.__pinefetchUi.releaseAccountRead));
             await page.locator('#historyAccountSocialLoadBtn').click();
             await page.waitForFunction(() =>
@@ -3563,6 +3613,8 @@ try {
             await page.locator('#infoCard').waitFor();
             assert.equal(await page.locator('#urlInput').inputValue(), videos[0].url);
             await page.locator('#viewHistoryBtn').click();
+            await page.locator('#historyAccountView').waitFor();
+            await homeTab.click();
             await page.locator('#historyView').waitFor();
             assert(await page.locator('#historyAccountView').isHidden());
 
@@ -4042,6 +4094,8 @@ try {
                 .click();
             await page.waitForFunction(() => !globalThis.document.querySelector('dialog[open]'));
             await waitForHistoryRequest(beforeHistoryRequest, 'title');
+            assert(await openTabs.isHidden());
+            assert.equal(await openTabs.locator('[role="tab"]').count(), 1);
             assert.equal(await searchInput.inputValue(), '');
             assert.equal(await searchInput.getAttribute('placeholder'), 'Search titles');
             assert.equal(await page.locator('#historySearchFieldValue').textContent(), 'Title');
@@ -4780,7 +4834,7 @@ try {
             assert(loadedFonts.some(url => url.includes('fa-solid')));
             assert.deepEqual(errors, []);
             console.log(
-                `[test:ui] ${engine.name()}: Unicode search/highlighting/copy, offline assets, preset restoration/keyboard/persistence, queue requests/progress, playlist auto-import/retry/deduplication/clipboard, history filters/creator/reset, breadcrumb hierarchy/keyboard/missing creator/retained History state, account navigation/pagination/insights/profile video selection, transcription model/save rollback, menus, tabs, full-container details, local keyword counts/filtering/pagination/late replies, OCR frame grouping/native pagination/search/full export/confirmed deletion/late replies, background navigation, confirmations and switches passed.`
+                `[test:ui] ${engine.name()}: Unicode search/highlighting/copy, offline assets, preset restoration/keyboard/persistence, queue requests/progress, playlist auto-import/retry/deduplication/clipboard, history filters/creator/reset, History tabs/keyboard/missing creator/retained list state, account navigation/pagination/insights/profile video selection, transcription model/save rollback, menus, tabs, full-container details, local keyword counts/filtering/pagination/late replies, OCR frame grouping/native pagination/search/full export/confirmed deletion/late replies, background navigation, confirmations and switches passed.`
             );
         } finally {
             await browser.close();

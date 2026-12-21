@@ -190,13 +190,15 @@ export async function captureScreenshots(directory = outputDirectory) {
                 count => globalThis.document.querySelector('#historyVideoCount').textContent === String(count),
                 links.length
             );
-            await capture('history.webp');
+            const openTabs = page.locator('#historyOpenTabs');
+            assert(await openTabs.isHidden());
 
             await page.locator('.pinefetch-history-open-btn').first().click({ button: 'right' });
             await page.locator('#historyShowMoreDataBtn').click();
             await page.locator('#historyDetailsContent').waitFor({ state: 'visible' });
+            assert.equal(await openTabs.getByRole('tab', { selected: true }).textContent(), videos[0].title);
             await capture('more_data.webp');
-            await page.locator('#historyDetailsHistoryBtn').click();
+            await page.locator('#historyHomeTab').click();
 
             const ocrHistoryId = `history-${videos.findIndex(video => video.url === ocr.url) + 1}`;
             await page
@@ -251,13 +253,19 @@ export async function captureScreenshots(directory = outputDirectory) {
             assert.equal(await page.locator('[data-ai-load-status]').textContent(), '');
             await capture('ai_summary.webp');
 
-            await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+            await page.locator('#historyDetailsCreatorBtn').click();
             await page.waitForFunction(
                 () => globalThis.document.querySelector('#historyAccountSocialMetrics').childElementCount === 1
             );
+            assert.equal(
+                await openTabs.getByRole('tab', { selected: true }).textContent(),
+                await page.locator('#historyAccountTitle').textContent()
+            );
             await capture('account.webp');
-            await page.locator('#historyAccountHistoryBtn').click();
+            await page.locator('#historyHomeTab').click();
             await page.locator('#historyView').waitFor();
+            assert.equal(await page.locator('#historyHomeTab').getAttribute('aria-selected'), 'true');
+            await capture('history.webp');
 
             await page.locator('#viewTagsBtn').click();
             const tagsView = page.locator('#tagsView');

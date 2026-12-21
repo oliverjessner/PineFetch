@@ -22,7 +22,7 @@ export const createHistoryDetailsView = ({
     jobs,
     transcriptionJobs,
     navigateToDetails,
-    navigateToHistory,
+    removeMissingEntry,
     tags,
 }) => {
     const state = {
@@ -33,9 +33,10 @@ export const createHistoryDetailsView = ({
         details: null,
         detailsRequestId: 0,
         transcript: undefined,
+        transcriptLoading: false,
         captions: new Map(),
         entryId: null,
-        returnFocus: null,
+        tab: null,
     };
     const localEntry = entry =>
         entry?.source === 'local' || ['managed_local', 'external_local'].includes(entry?.provenance);
@@ -312,7 +313,7 @@ export const createHistoryDetailsView = ({
             button.className = 'oj-button oj-button-ghost pinefetch-account-link';
             button.textContent = entry.uploader;
             button.disabled = !source;
-            button.addEventListener('click', () => openAccount(entry.id, button));
+            button.addEventListener('click', () => openAccount(entry.id, entry.uploader));
             description.append(button);
             els.historyOverviewList.append(term, description);
         }
@@ -388,17 +389,22 @@ export const createHistoryDetailsView = ({
         }
     };
 
+    const showTranscript = () => {
+        if (!state.tab || els.historyTranscriptTab.getAttribute('aria-selected') !== 'true') return;
+        renderTranscript(state.transcript);
+        if (state.tab.reader && state.transcript?.text) transcriptReader.restore(state.tab.reader);
+        state.tab.reader = null;
+    };
+
     const loadTranscript = async () => {
         if (!state.details?.transcript) {
             renderTranscript(null);
             return;
         }
-        if (state.transcript !== undefined) {
-            renderTranscript(state.transcript);
-            return;
-        }
+        if (state.transcript !== undefined) return showTranscript();
         const entryId = state.details?.entry?.id;
-        if (!entryId) return;
+        if (!entryId || state.transcriptLoading) return;
+        state.transcriptLoading = true;
         const requestId = state.detailsRequestId;
         setLabel(els.historyTranscriptStatus, 'Loading transcript...');
         els.historyTranscriptText.hidden = true;
@@ -412,12 +418,14 @@ export const createHistoryDetailsView = ({
             )
                 return;
             state.transcript = content || null;
-            renderTranscript(state.transcript);
+            showTranscript();
         } catch (err) {
             appendLog(`[history details] ${err}`, true);
             if (requestId === state.detailsRequestId && state.entryId === entryId) {
                 setLabel(els.historyTranscriptStatus, 'Transcript could not be loaded.');
             }
+        } finally {
+            if (requestId === state.detailsRequestId) state.transcriptLoading = false;
         }
     };
 
@@ -499,14 +507,22 @@ export const createHistoryDetailsView = ({
         }
     };
 
-    const openDetails = async (entryId, returnFocus, { ocr = false } = {}) => {
+    // The document tabs share a single detail view. Invalidate all requests and
+    // release the old view before binding it to another (even the same) ID.
+    const reset = entryId => {
+        if (state.tab && state.transcript?.text && !state.tab.reader) state.tab.reader = transcriptReader.position();
+        state.detailsRequestId++;
+        state.tab = null;
         tags.closeQuick();
         void tags.showDetails(null);
         state.entryId = entryId;
-        state.returnFocus = returnFocus;
         state.details = null;
         state.transcript = undefined;
+        state.transcriptLoading = false;
         state.captions.clear();
+        els.historyCaptionText.replaceChildren();
+        els.historyCaptionTrackSelect.replaceChildren();
+        els.historyOverviewList.replaceChildren();
         renderTranscription();
         subtitlesView.reset();
         transcriptReader.reset();
@@ -514,24 +530,27 @@ export const createHistoryDetailsView = ({
         transcriptMedia.setEntry(null);
         ocrMedia.setEntry(null);
         subtitleMedia.setEntry(null);
-        const requestId = ++state.detailsRequestId;
         els.historyDetailsContent.hidden = true;
         els.historyOverviewTab.click();
         ocrView.reset(entryId);
         socialView.reset(entryId);
         keywordsView.reset(entryId);
         aiView.reset(entryId);
-        navigateToDetails(entryId);
         setLabel(els.historyDetailsTitle, 'Video Details');
-        setLabel(els.historyDetailsBreadcrumbCurrent, 'Video Details');
-        els.historyDetailsBreadcrumbCurrent.removeAttribute('title');
-        els.historyDetailsAccountCrumb.hidden = true;
-        els.historyDetailsBreadcrumbAccount.textContent = '';
-        els.historyDetailsAccountBreadcrumbBtn.removeAttribute('title');
+        els.historyDetailsCreatorBtn.hidden = true;
+        els.historyDetailsCreatorBtn.textContent = '';
+        els.historyDetailsCreatorBtn.removeAttribute('title');
+        els.historyDetailsLocateBtn.disabled = false;
         els.historyDetailsSubtitle.textContent = '';
         els.historyDetailsThumbnail.hidden = true;
         els.historyDetailsThumbnail.removeAttribute('src');
         els.historyDetailsHeader.classList.add('pinefetch-no-media');
+    };
+    const openDetails = async (entryId, returnFocus, { ocr = false } = {}) => {
+        reset(entryId);
+        const requestId = state.detailsRequestId;
+        const tab = navigateToDetails(entryId, returnFocus);
+        state.tab = tab;
         setLabel(els.historyDetailsStatus, 'Loading details...');
         els.historyDetailsTitle.focus({ preventScroll: true });
 
@@ -539,27 +558,26 @@ export const createHistoryDetailsView = ({
             const details = await api.getHistoryDetails({ id: entryId });
             if (requestId !== state.detailsRequestId || state.entryId !== entryId) return;
             if (!details) {
-                setLabel(els.historyDetailsStatus, 'This history entry is no longer available.');
+                removeMissingEntry(entryId);
                 return;
             }
 
             state.details = details;
             const title = details.entry?.title || details.entry?.filename || t('History entry');
             els.historyDetailsTitle.textContent = title;
-            els.historyDetailsBreadcrumbCurrent.textContent = title;
-            els.historyDetailsBreadcrumbCurrent.title = title;
+            tab.describe(title, details.entry?.medium);
             els.historyDetailsSubtitle.textContent = [
                 formatHistorySource(details.entry?.source || detectPlatform(details.entry?.url)),
             ]
                 .filter(Boolean)
                 .join(' · ');
-            const account = details.entry?.uploader;
+            const account = details.entry?.uploader?.trim();
             const hasAccount = Boolean(
                 !localEntry(details.entry) && account && (details.entry?.source || detectPlatform(details.entry?.url))
             );
-            els.historyDetailsBreadcrumbAccount.textContent = account || '';
-            els.historyDetailsAccountBreadcrumbBtn.title = account || '';
-            els.historyDetailsAccountCrumb.hidden = !hasAccount;
+            els.historyDetailsCreatorBtn.textContent = account || '';
+            els.historyDetailsCreatorBtn.title = account || '';
+            els.historyDetailsCreatorBtn.hidden = !hasAccount;
             if (details.entry?.thumbnail) {
                 els.historyDetailsThumbnail.src = historyThumbnailSource(details.entry, api);
                 els.historyDetailsThumbnail.hidden = false;
@@ -617,9 +635,16 @@ export const createHistoryDetailsView = ({
             subtitleMedia.setEntry(mediaEntry);
             if (details.captions?.length) void loadSelectedCaption();
             els.historyDetailsContent.hidden = false;
-            if ((ocr || jobs.get(entryId)?.status === 'running') && details.entry?.medium !== 'audio')
-                els.historyOcrTab.click();
-            else if (local) void overviewMedia.activate();
+            const openOcr = ocr || (!tab.panel && jobs.get(entryId)?.status === 'running');
+            const preferred = openOcr ? els.historyOcrTab : els[tab.panel];
+            if (preferred && preferred !== els.historyOverviewTab && !preferred.hidden && !preferred.disabled) {
+                const focus = document.activeElement;
+                preferred.click();
+                if (els.historyOpenTabs.contains(focus)) focus.focus({ preventScroll: true });
+            } else {
+                tab.panel = els.historyOverviewTab.id;
+                if (local) void overviewMedia.activate();
+            }
         } catch (err) {
             appendLog(`[history details] ${err}`, true);
             if (requestId === state.detailsRequestId) {
@@ -762,24 +787,32 @@ export const createHistoryDetailsView = ({
         });
         window.addEventListener('resize', () => hideContextMenu());
         window.addEventListener('blur', () => hideContextMenu());
-        historyCardsRoot.addEventListener('scroll', () => hideContextMenu(), { capture: true, passive: true });
+        // A queued scroll from a reader being cleared must not dismiss a menu
+        // that has just been opened on the History list.
+        historyCardsRoot.addEventListener(
+            'scroll',
+            event => {
+                if (state.contextReturnFocus && event.target.contains(state.contextReturnFocus)) hideContextMenu();
+            },
+            { capture: true, passive: true }
+        );
 
-        els.historyDetailsAccountBreadcrumbBtn.addEventListener('click', () => {
-            if (state.details?.entry?.id) openAccount(state.details.entry.id, els.historyDetailsAccountBreadcrumbBtn);
+        els.historyDetailsCreatorBtn.addEventListener('click', () => {
+            if (state.details?.entry?.id) openAccount(state.details.entry.id, state.details.entry.uploader);
         });
-        els.historyDetailsHistoryBtn.addEventListener('click', () => navigateToHistory(state.returnFocus));
         els.historyDetailsThumbnail.addEventListener('error', () => {
             els.historyDetailsThumbnail.hidden = true;
             els.historyDetailsHeader.classList.add('pinefetch-no-media');
         });
         els.historyDetailsOpenFileBtn.addEventListener('click', async () => {
             const entry = state.details?.entry;
+            const request = state.detailsRequestId;
             if (!entry?.output_path || !api.available || els.historyDetailsOpenFileBtn.disabled) return;
             try {
                 const opened = localEntry(entry)
                     ? await api.openHistoryFile({ id: entry.id })
                     : await api.openFilePath({ path: entry.output_path });
-                if (!opened)
+                if (!opened && request === state.detailsRequestId)
                     toast(t('The saved file is no longer available.'), {
                         type: 'error',
                         dismissLabel: t('Dismiss notification'),
@@ -790,11 +823,13 @@ export const createHistoryDetailsView = ({
         });
         els.historyDetailsRevealBtn.addEventListener('click', async () => {
             const id = state.details?.entry?.id;
+            const request = state.detailsRequestId;
             if (!id || !api.available) return;
             try {
                 await api.revealHistoryFile({ id });
             } catch (error) {
                 appendLog(`[reveal] ${error}`, true);
+                if (request !== state.detailsRequestId) return;
                 toast(t('The media file could not be revealed. Check that it is available.'), {
                     type: 'error',
                     dismissLabel: t('Dismiss notification'),
@@ -814,7 +849,7 @@ export const createHistoryDetailsView = ({
                 await api.relinkLocalMedia({ id, path: paths[0] });
                 if (id !== state.entryId || request !== state.detailsRequestId) return;
                 toast(t('File location restored.'), { type: 'success', dismissLabel: t('Dismiss notification') });
-                await openDetails(id, state.returnFocus);
+                await openDetails(id);
             } catch (error) {
                 appendLog(`[relink] ${error}`, true);
                 if (id === state.entryId && request === state.detailsRequestId) {
@@ -824,7 +859,7 @@ export const createHistoryDetailsView = ({
                     els.historyDetailsLocateBtn.focus({ preventScroll: true });
                 }
             } finally {
-                els.historyDetailsLocateBtn.disabled = false;
+                if (request === state.detailsRequestId) els.historyDetailsLocateBtn.disabled = false;
             }
         });
         els.historyDetailsOpenBrowserBtn.addEventListener('click', async () => {
@@ -838,6 +873,7 @@ export const createHistoryDetailsView = ({
         });
         els.historyDetailsContent.addEventListener('oj:change', event => {
             if (event.target !== els.historyDetailsContent) return;
+            if (state.details && state.tab) state.tab.panel = event.detail.tab.id;
             tags.closeQuick();
             overviewMedia.pause();
             transcriptMedia.pause();
@@ -898,20 +934,7 @@ export const createHistoryDetailsView = ({
             else ocrView.deactivate();
         },
         leave: () => {
-            tags.closeQuick();
-            void tags.showDetails(null);
-            state.entryId = null;
-            state.detailsRequestId += 1;
-            subtitlesView.deactivate();
-            transcriptReader.deactivate();
-            overviewMedia.setEntry(null);
-            transcriptMedia.setEntry(null);
-            ocrMedia.setEntry(null);
-            subtitleMedia.setEntry(null);
-            ocrView.deactivate();
-            socialView.reset(null);
-            keywordsView.reset(null);
-            aiView.deactivate();
+            if (state.entryId) reset(null);
         },
     });
 };

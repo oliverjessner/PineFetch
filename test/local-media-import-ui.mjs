@@ -120,7 +120,11 @@ const installImportFixture = () => {
                 error: path.endsWith('.txt') ? 'This file contains no supported audio or video.' : null,
             }));
         }
-        if (command === 'get_local_imports') return structuredClone(jobs);
+        if (command === 'get_local_imports') {
+            // Move focus during startup, before the deferred URL focus runs.
+            globalThis.document.getElementById('sourceOnline').focus();
+            return structuredClone(jobs);
+        }
         if (command === 'enqueue_local_import') {
             for (const path of args.request.paths)
                 jobs.push({
@@ -235,7 +239,8 @@ try {
                     globalThis.__localImportUi.emit('tauri://drag-drop', { paths: ['/media/ignored.mp4'] });
                 });
                 assert.equal(await dropzone.getAttribute('data-oj-state'), null);
-                await page.locator('#sourceOnline').focus();
+                await page.evaluate(() => new Promise(resolve => globalThis.requestAnimationFrame(resolve)));
+                assert.equal(await page.evaluate(() => globalThis.document.activeElement.id), 'sourceOnline');
                 await page.keyboard.press('ArrowRight');
                 assert(await page.locator('#sourceLocal').isChecked());
                 assert(await page.locator('#onlineSourceControls').isHidden());
@@ -452,6 +457,7 @@ try {
                 await page.locator('#historyDetailsContent').waitFor();
                 assert.equal(await page.locator('#historyDetailsTitle').textContent(), 'Field recording');
                 assert(await page.locator('#historyDetailsOpenBrowserBtn').isHidden());
+                assert(await page.locator('#historyDetailsCreatorBtn').isHidden());
                 assert(await page.locator('#historySocialTab').isHidden());
                 assert(await page.locator('#historySubtitlesTab').isHidden());
                 assert.match(await page.locator('#historyOverviewList').textContent(), /Managed local copy/);
@@ -460,6 +466,7 @@ try {
                 assert.doesNotMatch(await page.locator('#historyOverviewList').textContent(), /Uploaded|Original URL/);
                 await page.locator('#historyDetailsRevealBtn').click();
                 await page.locator('#viewDownloadBtn').click();
+                assert.equal(await page.locator('#historyDetailsView video[src]').count(), 0);
                 await page.locator('[data-import-id="import-3"] [data-import-action="skip"]').click();
                 assert.equal(await page.locator('[data-import-id="import-3"]').count(), 0);
                 assert.equal(external.length, networkBefore);
@@ -520,6 +527,9 @@ try {
                 }
                 await page.setViewportSize({ width: 1400, height: 1000 });
                 await page.locator('#viewHistoryBtn').click();
+                await page.locator('#historyDetailsContent').waitFor();
+                assert.equal(await page.locator('#historyDetailsTitle').textContent(), 'Field recording');
+                await page.locator('#historyHomeTab').click();
                 const importedRow = page.locator('[data-history-id="local-audio"]');
                 await importedRow.waitFor();
                 const savedDate = await importedRow.locator('.pinefetch-history-saved-date .oj-truncate').textContent();
@@ -591,7 +601,7 @@ try {
                 await page.locator('#historyDetailsLocateBtn').click();
                 await page.locator('#historyDetailsLocateBtn').waitFor({ state: 'hidden' });
                 assert.equal(await page.locator('#historyDetailsOpenFileBtn').isDisabled(), false);
-                await page.locator('#historyDetailsHistoryBtn').click();
+                await page.locator('#historyHomeTab').click();
                 await page.locator('#viewDownloadBtn').click();
                 await page.locator('label:has(#sourceLocal)').click();
                 assert(await page.locator('#sourceLocal').isChecked());

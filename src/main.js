@@ -113,6 +113,8 @@ const els = Object.seal({
     leftPanelTitle: document.getElementById('leftPanelTitle'),
     rightPanelTitle: document.getElementById('rightPanelTitle'),
     downloadView: document.getElementById('downloadView'),
+    historyOpenTabs: document.getElementById('historyOpenTabs'),
+    historyDetailsCreatorBtn: document.getElementById('historyDetailsCreatorBtn'),
     historyView: document.getElementById('historyView'),
     tagsView: document.getElementById('tagsView'),
     viewTagsBtn: document.getElementById('viewTagsBtn'),
@@ -220,8 +222,6 @@ const els = Object.seal({
     historyAccountSocialUnavailableSummary: document.getElementById('historyAccountSocialUnavailableSummary'),
     historyAccountSocialUnavailableList: document.getElementById('historyAccountSocialUnavailableList'),
     historyAccountView: document.getElementById('historyAccountView'),
-    historyAccountHistoryBtn: document.getElementById('historyAccountHistoryBtn'),
-    historyAccountBreadcrumbCurrent: document.getElementById('historyAccountBreadcrumbCurrent'),
     historyAccountTitle: document.getElementById('historyAccountTitle'),
     historyAccountMeta: document.getElementById('historyAccountMeta'),
     historyAccountOpenBtn: document.getElementById('historyAccountOpenBtn'),
@@ -248,11 +248,6 @@ const els = Object.seal({
     historyLocalMediaPreview: document.getElementById('historyLocalMediaPreview'),
     historyDetailsTitle: document.getElementById('historyDetailsTitle'),
     historyDetailsSubtitle: document.getElementById('historyDetailsSubtitle'),
-    historyDetailsHistoryBtn: document.getElementById('historyDetailsHistoryBtn'),
-    historyDetailsAccountCrumb: document.getElementById('historyDetailsAccountCrumb'),
-    historyDetailsAccountBreadcrumbBtn: document.getElementById('historyDetailsAccountBreadcrumbBtn'),
-    historyDetailsBreadcrumbAccount: document.getElementById('historyDetailsBreadcrumbAccount'),
-    historyDetailsBreadcrumbCurrent: document.getElementById('historyDetailsBreadcrumbCurrent'),
     historyDetailsStatus: document.getElementById('historyDetailsStatus'),
     historyDetailsContent: document.getElementById('historyDetailsContent'),
     historyTranscriptPreview: document.getElementById('historyTranscriptPreview'),
@@ -539,6 +534,7 @@ const setActiveView = (view, route = {}) => {
     const isHistory = view === 'history';
     const isTags = view === 'tags';
     const isSettings = view === 'settings';
+    historyView.rememberList();
     state.activeView = view;
     const split = els.settingsView.closest('.pinefetch-split');
     split.classList.toggle('pinefetch-download-active', isDownload);
@@ -564,8 +560,7 @@ const setActiveView = (view, route = {}) => {
     els.settingsView.classList.toggle('pinefetch-is-active', isSettings);
     els.queueProgressView.classList.toggle('pinefetch-is-active', isDownload);
     els.historySummaryView.classList.toggle('pinefetch-is-active', isHistory);
-    if (isHistory || isTags) historyView.selectSection(view, route);
-    else historyView.activate();
+    historyView.selectSection(view, route);
 
     els.viewDownloadBtn.setAttribute('aria-current', isDownload ? 'page' : 'false');
     els.viewHistoryBtn.setAttribute('aria-current', isHistory ? 'page' : 'false');
@@ -2157,7 +2152,7 @@ const init = async () => {
     window.addEventListener('pagehide', () => about.dispose(), { once: true });
     setActiveView('download');
     requestAnimationFrame(() => {
-        if (!document.querySelector('dialog[open]')) els.urlInput.focus();
+        if (document.activeElement === document.body && !document.querySelector('dialog[open]')) els.urlInput.focus();
     });
     void about.initialize();
     if (!api.available || !api.eventsAvailable) {

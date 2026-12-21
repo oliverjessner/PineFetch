@@ -2152,7 +2152,7 @@ const init = async () => {
     window.addEventListener('pagehide', () => about.dispose(), { once: true });
     setActiveView('download');
     requestAnimationFrame(() => {
-        if (!document.querySelector('dialog[open]')) els.urlInput.focus();
+        if (document.activeElement === document.body && !document.querySelector('dialog[open]')) els.urlInput.focus();
     });
     void about.initialize();
     if (!api.available || !api.eventsAvailable) {

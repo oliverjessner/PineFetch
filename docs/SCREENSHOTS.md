@@ -12,13 +12,13 @@ expanded and collapsed Light and Dark captures in Chromium and WebKit.
 | Image                          | View                                                          |
 | ------------------------------ | ------------------------------------------------------------- |
 | `download.webp`                | Download preview and populated queue                          |
-| `history.webp`                 | History and statistics                                        |
-| `more_data.webp`               | Video Details overview                                        |
+| `history.webp`                 | Pinned History tab, open items and statistics                 |
+| `more_data.webp`               | Video overview with the pinned History tab                    |
 | `ai_summary.webp`              | Ask this Video chat alongside Quick Summary and Key Takeaways |
 | `ocr.webp`                     | OCR text and selected frame                                   |
 | `social_insights.webp`         | Social Insights                                               |
 | `keywords.webp`                | Saved-text keyword counts                                     |
-| `account.webp`                 | Creator account                                               |
+| `account.webp`                 | Creator profile alongside open video tabs                     |
 | `tags.webp`                    | Tags overview                                                 |
 | `tag_content.webp`             | Tagged content                                                |
 | `tag_accounts.webp`            | Tagged accounts                                               |

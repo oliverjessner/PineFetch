@@ -213,7 +213,9 @@ export default {
     'Media by source': 'Medien nach Quelle',
     'Source totals appear after the first download or import.':
         'Nach dem ersten Download oder Import siehst du hier die Anzahl pro Quelle.',
-    Breadcrumb: 'Navigationspfad',
+    'Open tabs': 'Offene Tabs',
+    'Close tab': 'Tab schließen',
+    'Close tab “{{value}}”': 'Tab „{{value}}“ schließen',
     Account: 'Konto',
     'Open profile': 'Profil öffnen',
     'Load insights or browse videos to find the profile link.':

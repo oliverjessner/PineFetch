@@ -1,3 +1,4 @@
+import { createHistoryOpenTabs } from './history-open-tabs.js';
 import { language as uiLanguage, t, setLabel } from './i18n.js';
 import { createTagController } from './tags.js';
 import { createTagsView } from './tags-view.js';
@@ -47,9 +48,12 @@ export const createHistoryView = ({
         historyFilterRevision: 0,
         page: 'list',
         historyReturnId: null,
+        returnToThumbnail: false,
+        windowScroll: 0,
         scrollTop: 0,
     });
     const historyPageSize = 20;
+    const historyEntries = new Map();
     const historySearchDelayMs = 250;
     let historySearchTimer = null;
     let historySources = [];
@@ -108,12 +112,11 @@ export const createHistoryView = ({
         },
     });
     const refreshVisibleTagChips = async historyId => {
-        const rows = [...els.historyList.children].filter(row => !historyId || row.dataset.historyId === historyId);
-        const ids = rows.map(row => row.dataset.historyId);
+        const ids = [...historyEntries.keys()].filter(id => !historyId || id === historyId);
         try {
             for (let offset = 0; offset < ids.length; offset += 500) await tags.batch(ids.slice(offset, offset + 500));
-            for (const row of rows)
-                if (row.isConnected)
+            for (const row of els.historyList.children)
+                if (!historyId || row.dataset.historyId === historyId)
                     row.querySelector('[data-tag-history-id]')?.replaceWith(tags.chips(row.dataset.historyId));
         } catch (error) {
             appendLog(`[Tags] ${error}`, true);
@@ -162,24 +165,50 @@ export const createHistoryView = ({
             void renderHistory({ force: true });
         },
     });
-    const returnToHistory = returnFocus => {
+    const rememberList = () => {
+        if (els.historyView.hidden) return;
+        state.scrollTop = els.historyList.scrollTop;
+        state.windowScroll = window.scrollY;
+    };
+    const restoreList = () => {
+        els.historyList.scrollTop = state.scrollTop;
+        window.scrollTo(0, state.windowScroll);
+    };
+    const returnToHistory = keepFocus => {
         historyDetailsView.leave();
         accountView.leave();
         state.page = 'list';
         state.tagContext = null;
-        if (activeSection() !== 'history') navigate('history');
-        else activate();
+        activate();
+        const revision = state.historyViewRevision;
         void renderHistory().then(() => {
-            if (state.page !== 'list' || !isActive()) return;
-            els.historyList.scrollTop = state.scrollTop;
+            if (revision !== state.historyViewRevision || state.page !== 'list' || !isActive()) return;
+            restoreList();
+            if (keepFocus) return;
             const row = [...els.historyList.children].find(item => item.dataset.historyId === state.historyReturnId);
-            const target =
-                returnFocus && els.historyList.contains(returnFocus)
-                    ? returnFocus
-                    : row?.querySelector('.pinefetch-history-open-btn') || els.historySearchInput;
-            target.focus({ preventScroll: true });
+            const selector = state.returnToThumbnail
+                ? '.pinefetch-history-thumbnail-btn'
+                : '.pinefetch-history-open-btn';
+            (row?.querySelector(selector) || els.historySearchInput).focus({ preventScroll: true });
         });
     };
+    const openAccount = (id, uploader) => {
+        rememberList();
+        historyDetailsView.leave();
+        state.page = 'account';
+        const tab = openTabs.open('account', id, uploader);
+        activate();
+        accountView.open(id, tab);
+    };
+    const selectTab = (tab, keepFocus) => {
+        if (!tab.kind) return returnToHistory(keepFocus);
+        if (tab.kind === 'account') return openAccount(tab.id);
+        void historyDetailsView.open(tab.id);
+    };
+    const openTabs = createHistoryOpenTabs(els, (tab, keepFocus) => {
+        if (isActive()) selectTab(tab, keepFocus);
+        else navigate('history', { tab, keepFocus });
+    });
     const historyDetailsView = createHistoryDetailsView({
         els,
         api,
@@ -191,26 +220,29 @@ export const createHistoryView = ({
         jobs,
         transcriptionJobs,
         tags,
-        openAccount: id => {
-            historyDetailsView.leave();
-            state.page = 'account';
-            activate();
-            accountView.open(id);
+        openAccount,
+        removeMissingEntry: id => {
+            invalidateHistoryCache();
+            openTabs.remove(id);
+            setHistoryActionStatus(t('This history entry is no longer available.'), true);
         },
-        navigateToDetails: id => {
+        navigateToDetails: (id, opener) => {
             if (state.page === 'tags') {
                 state.tagContext = tagsView.current();
                 tagsView.remember();
             }
-            if (state.page === 'list') {
-                state.scrollTop = els.historyList.scrollTop;
+            rememberList();
+            if (els.historyList.contains(opener)) {
                 state.historyReturnId = id;
+                state.returnToThumbnail = opener.matches('.pinefetch-history-thumbnail-btn');
             }
             accountView.leave();
             state.page = 'detail';
+            const entry = historyEntries.get(id);
+            const tab = openTabs.open('detail', id, entry?.title || entry?.filename, entry?.medium);
             activate();
+            return tab;
         },
-        navigateToHistory: returnToHistory,
     });
 
     const accountView = createHistoryAccountView({
@@ -219,7 +251,6 @@ export const createHistoryView = ({
         appendLog,
         prepareDownload,
         openVideo: (id, button) => void historyDetailsView.open(id, button),
-        navigateToHistory: () => returnToHistory(),
     });
 
     const activate = () => {
@@ -231,8 +262,8 @@ export const createHistoryView = ({
         const list = isActive() && state.page === 'list';
         const tagPage = activeSection() === 'tags' && state.page === 'tags';
         if (!els.tagsView.hidden && !tagPage) tagsView?.remember();
-        if (!els.historyView.hidden && !list) state.scrollTop = els.historyList.scrollTop;
         if (!list) filters.close();
+        openTabs.show(list || detail || account, list || (tagPage && Boolean(state.tagContext)));
         els.tagsView.hidden = !tagPage;
         if (!tagPage) tagsView?.deactivate();
         for (const button of tagBackButtons) {
@@ -243,6 +274,14 @@ export const createHistoryView = ({
         els.historyDetailsView.hidden = !detail;
         els.historyView.hidden = !list;
         els.historySummaryView.hidden = !list;
+        // Keep short lists ready for immediate return. Rebuild longer lists
+        // from the loaded pages without retaining thousands of hidden nodes.
+        if (!list && historyEntries.size > 2 * historyPageSize) els.historyList.replaceChildren();
+        if (list && !els.historyList.childElementCount && historyEntries.size) {
+            const fragment = document.createDocumentFragment();
+            for (const entry of historyEntries.values()) fragment.append(createHistoryItem(entry));
+            els.historyList.replaceChildren(fragment);
+        }
         els.historyView
             .closest('.pinefetch-split')
             .classList.toggle('pinefetch-history-details-active', detail || account);
@@ -593,6 +632,8 @@ export const createHistoryView = ({
                 );
                 await api.removeHistoryEntry({ id: entry.id });
                 removed = true;
+                historyEntries.delete(entry.id);
+                openTabs.remove(entry.id);
                 const returnFocus = canReturnHistoryFocus(context, removeBtn);
                 const currentRow = [...els.historyList.children].find(row => row.dataset.historyId === entry.id);
                 if (currentRow) {
@@ -630,6 +671,7 @@ export const createHistoryView = ({
         if (!append && !force && state.historyLoaded && !state.historyDirty) return;
 
         if (!api.available) {
+            historyEntries.clear();
             els.historyList.replaceChildren();
             els.historyHint.hidden = true;
             state.historyHasMore = false;
@@ -688,13 +730,15 @@ export const createHistoryView = ({
             state.historyTotalCount = Number.isSafeInteger(totalCount) && totalCount >= 0 ? totalCount : null;
 
             const fragment = document.createDocumentFragment();
-            const visibleIds = new Set(append ? [...els.historyList.children].map(row => row.dataset.historyId) : []);
+            if (!append) historyEntries.clear();
             for (const entry of entries) {
-                if (visibleIds.has(entry.id)) continue;
-                visibleIds.add(entry.id);
-                fragment.appendChild(createHistoryItem(entry));
+                if (historyEntries.has(entry.id)) continue;
+                historyEntries.set(entry.id, entry);
+                if (!els.historyView.hidden) fragment.appendChild(createHistoryItem(entry));
             }
-            if (append) {
+            if (els.historyView.hidden) {
+                els.historyList.replaceChildren();
+            } else if (append) {
                 els.historyList.appendChild(fragment);
             } else {
                 els.historyList.replaceChildren(fragment);
@@ -740,10 +784,7 @@ export const createHistoryView = ({
         if (activeSection() === 'tags') {
             state.tagContext = tagsView.current();
             tagsView.remember();
-            historyDetailsView.leave();
-            state.page = 'account';
-            activate();
-            accountView.open(entryId);
+            openAccount(entryId, uploader);
             return;
         }
         state.historyFilterRevision += 1;
@@ -778,24 +819,28 @@ export const createHistoryView = ({
         },
         openAccount: (id, tag) => {
             state.tagContext = tag;
-            historyDetailsView.leave();
-            state.page = 'account';
-            activate();
-            accountView.open(id);
+            openAccount(id);
         },
     });
-    const selectSection = (section, { tagId } = {}) => {
-        if (!els.historyView.hidden) state.scrollTop = els.historyList.scrollTop;
+    const selectSection = (section, { tagId, tab, keepFocus, entryId } = {}) => {
         if (!els.tagsView.hidden) tagsView.remember();
         historyDetailsView.leave();
         accountView.leave();
+        // A second click on History still goes to the list. Returning from a
+        // different section resumes the last History document.
+        const resume = state.page === 'list' || state.page === 'tags';
         state.tagContext = null;
         state.page = section === 'tags' ? 'tags' : 'list';
+        if (section === 'history') {
+            if (entryId) return historyDetailsView.open(entryId);
+            if (tab) return selectTab(tab, keepFocus);
+            if (resume && openTabs.current.kind) return selectTab(openTabs.current);
+        }
         activate();
         if (section === 'tags') {
             if (tagId) void tagsView.openTag(tagId);
             else tagsView.resume();
-        } else els.historyList.scrollTop = state.scrollTop;
+        } else if (section === 'history') restoreList();
     };
     const searchPlaceholders = {
         title: 'Search titles',
@@ -904,6 +949,9 @@ export const createHistoryView = ({
                 setHistoryActionStatus(t('Deleting history...'));
                 await api.clearHistory();
                 cleared = true;
+                historyEntries.clear();
+                els.historyList.replaceChildren();
+                openTabs.remove();
                 if (historySearchTimer !== null) clearTimeout(historySearchTimer);
                 historySearchTimer = null;
                 els.historySearchInput.value = '';
@@ -965,6 +1013,7 @@ export const createHistoryView = ({
     };
     return Object.freeze({
         updateLanguage() {
+            openTabs.updateLanguage();
             tagsView.changed({});
             invalidateHistoryCache();
             updateHistorySourceOptions();
@@ -978,11 +1027,8 @@ export const createHistoryView = ({
         render: renderHistory,
         bindEvents,
         onChanged,
-        activate,
+        rememberList,
         selectSection,
-        openEntry: id => {
-            navigate('history');
-            return historyDetailsView.open(id);
-        },
+        openEntry: entryId => navigate('history', { entryId }),
     });
 };

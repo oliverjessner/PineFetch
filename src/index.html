@@ -44,6 +44,20 @@
             </aside>
 
             <main class="pinefetch-split">
+                <div id="historyOpenTabs" class="pinefetch-open-tabs" role="tablist" aria-label="Open tabs" hidden>
+                    <button
+                        id="historyHomeTab"
+                        class="pinefetch-open-tab"
+                        type="button"
+                        role="tab"
+                        aria-controls="historyView historySummaryView"
+                        aria-selected="true"
+                    >
+                        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+                        <span>History</span>
+                    </button>
+                    <div class="pinefetch-open-strip"></div>
+                </div>
                 <section class="oj-panel pinefetch-panel pinefetch-panel-left">
                     <div class="oj-section-header">
                         <div class="pinefetch-panel-heading">
@@ -1245,28 +1259,11 @@
                 </section>
                 <section
                     id="historyAccountView"
+                    role="tabpanel"
                     class="oj-panel pinefetch-panel pinefetch-history-details-view pinefetch-account-view"
                     aria-labelledby="historyAccountTitle"
                     hidden
                 >
-                    <nav class="oj-breadcrumb pinefetch-history-breadcrumb" aria-label="Breadcrumb">
-                        <ol>
-                            <li>
-                                <button
-                                    id="historyAccountHistoryBtn"
-                                    class="oj-button oj-button-ghost oj-button-compact"
-                                    type="button"
-                                >
-                                    History
-                                </button>
-                            </li>
-                            <li class="pinefetch-breadcrumb-current">
-                                <span id="historyAccountBreadcrumbCurrent" class="oj-truncate" aria-current="page"
-                                    >Account</span
-                                >
-                            </li>
-                        </ol>
-                    </nav>
                     <header class="pinefetch-account-header">
                         <div class="pinefetch-panel-heading">
                             <div class="oj-inline pinefetch-account-byline">
@@ -1444,41 +1441,23 @@
                 ></section>
                 <section
                     id="historyDetailsView"
+                    role="tabpanel"
                     class="oj-panel pinefetch-panel pinefetch-history-details-view"
                     aria-labelledby="historyDetailsTitle"
                     hidden
                 >
-                    <nav class="oj-breadcrumb pinefetch-history-breadcrumb" aria-label="Breadcrumb">
-                        <ol>
-                            <li>
-                                <button
-                                    id="historyDetailsHistoryBtn"
-                                    class="oj-button oj-button-ghost oj-button-compact"
-                                    type="button"
-                                >
-                                    History
-                                </button>
-                            </li>
-                            <li id="historyDetailsAccountCrumb" class="pinefetch-breadcrumb-account" hidden>
-                                <button
-                                    id="historyDetailsAccountBreadcrumbBtn"
-                                    class="oj-button oj-button-ghost oj-button-compact"
-                                    type="button"
-                                >
-                                    <span id="historyDetailsBreadcrumbAccount" class="oj-truncate"></span>
-                                </button>
-                            </li>
-                            <li class="pinefetch-breadcrumb-current">
-                                <span id="historyDetailsBreadcrumbCurrent" class="oj-truncate" aria-current="page"
-                                    >Video Details</span
-                                >
-                            </li>
-                        </ol>
-                    </nav>
                     <header id="historyDetailsHeader" class="pinefetch-list-card-layout pinefetch-no-media">
                         <div class="pinefetch-panel-heading">
                             <h2 id="historyDetailsTitle" class="oj-heading-2" tabindex="-1">Video Details</h2>
-                            <span id="historyDetailsSubtitle" class="oj-muted"></span>
+                            <div class="oj-inline pinefetch-details-byline">
+                                <span id="historyDetailsSubtitle" class="oj-muted"></span>
+                                <button
+                                    id="historyDetailsCreatorBtn"
+                                    type="button"
+                                    class="oj-button oj-button-ghost pinefetch-account-link"
+                                    hidden
+                                ></button>
+                            </div>
                         </div>
                         <img id="historyDetailsThumbnail" class="pinefetch-media-thumbnail" alt="" hidden />
                     </header>

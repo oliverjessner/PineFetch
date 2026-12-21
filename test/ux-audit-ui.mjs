@@ -103,6 +103,270 @@ const openDetails = async (page, id = 'history-1') => {
     await page.locator('#historyDetailsContent').waitFor({ state: 'visible' });
 };
 const cases = {
+    'history-tab-pages': async page => {
+        await page.evaluate(async () => {
+            const ui = globalThis.__ux;
+            const template = await globalThis.__TAURI__.core.invoke('get_history_details', { id: 'history-1' });
+            const entries = Array.from({ length: 64 }, (_, index) => ({
+                ...template.entry,
+                id: 'entry-' + index,
+                title: 'Video ' + index,
+            }));
+            ui.responses.get_history = ({ limit, cursor }) => {
+                const start = Number(cursor || 0);
+                return {
+                    entries: entries.slice(start, start + limit),
+                    has_more: start + limit < entries.length,
+                    next_cursor: String(start + limit),
+                    total_count: entries.length,
+                };
+            };
+            ui.responses.get_history_details = ({ id }) => ({ ...template, entry: entries.find(row => row.id === id) });
+        });
+        const list = page.locator('#historyList');
+        const more = page.locator('#loadMoreHistoryBtn');
+        await page.locator('#viewHistoryBtn').click();
+        await more.click();
+        await more.click();
+        const last = list.locator('[data-history-id="entry-59"] .pinefetch-history-open-btn');
+        await last.scrollIntoViewIfNeeded();
+        await settle(page);
+        const scroll = await list.evaluate(node => node.scrollTop);
+        assert(scroll > 0);
+        await last.click();
+        await page.locator('#historyDetailsContent').waitFor();
+        assert.equal(await list.locator('[data-history-id]').count(), 0);
+        await page.locator('#historyHomeTab').click();
+        assert.equal(await list.locator('[data-history-id]').count(), 60);
+        assert.equal(await list.evaluate(node => node.scrollTop), scroll);
+        await more.click();
+        await list.locator('[data-history-id="entry-63"]').waitFor();
+        assert.equal(await list.locator('[data-history-id]').count(), 64);
+        assert.deepEqual(
+            await page.evaluate(() =>
+                globalThis.__ux.calls.filter(call => call.command === 'get_history').map(call => call.args.cursor)
+            ),
+            [undefined, '20', '40', '60']
+        );
+    },
+    'history-tab-layout': async page => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem('pinefetch-language', 'de');
+            globalThis.localStorage.setItem('oj-theme', 'dark');
+        });
+        await page.reload();
+        await page.waitForFunction(() => globalThis.__pinefetchScreenshot?.ready);
+        const title = 'Identischer Titel mit langem Text für zwei verschiedene Einträge';
+        await page.evaluate(async title => {
+            const ui = globalThis.__ux;
+            const template = await globalThis.__TAURI__.core.invoke('get_history_details', { id: 'history-1' });
+            const entries = Array.from({ length: 16 }, (_, index) => ({
+                ...template.entry,
+                id: 'clip-' + index,
+                title: index < 2 ? title : 'Clip ' + index,
+            }));
+            ui.responses.get_history = { entries, total_count: entries.length };
+            ui.responses.get_history_details = ({ id }) => ({ ...template, entry: entries.find(row => row.id === id) });
+        }, title);
+        await page.locator('#viewHistoryBtn').click();
+        const tabs = page.getByRole('tablist', { name: 'Offene Tabs' });
+        const home = tabs.getByRole('tab', { name: 'Verlauf' });
+        const selected = tabs.locator('[aria-selected="true"]');
+        const open = async index => {
+            await page.locator('[data-history-id="clip-' + index + '"] .pinefetch-history-open-btn').click();
+            await page.locator('#historyDetailsContent').waitFor();
+        };
+        for (let i = 0; i < 8; i++) {
+            await open(i);
+            await home.click();
+        }
+        await open(1);
+        assert.equal(await tabs.getByRole('tab', { name: title }).count(), 2);
+        assert.equal(await tabs.getByRole('button', { name: 'Tab „' + title + '“ schließen' }).count(), 2);
+        assert.equal(await selected.getAttribute('title'), title);
+        assert(await selected.locator('span').evaluate(node => node.scrollWidth > node.clientWidth));
+        await selected.press('End');
+        for (const width of [1400, 800, 390]) {
+            await page.setViewportSize({ width, height: 844 });
+            await settle(page);
+            assert.equal(await selected.textContent(), 'Clip 7');
+            assert.equal(await tabs.locator('[role="tab"][tabindex="0"]').count(), 1);
+            assert(await selected.evaluate(node => node === globalThis.document.activeElement));
+            assert(
+                await tabs.evaluate(root => {
+                    const strip = root.querySelector('.pinefetch-open-strip');
+                    const active = root.querySelector('[aria-selected="true"]').parentElement.getBoundingClientRect();
+                    const home = root.firstElementChild.getBoundingClientRect();
+                    const view = strip.getBoundingClientRect();
+                    return (
+                        strip.scrollWidth > strip.clientWidth &&
+                        home.right <= view.left &&
+                        active.left >= view.left - 1 &&
+                        active.right <= view.right + 1 &&
+                        globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth
+                    );
+                }),
+                'Pinned History and selected item must both remain visible at ' + width
+            );
+        }
+        await home.click();
+        const last = page.locator('[data-history-id="clip-15"] .pinefetch-history-open-btn');
+        await last.scrollIntoViewIfNeeded();
+        await settle(page);
+        const scroll = await page.evaluate(() => globalThis.scrollY);
+        assert(scroll > 0);
+        await open(15);
+        await home.click();
+        await settle(page);
+        assert.equal(await page.evaluate(() => globalThis.scrollY), scroll);
+        await home.press('ArrowRight');
+        await page.locator('#historyDetailsContent').waitFor();
+    },
+    'history-tab-recovery': async page => {
+        const media = await readFile(new URL('./fixtures/history-preview.mp4', import.meta.url));
+        await page.route('**/__tab-preview.mp4', route => route.fulfill({ contentType: 'video/mp4', body: media }));
+        await page.evaluate(() => {
+            globalThis.__TAURI__.core.convertFileSrc = path => path;
+            globalThis.__ux.responses.get_history_media = { path: '/__tab-preview.mp4' };
+            globalThis.__ux.responses.get_history_transcript = ({ id }) => {
+                const segments = Array.from({ length: 450 }, (_, index) => ({
+                    id: index,
+                    start_ms: index * 1000,
+                    end_ms: (index + 1) * 1000,
+                    text: id + ' passage ' + index,
+                }));
+                return { segments, text: segments.map(segment => segment.text).join('\n'), file_available: true };
+            };
+        });
+        const tabs = page.locator('#historyOpenTabs');
+        const selected = tabs.locator('[aria-selected="true"]');
+        const home = page.locator('#historyHomeTab');
+        const reader = page.locator('#historyTranscriptListViewport');
+        const search = page.locator('#historyTranscriptSearchInput');
+        const first = tabs.getByRole('tab').nth(1);
+        const second = tabs.getByRole('tab').nth(2);
+        await page.locator('#viewHistoryBtn').click();
+        assert(await tabs.isHidden());
+        await page.locator('[data-history-id="history-1"] .pinefetch-history-open-btn').click();
+        await page.locator('#historyTranscriptTab').click();
+        await search.fill('passage');
+        await reader.getByRole('button', { name: 'Next entries' }).click();
+        const ready = () =>
+            page.waitForFunction(() => globalThis.document.querySelector('#historyTranscriptVideo').readyState >= 2);
+        await ready();
+        await reader.locator('[data-text-id="segment-230"] .pinefetch-text-time').focus();
+        await reader.evaluate(node => {
+            node.scrollTop = 850;
+        });
+        await settle(page);
+        const position = await reader.evaluate(node => node.scrollTop);
+        assert(position > 0);
+        const assertRestored = async () => {
+            await ready();
+            await settle(page);
+            await reader.locator('[data-text-id="segment-230"]').waitFor();
+            assert.equal(await search.inputValue(), 'passage');
+            assert.equal(await reader.evaluate(node => node.scrollTop), position);
+            assert.equal(await selected.textContent(), videos[0].title);
+        };
+        // The text viewport is hidden while another inner tab is selected.
+        await page.locator('#historyOverviewTab').click();
+        await home.click();
+        assert.equal(await page.locator('#historyDetailsView video[src]').count(), 0);
+        await page.locator('[data-history-id="history-2"] .pinefetch-history-open-btn').click();
+        await page.locator('#historyTranscriptTab').click();
+        await search.fill('passage 31');
+        await first.click();
+        await page.locator('#historyOverviewPanel').waitFor();
+        await page.locator('#historyTranscriptTab').click();
+        await assertRestored();
+        await second.click();
+        await reader.locator('mark').first().waitFor();
+        assert.equal(await search.inputValue(), 'passage 31');
+        assert.match(await reader.innerText(), /history-2/);
+        await first.click();
+        await assertRestored();
+        for (const section of ['Download', 'Tags', 'Settings']) {
+            await page.locator('#view' + section + 'Btn').click();
+            assert(await tabs.isHidden());
+            assert.equal(await reader.locator('[data-text-id]').count(), 0);
+            assert.equal(await page.locator('#historyDetailsView video[src]').count(), 0);
+            await page.locator('#viewHistoryBtn').click();
+            await assertRestored();
+            assert.equal(await tabs.getByRole('tab').count(), 3);
+        }
+        await page.locator('#historyDetailsCreatorBtn').click();
+        await page.locator('#historyAccountSavedList button').first().waitFor();
+        await first.click();
+        await assertRestored();
+        assert.equal(await page.locator('#historyAccountSavedList li').count(), 0);
+        await page.locator('#historyDetailsCreatorBtn').click();
+        assert.equal(await tabs.getByRole('tab').count(), 4);
+        await selected.press('Delete');
+        assert.equal(await selected.textContent(), videos[1].title);
+        await selected.press('Home');
+        await home.press('Delete');
+        assert.equal(await tabs.getByRole('tab').count(), 3);
+        await home.press('ArrowLeft');
+        assert.equal(await selected.textContent(), videos[1].title);
+        await selected.press('ArrowRight');
+        assert.equal(await home.getAttribute('aria-selected'), 'true');
+    },
+    'history-tab-races': async page => {
+        const tabs = page.locator('#historyOpenTabs');
+        const active = tabs.locator('[aria-selected="true"]');
+        const home = page.locator('#historyHomeTab');
+        const title = page.locator('#historyDetailsTitle');
+        const open = id => page.locator('[data-history-id="' + id + '"] .pinefetch-history-open-btn').click();
+        await page.locator('#viewHistoryBtn').click();
+        await page.evaluate(async () => {
+            const ui = globalThis.__ux;
+            const one = await globalThis.__TAURI__.core.invoke('get_history_details', { id: 'history-1' });
+            const two = await globalThis.__TAURI__.core.invoke('get_history_details', { id: 'history-2' });
+            ui.responses.get_history_details = ({ id }) => {
+                if (id === two.entry.id) return two;
+                if (ui.finishOldRead) return one;
+                return new Promise(resolve => {
+                    ui.finishOldRead = () => resolve({ ...one, entry: { ...one.entry, title: 'Stale title' } });
+                });
+            };
+            ui.responses.get_history_transcript = ({ id }) =>
+                id === two.entry.id
+                    ? { text: 'Current transcript' }
+                    : new Promise(resolve => {
+                          ui.finishOldTranscript = () => resolve({ text: 'Stale transcript' });
+                      });
+        });
+        await open('history-1');
+        await page.waitForFunction(() => Boolean(globalThis.__ux.finishOldRead));
+        await home.click();
+        await open('history-2');
+        await page.locator('#historyDetailsContent').waitFor();
+        assert.equal(await title.textContent(), videos[1].title);
+        await tabs.getByRole('tab').nth(1).click();
+        await page.locator('#historyTranscriptTab').click();
+        await page.waitForFunction(() => Boolean(globalThis.__ux.finishOldTranscript));
+        // Even a matching history ID cannot authorize a reply from an older visit.
+        await page.evaluate(() => globalThis.__ux.finishOldRead());
+        await settle(page);
+        assert.equal(await title.textContent(), videos[0].title);
+        assert.equal(await active.textContent(), videos[0].title);
+        await active.press('Delete');
+        await page.locator('#historyTranscriptTab').click();
+        await page.locator('#historyTranscriptText').getByText('Current transcript').waitFor();
+        await page.evaluate(() => globalThis.__ux.finishOldTranscript());
+        await settle(page);
+        assert.equal(await active.textContent(), videos[1].title);
+        assert.match(await page.locator('#historyTranscriptText').innerText(), /Current transcript/);
+        await home.click();
+        await page.evaluate(() => {
+            globalThis.__ux.responses.get_history_details = null;
+        });
+        await open('history-2');
+        await tabs.waitFor({ state: 'hidden' });
+        await page.locator('#historyView').waitFor();
+        assert.equal(await tabs.locator('[role="tab"]').count(), 1);
+    },
     'ocr-stable-text': async page => {
         await page.setViewportSize({ width: 1000, height: 960 });
         await page.evaluate(image => {
@@ -834,7 +1098,7 @@ const cases = {
         await actionStatus.waitFor({ state: 'visible' });
         assert.match(await actionStatus.textContent(), /Synthetic previous draft rejection/);
         await openDetails(page);
-        await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+        await page.locator('#historyDetailsCreatorBtn').click();
         await page.locator('#historyAccountSavedList button').first().waitFor();
         await page.locator('#historyAccountVideosBtn').click();
         const publicVideo = page.locator('#historyAccountRemoteList .pinefetch-account-video-button');
@@ -1440,7 +1704,7 @@ const cases = {
             command: 'load_history_social_insights',
             metric: 'views',
         });
-        await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+        await page.locator('#historyDetailsCreatorBtn').click();
         await page.locator('#historyAccountView').waitFor({ state: 'visible' });
         await checkButton({
             selector: '#historyAccountSocialLoadBtn',
@@ -2066,7 +2330,7 @@ const cases = {
         const remote = page.locator('#historyAccountRemoteList button');
         const openAccount = async () => {
             await openDetails(page);
-            await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+            await page.locator('#historyDetailsCreatorBtn').click();
             await account.waitFor({ state: 'visible' });
             await saved.first().waitFor();
             await settle(page);
@@ -2234,7 +2498,7 @@ const cases = {
             );
             assert(alignment.buttonLeft >= alignment.panelLeft, `${width}px action must fit the panel`);
         }
-        await page.locator('#historyDetailsAccountBreadcrumbBtn').click();
+        await page.locator('#historyDetailsCreatorBtn').click();
         const account = page.locator('#historyAccountView');
         await account.waitFor({ state: 'visible' });
         const accountHeading = account.getByRole('heading', { name: 'Social Insights', exact: true });

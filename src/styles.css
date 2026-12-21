@@ -861,31 +861,133 @@ body {
     overflow: hidden;
 }
 
-.pinefetch-history-breadcrumb,
-.pinefetch-history-breadcrumb ol,
-.pinefetch-history-breadcrumb li {
+/* Open entries sit above both the two-column history and the full-width reader. */
+.pinefetch-split:has(> .pinefetch-open-tabs:not([hidden])) {
+    grid-template-rows: auto minmax(0, 1fr);
+    row-gap: var(--oj-space-3);
+}
+
+.pinefetch-open-tabs,
+.pinefetch-open-strip,
+.pinefetch-open-item,
+.pinefetch-open-tab,
+.pinefetch-open-close {
+    display: flex;
+    align-items: center;
     min-width: 0;
+    gap: var(--oj-space-2);
 }
 
-.pinefetch-history-breadcrumb ol {
-    width: 100%;
-    flex-wrap: nowrap;
+.pinefetch-open-tabs {
+    grid-column: 1 / -1;
 }
 
-.pinefetch-history-breadcrumb li:first-child {
-    flex-shrink: 0;
+.pinefetch-open-strip {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
 }
 
-.pinefetch-breadcrumb-account {
-    max-width: 40%;
+.pinefetch-open-tab,
+.pinefetch-open-close {
+    font: inherit;
+    font-size: var(--oj-text-sm);
+    color: inherit;
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    padding: 0;
 }
 
-.pinefetch-breadcrumb-account .oj-button {
-    min-width: 0;
+.pinefetch-open-item,
+#historyHomeTab {
+    gap: var(--oj-space-1);
+    color: var(--oj-text-muted);
+    background: var(--oj-surface);
+    border: 1px solid var(--oj-border);
+    border-radius: var(--oj-radius-md);
 }
 
-.pinefetch-breadcrumb-current {
+.pinefetch-open-item {
+    flex: 0 1 16rem;
+    min-width: min(10rem, 100%);
+    padding-inline-end: var(--oj-space-1);
+}
+
+.pinefetch-open-tab {
     flex: 1;
+    min-height: var(--oj-control-height);
+    padding-inline-start: var(--oj-space-3);
+    text-align: start;
+}
+
+#historyHomeTab {
+    flex: none;
+    padding-inline: var(--oj-space-3);
+    gap: var(--oj-space-2);
+    min-height: calc(var(--oj-control-height) + 2px);
+}
+
+.pinefetch-open-close {
+    flex: none;
+    justify-content: center;
+    width: var(--oj-control-height-compact);
+    height: var(--oj-control-height-compact);
+    border-radius: var(--oj-radius-sm);
+}
+
+.pinefetch-open-item:hover,
+#historyHomeTab:hover {
+    color: var(--oj-text);
+    background: var(--oj-surface-hover);
+}
+
+.pinefetch-open-item:has([aria-selected='true']),
+#historyHomeTab[aria-selected='true'] {
+    color: var(--oj-accent-text);
+    background: var(--oj-accent-subtle);
+    border-color: var(--oj-accent-border);
+}
+
+.pinefetch-open-close:hover {
+    color: var(--oj-text);
+    background: var(--oj-surface-active);
+}
+
+.pinefetch-open-item:has(:focus-visible),
+#historyHomeTab:focus-visible {
+    outline: var(--oj-focus-width) solid var(--oj-focus-color);
+    outline-offset: -2px;
+}
+
+.pinefetch-open-item button:focus-visible {
+    outline: none;
+}
+
+.pinefetch-details-byline {
+    gap: var(--oj-space-2);
+}
+
+.pinefetch-details-byline .pinefetch-account-link {
+    min-width: 0;
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 980px) {
+    .pinefetch-history-active:not(.pinefetch-history-details-active):has(> .pinefetch-open-tabs:not([hidden])) {
+        grid-template-rows: auto auto auto;
+    }
+
+    .pinefetch-history-active:not(.pinefetch-history-details-active) .pinefetch-open-tabs {
+        position: sticky;
+        top: 0;
+        z-index: var(--oj-z-sticky);
+        background: var(--oj-bg);
+        padding-block: var(--oj-space-1);
+    }
 }
 
 .pinefetch-history-details-body {

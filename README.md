@@ -123,7 +123,7 @@ Run local OCR on a saved video to search recognized text and preview the frame w
 
 ## Find recurring keywords
 
-Compare word counts across a video's saved transcript, OCR text and captions. Search terms, filter by source and see which words occur at least five times in total with [Keywords](docs/KEYWORDS.md).
+[Keywords](docs/KEYWORDS.md) shows words that appear at least five times across the saved transcript, OCR text, captions and creator subtitles. Filter by source or subtitle language, then select a count to see where the word appears. Choose **Show source** to read the passage in context.
 
 ![PineFetch Keywords comparing transcript, OCR and caption word counts](src/images/mockups/keywords.webp)
 
@@ -150,6 +150,10 @@ Connect [PineFetch Link Dump](https://github.com/oliverjessner/PineFetch-Link-Du
 - Journalists and researchers collecting video sources and searchable text.
 - Content creators saving their own videos, audio and transcripts.
 - People reviewing on-screen text and recurring terms across saved media.
+
+## Development
+
+Follow the [development guide](docs/DEVELOPMENT.md) to run PineFetch locally and choose the right tests. The [architecture overview](docs/ARCHITECTURE.md) explains how the frontend and Rust backend work together. For documentation changes, run `npm run check:docs` to check local links.
 
 ## Changelog
 

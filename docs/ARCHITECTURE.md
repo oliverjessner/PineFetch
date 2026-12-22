@@ -221,10 +221,12 @@ including large groups with equal timestamps. A read transaction keeps the first
 count and page consistent. Lookahead determines whether more rows exist; the
 initial count is retained until refresh. Newer inserts and deleted boundary rows
 do not shift the remaining positions. Existing offset requests remain supported.
-Contains searches retain literal LIKE semantics and may still scan matching
-ranges; this is not an FTS migration or a frozen archive snapshot. History,
-statistics and Account read commands use the blocking executor rather than the
-UI thread. Platform statistics aggregate saved sources in SQL and parse URLs only
+
+Literal substring searches use `pinefetch_contains` with Unicode normalization
+and case folding. Accents remain significant. Searches may scan candidate rows.
+Tag filters can count memberships even on continuation pages to select an indexed
+access path. History, statistics and Account reads run on the blocking executor.
+Platform statistics aggregate saved sources in SQL and parse URLs only
 for legacy blank-source groups. See [HISTORY_PERFORMANCE.md](HISTORY_PERFORMANCE.md)
 for reproducible synthetic measurements and test boundaries.
 
@@ -378,13 +380,12 @@ storage. Each table references History directly; chat never depends on a summary
 after video navigation. `codex-diagnostics.js` shares setup rendering between
 Settings and the detail tab. See [AI_VIDEO_SUMMARY.md](AI_VIDEO_SUMMARY.md).
 
-Run `npm run check`, `npm test` and `npm run build:check`; their details and build
-limitations are in [DEVELOPMENT.md](DEVELOPMENT.md). Existing regression tests are
-retained. `architecture_tests.rs` adds isolated job/argument/parser/queue/state/error
-tests; Node tests cover the API contract and DOM-free state transitions. Tests use
-synthetic inputs and temporary/in-memory stores, never personal databases or live
-platform downloads. These gates compile/link the macOS application; they do not
-replace a packaged-app, GUI or bundled-runtime smoke test.
+Run `npm run check` for static checks (including `check:docs`), JavaScript, Rust
+and browser tests. `architecture_tests.rs` isolates jobs, arguments, parsing,
+queues, state and errors. Node tests cover the API contract and DOM-free state
+transitions. These tests use synthetic inputs and temporary or in-memory stores.
+Run `npm run build:check` separately to compile and link the macOS release build.
+See [DEVELOPMENT.md](DEVELOPMENT.md) for setup and packaging limits.
 
 Schema 14 adds platform-scoped creator IDs and a matching order index on History,
 plus `creator_account_insights` for stable-ID or individual-entry snapshots.
@@ -409,9 +410,10 @@ filter signatures include the optional tag; sparse and dense memberships reuse
 the existing cursor reader with different indexed access paths. Definitions used
 by pickers do not calculate archive-wide counts. Main navigation's `activeView`
 separates Download, History, Tags and Settings. `tags-view.js` mounts a full-width
-Tags workspace with its own overview/detail state; the archive controller reuses
-existing item/account views and list cards, retaining the originating tag for Back
-navigation. Unchanged cached pages, searches and scroll positions survive main
+Tags workspace with its own overview and detail state. `history-open-tabs.js`
+keeps a pinned list tab for History or Tags. Items and creators open in their own
+tabs with individual reading state and shared detail and profile panels.
+Unchanged cached pages, searches and scroll positions survive main
 section switches. `history-filters.js` owns only the non-modal secondary-filter
 surface; values and query cursors remain in the existing History state. `tag-ui.js`
 shares chip/color rendering. `quick-tags.js` owns the anchored non-modal selector
@@ -433,8 +435,8 @@ with a separate thumbnail/remove action group. They reuse OJ `oj-panel-compact`,
 `oj-caption`, `oj-tag`, `oj-status-dot`, `oj-truncate` and existing danger buttons.
 Layout gaps come from `--oj-space-1`, `--oj-space-2` and `--oj-space-3`; chip
 typography, radii, surfaces and interactive/focus states stay with the library.
-OJ 0.2.1 has no thumbnail size token: the existing preview width is composed from
-four `--oj-space-8` units, reduced to two at the existing narrow-window breakpoint.
+The preview width uses four `--oj-space-8` units, reduced to two at window
+widths of 620px and below.
 This preserves the media aspect ratio without a local size/spacing scale. The
 per-tag `--tag-color` remains stored user data, independent of design-system UI
 colors. Long metadata values truncate within their column and retain tooltips.

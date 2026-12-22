@@ -281,7 +281,16 @@ try {
                     await page.locator('#historyFiltersBtn').click();
             };
             const navigate = id => page.locator('#' + id).click();
+            const openTabs = page.locator('#historyOpenTabs');
+            const historyTab = openTabs.getByRole('tab', { name: 'History', exact: true });
+            const tagsTab = openTabs.getByRole('tab', { name: 'Tags', exact: true });
             await navigate('viewHistoryBtn');
+            assert.equal(await historyTab.getAttribute('aria-selected'), 'true');
+            assert.equal(await historyTab.getAttribute('aria-controls'), 'historyView historySummaryView');
+            assert.equal(await historyTab.getAttribute('id'), 'historyHomeTab');
+            assert.equal(await openTabs.getByRole('tab').count(), 1);
+            assert.equal(await tagsTab.count(), 0);
+            assert.equal(await openTabs.getByRole('button').count(), 0);
             await page.locator('#historyList [data-history-id="tag-entry-60"]').waitFor();
             assert.equal(
                 await page
@@ -328,6 +337,13 @@ try {
             });
             await navigate('viewTagsBtn');
             await page.locator('[data-tags-retry]').waitFor();
+            assert.equal(await tagsTab.getAttribute('aria-selected'), 'true');
+            assert.equal(await tagsTab.getAttribute('id'), 'historyHomeTab');
+            assert.equal(await tagsTab.getAttribute('aria-controls'), 'tagsView');
+            assert.equal(await tagsTab.getAttribute('title'), 'Tags');
+            assert.equal(await tagsTab.locator('i.fa-tag').count(), 1);
+            assert.equal(await historyTab.count(), 0);
+            assert.equal(await openTabs.getByRole('tab').count(), 1);
             assert.match(await page.locator('[data-tags-status]').textContent(), /tag list failed/);
             await page.evaluate(() => {
                 globalThis.__tagsUi.failListRead = false;
@@ -527,6 +543,15 @@ try {
             await page.locator('[data-tags-scroll]').evaluate(node => {
                 node.scrollTop = 140;
             });
+            await navigate('viewHistoryBtn');
+            assert.equal(await historyTab.locator('i.fa-clock-rotate-left').count(), 1);
+            assert.equal(await page.locator('#viewHistoryBtn').getAttribute('aria-current'), 'page');
+            assert(await page.locator('#historyView').isVisible());
+            assert.equal(await page.locator('[data-tags-content] .pinefetch-history-item').count(), 0);
+            await navigate('viewTagsBtn');
+            assert.equal(await page.locator('#viewTagsBtn').getAttribute('aria-current'), 'page');
+            assert.equal(await page.locator('[data-tags-crumb]').textContent(), 'Research');
+            assert.equal(await page.locator('[data-tags-scroll]').evaluate(node => node.scrollTop), 140);
             await navigate('viewDownloadBtn');
             await navigate('viewTagsBtn');
             assert.equal(await page.locator('[data-tags-content] .pinefetch-history-item').count(), 30);
@@ -563,10 +588,34 @@ try {
             await page.getByRole('menuitem', { name: 'Show More Data', exact: true }).click();
             await page.locator('#historyDetailsContent').waitFor();
             assert.equal(await page.locator('#viewTagsBtn').getAttribute('aria-current'), 'page');
-            assert(await page.locator('#historyDetailsView .pinefetch-tag-return').isVisible());
-            await page.locator('#historyDetailsView .pinefetch-tag-return').click();
+            assert.equal(await page.locator('.pinefetch-tag-return').count(), 0);
+            const clip = openTabs.getByRole('tab', { name: 'Clip 60', exact: true });
+            assert.equal(await clip.getAttribute('aria-selected'), 'true');
+            assert.equal(await tagsTab.getAttribute('aria-selected'), 'false');
+            // Reopening a document keeps the list chosen in the sidebar.
+            await navigate('viewHistoryBtn');
+            assert.equal(await historyTab.getAttribute('aria-selected'), 'true');
+            await clip.click();
+            assert.equal(await page.locator('#viewHistoryBtn').getAttribute('aria-current'), 'page');
+            assert.equal(await historyTab.getAttribute('aria-selected'), 'false');
+            assert.equal(await tagsTab.count(), 0);
+            await historyTab.click();
+            await page.locator('#historyList [data-history-id="tag-entry-60"] .pinefetch-history-open-btn').click();
+            await page.locator('#historyDetailsContent').waitFor();
+            assert.equal(await clip.getAttribute('aria-selected'), 'true');
+            assert.equal(await openTabs.getByRole('tab').count(), 2);
+            await navigate('viewTagsBtn');
+            await page.locator('[data-tags-content] .pinefetch-history-open-btn').first().click();
+            await page.locator('#historyDetailsContent').waitFor();
+            assert.equal(await openTabs.getByRole('tab').count(), 2);
+            await clip.press('Delete');
+            assert.equal(await tagsTab.getAttribute('aria-selected'), 'true');
+            assert.equal(await openTabs.getByRole('tab').count(), 1);
             assert.equal(await page.locator('[data-tags-content] .pinefetch-history-item').count(), 30);
             await page.locator('#tagsQuery').fill('Clip 2');
+            await navigate('viewHistoryBtn');
+            await navigate('viewTagsBtn');
+            assert.equal(await page.locator('#tagsQuery').inputValue(), 'Clip 2');
             await page.waitForFunction(
                 () =>
                     globalThis.__tagsUi.commands.findLast(call => call.command === 'get_tag_content')?.args.query ===
@@ -596,8 +645,9 @@ try {
             await page.locator('[data-tags-accounts] article button').first().click();
             await page.locator('#historyAccountView').waitFor();
             assert.equal(await page.locator('#viewTagsBtn').getAttribute('aria-current'), 'page');
-            assert(await page.locator('#historyAccountView .pinefetch-tag-return').isVisible());
-            await page.locator('#historyAccountView .pinefetch-tag-return').click();
+            assert.equal(await openTabs.getByRole('tab').count(), 2);
+            await tagsTab.click();
+            assert.equal(await tagsTab.getAttribute('aria-selected'), 'true');
             assert.equal(await page.locator('#tagAccountsTab').getAttribute('aria-selected'), 'true');
             assert.equal(await page.locator('#tagsQuery').inputValue(), 'Creator 1');
             await page.locator('#tagContentTab').click();
@@ -871,7 +921,7 @@ try {
             });
             await picker.getByRole('checkbox', { name: 'Add tag Delayed', exact: true }).click();
             await page.keyboard.press('Escape');
-            await page.locator('#historyDetailsView .pinefetch-tag-return').click();
+            await tagsTab.click();
             await page.getByRole('button', { name: 'Manage all 4 tags', exact: true }).waitFor();
             await page.locator('[data-tags-content] .pinefetch-history-open-btn').nth(1).click();
             await page.locator('#historyDetailsContent').waitFor();
@@ -902,7 +952,7 @@ try {
                 1
             );
             await page.keyboard.press('Escape');
-            await page.locator('#historyDetailsView .pinefetch-tag-return').click();
+            await tagsTab.click();
             await page.locator('[data-tags-content] .pinefetch-history-open-btn').nth(2).click();
             await page.locator('#historyDetailsTags').getByRole('button', { name: '+ Add Tag', exact: true }).click();
             await picker.getByRole('checkbox', { name: 'Add tag Captured', exact: true }).waitFor();
@@ -915,7 +965,7 @@ try {
             assert(await picker.getByRole('checkbox', { name: 'Add tag Captured', exact: true }).isVisible());
             assert.equal(await page.locator('#historyDetailsTags').getByText('Captured', { exact: true }).count(), 0);
             await page.keyboard.press('Escape');
-            await page.locator('#historyDetailsView .pinefetch-tag-return').click();
+            await tagsTab.click();
             await page.locator('[data-tags-content] .pinefetch-history-open-btn').nth(1).click();
             await page.locator('#historyDetailsTags').getByRole('button', { name: '+ Add Tag', exact: true }).click();
             await picker.getByRole('checkbox', { name: 'Remove tag Captured', exact: true }).waitFor();
@@ -939,7 +989,7 @@ try {
                 })
             );
             await page.keyboard.press('Escape');
-            await page.locator('#historyDetailsView .pinefetch-tag-return').click();
+            await tagsTab.click();
 
             await navigate('viewHistoryBtn');
             await page.locator('#historyView').waitFor();
@@ -1224,7 +1274,7 @@ try {
             });
             await overviewTags.getByRole('button', { name: `Remove tag ${longDetailTagName}`, exact: true }).click();
             await overviewTags.getByText(longDetailTagName, { exact: true }).waitFor({ state: 'detached' });
-            await page.locator('#historyDetailsView .pinefetch-tag-return').click();
+            await tagsTab.click();
             await page.evaluate(() => {
                 globalThis.__tagsUi.holdTagsRead = true;
             });
@@ -1313,6 +1363,8 @@ try {
                 ui.assignments.set(one.id, new Set([ui.definitions.find(tag => tag.name === 'Research').id]));
             });
             await navigate('viewHistoryBtn');
+            assert.equal(await historyTab.getAttribute('aria-selected'), 'true');
+            await openTabs.getByRole('tab', { name: 'Clip 57', exact: true }).click();
             await page.locator('#historyDetailsContent').waitFor();
             assert.equal(await page.locator('#historyDetailsTitle').textContent(), 'Clip 57');
             await page.locator('#historyHomeTab').click();

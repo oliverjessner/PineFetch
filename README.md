@@ -97,7 +97,9 @@ Supported containers include MP4, MOV, MKV, WebM, AVI, M4V, MP3, WAV, M4A, FLAC,
 
 Open a History item to inspect its source, creator, file details, transcript and available captions. Search or copy saved text, open the downloaded file or return to the original page.
 
-Each item opens in its own tab. Select the creator beside the platform to open their profile, or use the pinned **History** tab to return to your filtered list. PineFetch remembers each video's selected panel, transcript search and reading position until you close the tab or quit. With the tab bar focused, use **Left** and **Right** to switch tabs, **Home** or **End** to jump to either end and **Delete** to close a detail tab. Closing a tab leaves the saved entry intact.
+Choose **History** or **Tags** in the sidebar. The first tab stays pinned and shows the section you selected. Click it to return to your filtered history or the tag you were browsing. Videos and creator profiles stay open in their own tabs when you switch sections. Select the creator beside the platform to open their profile. PineFetch remembers each video's selected panel, transcript search and reading position until you close the tab or quit.
+
+With the tab bar focused, use **Left** and **Right** to switch tabs, **Home** or **End** to jump to either end and **Delete** to close a detail tab. Closing the last detail tab returns you to the pinned tab. Your saved entries stay intact.
 
 In **Subtitles** or **Transcript**, select words or several segments, right-click and choose **Copy as citation**. The plain-text citation includes the exact selected wording, saved title and publishing account, language, text source, available times and original link. Without a selection, right-click a timed segment for **Copy segment as citation**. Use **Shift+F10** to open the menu from the keyboard, arrow keys to navigate, and **Escape** to close it. Ordinary **Copy** and the system copy shortcut remain available.
 

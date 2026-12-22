@@ -40,7 +40,6 @@ export const createHistoryView = ({
         historyExactUser: false,
         historyCreatorEntryId: null,
         historyTagId: null,
-        tagContext: null,
         historyClearing: false,
         historyRemoving: false,
         historyRemovalFocus: null,
@@ -74,21 +73,6 @@ export const createHistoryView = ({
     sourceChoice.setOptions([{ value: '', label: 'All sources' }]);
     let tagsView;
     const toTags = id => navigate('tags', { tagId: id });
-    const returnToTag = () => {
-        historyDetailsView.leave();
-        accountView.leave();
-        state.page = 'tags';
-        activate();
-        tagsView.resume();
-    };
-    const tagBackButtons = [els.historyDetailsView, els.historyAccountView].map(root => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'oj-button oj-button-ghost oj-button-compact pinefetch-tag-return';
-        button.addEventListener('click', returnToTag);
-        root.prepend(button);
-        return button;
-    });
     const tags = createTagController({
         api,
         appendLog,
@@ -166,7 +150,8 @@ export const createHistoryView = ({
         },
     });
     const rememberList = () => {
-        if (els.historyView.hidden) return;
+        if (activeSection() === 'tags' && !els.tagsView.hidden) tagsView.remember();
+        if (!isActive() || els.historyView.hidden) return;
         state.scrollTop = els.historyList.scrollTop;
         state.windowScroll = window.scrollY;
     };
@@ -174,17 +159,11 @@ export const createHistoryView = ({
         els.historyList.scrollTop = state.scrollTop;
         window.scrollTo(0, state.windowScroll);
     };
-    const returnToHistory = keepFocus => {
-        historyDetailsView.leave();
-        accountView.leave();
-        state.page = 'list';
-        state.tagContext = null;
-        activate();
+    const restoreHistoryFocus = () => {
         const revision = state.historyViewRevision;
         void renderHistory().then(() => {
             if (revision !== state.historyViewRevision || state.page !== 'list' || !isActive()) return;
             restoreList();
-            if (keepFocus) return;
             const row = [...els.historyList.children].find(item => item.dataset.historyId === state.historyReturnId);
             const selector = state.returnToThumbnail
                 ? '.pinefetch-history-thumbnail-btn'
@@ -200,14 +179,13 @@ export const createHistoryView = ({
         activate();
         accountView.open(id, tab);
     };
-    const selectTab = (tab, keepFocus) => {
-        if (!tab.kind) return returnToHistory(keepFocus);
+    const selectTab = tab => {
         if (tab.kind === 'account') return openAccount(tab.id);
         void historyDetailsView.open(tab.id);
     };
     const openTabs = createHistoryOpenTabs(els, (tab, keepFocus) => {
-        if (isActive()) selectTab(tab, keepFocus);
-        else navigate('history', { tab, keepFocus });
+        if (tab.kind) selectTab(tab);
+        else navigate(activeSection(), { restoreFocus: !keepFocus });
     });
     const historyDetailsView = createHistoryDetailsView({
         els,
@@ -227,10 +205,6 @@ export const createHistoryView = ({
             setHistoryActionStatus(t('This history entry is no longer available.'), true);
         },
         navigateToDetails: (id, opener) => {
-            if (state.page === 'tags') {
-                state.tagContext = tagsView.current();
-                tagsView.remember();
-            }
             rememberList();
             if (els.historyList.contains(opener)) {
                 state.historyReturnId = id;
@@ -261,15 +235,10 @@ export const createHistoryView = ({
         const account = archiveActive && state.page === 'account';
         const list = isActive() && state.page === 'list';
         const tagPage = activeSection() === 'tags' && state.page === 'tags';
-        if (!els.tagsView.hidden && !tagPage) tagsView?.remember();
         if (!list) filters.close();
-        openTabs.show(list || detail || account, list || (tagPage && Boolean(state.tagContext)));
+        openTabs.show(archiveActive ? activeSection() : null, list || tagPage);
+        if (!els.tagsView.hidden && !tagPage) tagsView.deactivate();
         els.tagsView.hidden = !tagPage;
-        if (!tagPage) tagsView?.deactivate();
-        for (const button of tagBackButtons) {
-            button.hidden = !(detail || account) || !state.tagContext;
-            setLabel(button, 'Back to {{value}}', { value: state.tagContext?.name || 'Tag' });
-        }
         els.historyAccountView.hidden = !account;
         els.historyDetailsView.hidden = !detail;
         els.historyView.hidden = !list;
@@ -781,12 +750,7 @@ export const createHistoryView = ({
 
     const showSavedVideosByCreator = ({ uploader, source, entryId }) => {
         if (!uploader || !source) return;
-        if (activeSection() === 'tags') {
-            state.tagContext = tagsView.current();
-            tagsView.remember();
-            openAccount(entryId, uploader);
-            return;
-        }
+        if (activeSection() === 'tags') return openAccount(entryId, uploader);
         state.historyFilterRevision += 1;
         if (historySearchTimer !== null) clearTimeout(historySearchTimer);
         historySearchTimer = null;
@@ -813,34 +777,25 @@ export const createHistoryView = ({
         tags,
         createItem: createHistoryItem,
         appendLog,
-        openVideo: (id, tag) => {
-            state.tagContext = tag;
-            void historyDetailsView.open(id);
-        },
-        openAccount: (id, tag) => {
-            state.tagContext = tag;
-            openAccount(id);
-        },
+        openVideo: id => void historyDetailsView.open(id),
+        openAccount,
     });
-    const selectSection = (section, { tagId, tab, keepFocus, entryId } = {}) => {
-        if (!els.tagsView.hidden) tagsView.remember();
+    const selectSection = (section, { tagId, restoreFocus, entryId } = {}) => {
+        if (entryId) return historyDetailsView.open(entryId);
+        // Resume a document only when returning from outside the archive.
+        const current = openTabs.currentFor(section);
+        if (state.page === 'inactive' && current?.kind && !tagId) return selectTab(current);
         historyDetailsView.leave();
         accountView.leave();
-        // A second click on History still goes to the list. Returning from a
-        // different section resumes the last History document.
-        const resume = state.page === 'list' || state.page === 'tags';
-        state.tagContext = null;
-        state.page = section === 'tags' ? 'tags' : 'list';
-        if (section === 'history') {
-            if (entryId) return historyDetailsView.open(entryId);
-            if (tab) return selectTab(tab, keepFocus);
-            if (resume && openTabs.current.kind) return selectTab(openTabs.current);
-        }
+        state.page = section === 'tags' ? 'tags' : section === 'history' ? 'list' : 'inactive';
         activate();
         if (section === 'tags') {
             if (tagId) void tagsView.openTag(tagId);
             else tagsView.resume();
-        } else if (section === 'history') restoreList();
+        } else if (section === 'history') {
+            restoreList();
+            if (restoreFocus) restoreHistoryFocus();
+        }
     };
     const searchPlaceholders = {
         title: 'Search titles',

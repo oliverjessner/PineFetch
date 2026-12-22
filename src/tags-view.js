@@ -36,6 +36,8 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
     bindMarkup(root);
     const el = name => root.querySelector(`[data-tags-${name}]`);
     initTabs(el('tabs'));
+    const pageSize = 20;
+    const rows = new Map();
     const state = {
         definitions: [],
         initialized: false,
@@ -55,11 +57,18 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
         scroll: 0,
         busy: false,
     };
-    let cleanupMenus = () => {};
+    let timer;
+    let cleanupMenus;
     let activeMenu = null;
     const closeMenu = () => {
         if (activeMenu?.getAttribute('aria-expanded') === 'true') activeMenu.click();
         activeMenu = null;
+    };
+    const clearDefinitions = () => {
+        closeMenu();
+        cleanupMenus?.();
+        cleanupMenus = null;
+        el('definitions').replaceChildren();
     };
     const status = (text = '', error = false) => {
         el('feedback').hidden = !text;
@@ -196,9 +205,8 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
             row.append(open, dot, text, counts, actions, chevron);
             fragment.append(row);
         }
-        closeMenu();
-        cleanupMenus();
-        el('definitions').replaceChildren(fragment);
+        clearDefinitions();
+        el('definitions').append(fragment);
         cleanupMenus = initDropdowns(el('definitions'));
         controls();
         el('no-matches').hidden = items.length > 0 || !state.definitions.length;
@@ -221,8 +229,63 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
             value: tag.account_count.toLocaleString(uiLanguage()),
         });
     };
+    const renderRows = entries => {
+        const { id, tab } = state;
+        const fragment = document.createDocumentFragment();
+        for (const entry of entries) {
+            const entryId = entry.id || entry.history_entry_id;
+            if (tab === 'content')
+                fragment.append(
+                    createItem(entry, {
+                        tagId: id,
+                        reportError: error => {
+                            if (state.id === id) status(String(error), true);
+                        },
+                        open: () => openVideo(entry.id),
+                        account: () => openAccount(entry.id, entry.uploader),
+                    })
+                );
+            else {
+                const row = document.createElement('article');
+                row.className = 'pinefetch-tag-account';
+                row.dataset.historyId = entryId;
+                const name = document.createElement('button');
+                name.type = 'button';
+                name.className = 'oj-button oj-button-ghost';
+                name.textContent = entry.uploader;
+                name.addEventListener('click', () => openAccount(entryId, entry.uploader));
+                const meta = document.createElement('p');
+                meta.className = 'oj-helper';
+                setLabel(
+                    meta,
+                    entry.content_count === 1
+                        ? '{{value}} · {{second}} tagged item{{third}}{{fourth}}'
+                        : '{{value}} · {{second}} tagged items{{third}}{{fourth}}',
+                    {
+                        value: formatHistorySource(entry.source),
+                        second: entry.content_count.toLocaleString(uiLanguage()),
+                        third: entry.identity_verified ? '' : t(' · Unverified creator'),
+                        fourth: entry.latest_at
+                            ? t(' · Last saved {{value}}', {
+                                  value: formatLocalDateTime(new Date(entry.latest_at)),
+                              })
+                            : '',
+                    }
+                );
+                row.append(name, meta);
+                fragment.append(row);
+            }
+        }
+        el(tab).append(fragment);
+    };
+    const clearRows = () => {
+        rows.clear();
+        el('content').replaceChildren();
+        el('accounts').replaceChildren();
+    };
     const load = async (append = false, restoreScroll = null) => {
         closeMenu();
+        clearTimeout(timer);
         const request = ++state.request;
         const id = state.id;
         state.loading = true;
@@ -249,13 +312,13 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
                           id,
                           query: state.query,
                           searchField: 'title',
-                          limit: 20,
+                          limit: pageSize,
                           ...(append && state.cursor ? { cursor: state.cursor } : { offset: 0 }),
                       })
                     : api.getTagAccounts({
                           id,
                           query: state.accountQuery,
-                          limit: 20,
+                          limit: pageSize,
                           ...(append && state.cursor ? { cursor: state.cursor } : {}),
                       }),
             ]);
@@ -265,67 +328,19 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
                 if (request !== state.request) return;
             }
             renderHeader(tag);
-            const target = el(tab === 'content' ? 'content' : 'accounts');
-            if (!append) target.replaceChildren();
-            const existing = new Set([...target.children].map(row => row.dataset.historyId));
+            if (!append) clearRows();
+            const added = [];
             for (const entry of page.entries) {
                 const entryId = entry.id || entry.history_entry_id;
-                if (existing.has(entryId)) continue;
-                if (tab === 'content')
-                    target.append(
-                        createItem(entry, {
-                            tagId: id,
-                            reportError: error => {
-                                if (state.id === id) status(String(error), true);
-                            },
-                            open: () => {
-                                state.scroll = el('scroll').scrollTop;
-                                openVideo(entry.id, state.tag);
-                            },
-                            account: () => {
-                                state.scroll = el('scroll').scrollTop;
-                                openAccount(entry.id, state.tag);
-                            },
-                        })
-                    );
-                else {
-                    const row = document.createElement('article');
-                    row.className = 'pinefetch-tag-account';
-                    row.dataset.historyId = entryId;
-                    const name = document.createElement('button');
-                    name.type = 'button';
-                    name.className = 'oj-button oj-button-ghost';
-                    name.textContent = entry.uploader;
-                    name.addEventListener('click', () => {
-                        state.scroll = el('scroll').scrollTop;
-                        openAccount(entryId, state.tag);
-                    });
-                    const meta = document.createElement('p');
-                    meta.className = 'oj-helper';
-                    setLabel(
-                        meta,
-                        entry.content_count === 1
-                            ? '{{value}} · {{second}} tagged item{{third}}{{fourth}}'
-                            : '{{value}} · {{second}} tagged items{{third}}{{fourth}}',
-                        {
-                            value: formatHistorySource(entry.source),
-                            second: entry.content_count.toLocaleString(uiLanguage()),
-                            third: entry.identity_verified ? '' : t(' · Unverified creator'),
-                            fourth: entry.latest_at
-                                ? t(' · Last saved {{value}}', {
-                                      value: formatLocalDateTime(new Date(entry.latest_at)),
-                                  })
-                                : '',
-                        }
-                    );
-                    row.append(name, meta);
-                    target.append(row);
-                }
+                if (rows.has(entryId)) continue;
+                rows.set(entryId, entry);
+                added.push(entry);
             }
+            renderRows(added);
             state.cursor = page.next_cursor || null;
             el('more').hidden = !page.has_more;
             el('more').textContent = tab === 'content' ? t('Load more content') : t('Load more accounts');
-            el('empty').hidden = target.childElementCount > 0;
+            el('empty').hidden = rows.size > 0;
             el('empty').textContent =
                 tab === 'content'
                     ? t('No saved items match this tag and search.')
@@ -378,6 +393,7 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
     };
     const openOverview = () => {
         closeMenu();
+        clearRows();
         state.initialized = true;
         if (!state.id && !root.hidden) state.overviewScroll = el('scroll').scrollTop;
         state.id = null;
@@ -393,12 +409,11 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
         controls();
         void load(false, state.overviewScroll);
     };
-    const openTag = async id => {
-        closeMenu();
+    const openTag = id => {
         if (!state.id && !root.hidden) state.overviewScroll = el('scroll').scrollTop;
         state.initialized = true;
-        el('content').replaceChildren();
-        el('accounts').replaceChildren();
+        clearRows();
+        clearDefinitions();
         state.tag = null;
         setLabel(el('crumb'), 'Tag');
         setLabel(root.querySelector('h2'), 'Loading tag…');
@@ -414,10 +429,9 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
         const switching = root.querySelector('#tagContentTab').getAttribute('aria-selected') !== 'true';
         root.querySelector('#tagContentTab').click();
         controls();
-        if (!switching) await load();
-        if (state.id === id && !root.hidden) root.querySelector('h2').focus({ preventScroll: true });
+        root.querySelector('h2').focus({ preventScroll: true });
+        if (!switching) void load();
     };
-    let timer;
     root.querySelector('input').addEventListener('input', () => {
         clearTimeout(timer);
         if (!state.id) {
@@ -430,11 +444,13 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
         if (state.tab === 'content') state.query = value;
         else state.accountQuery = value;
         state.request++;
+        // A tab switch can cancel the debounce before the request starts.
+        state.dirty = true;
         timer = setTimeout(() => void load(), 250);
     });
     el('tabs').addEventListener('oj:change', event => {
         if (event.target !== el('tabs')) return;
-        clearTimeout(timer);
+        clearRows();
         state.tab = event.detail.tab.id === 'tagContentTab' ? 'content' : 'accounts';
         root.querySelector('input').value = state.tab === 'content' ? state.query : state.accountQuery;
         state.cursor = null;
@@ -468,7 +484,11 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
         resume: () => {
             if (!state.initialized) openOverview();
             else if (state.dirty) void load(false, state.scroll);
-            else el('scroll').scrollTop = state.scroll;
+            else {
+                if (state.id && rows.size && !el(state.tab).childElementCount) renderRows(rows.values());
+                if (!state.id && state.definitions.length && !el('definitions').childElementCount) renderDefinitions();
+                el('scroll').scrollTop = state.scroll;
+            }
         },
         deactivate: () => {
             closeMenu();
@@ -476,6 +496,9 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
             if (state.loading) state.dirty = true;
             state.loading = false;
             state.request++;
+            // Keep the loaded pages and cursor, but release large inactive lists.
+            if (rows.size > pageSize) el(state.tab).replaceChildren();
+            if (el('definitions').childElementCount > pageSize) clearDefinitions();
         },
         changed: event => {
             if (event.deleted && event.tagId === state.id) {
@@ -495,6 +518,5 @@ export const createTagsView = ({ root, api, tags, createItem, openVideo, openAcc
             state.scroll = el('scroll').scrollTop;
             if (!state.id) state.overviewScroll = state.scroll;
         },
-        current: () => state.tag,
     });
 };

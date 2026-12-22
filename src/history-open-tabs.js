@@ -3,15 +3,23 @@ import { t } from './i18n.js';
 // Detail and profile panels are shared. Each tab keeps only its controls and reading state.
 export const createHistoryOpenTabs = (els, onSelect) => {
     const root = els.historyOpenTabs;
-    const home = { button: root.querySelector('#historyHomeTab') };
+    const home = { button: root.querySelector('#historyHomeTab'), section: 'history' };
     const strip = root.querySelector('.pinefetch-open-strip');
     const tabs = [home];
     let active = home;
-    let visible = false;
     let sequence = 0;
 
+    // The sidebar chooses the list. Switching documents keeps that choice.
+    const updateHome = () => {
+        const tags = home.section === 'tags';
+        const title = t(tags ? 'Tags' : 'History');
+        home.button.title = title;
+        home.button.querySelector('span').textContent = title;
+        home.button.querySelector('i').className = tags ? 'fa-solid fa-tag' : 'fa-solid fa-clock-rotate-left';
+        home.button.setAttribute('aria-controls', tags ? 'tagsView' : 'historyView historySummaryView');
+    };
     const reveal = tab => {
-        if (tab === home || root.hidden) return;
+        if (!tab.item || root.hidden) return;
         const bounds = tab.item.getBoundingClientRect();
         const view = strip.getBoundingClientRect();
         if (bounds.left < view.left) strip.scrollLeft += bounds.left - view.left;
@@ -19,7 +27,6 @@ export const createHistoryOpenTabs = (els, onSelect) => {
     };
     const mark = tab => {
         active = tab;
-        root.hidden = !visible || tabs.length === 1;
         for (const entry of tabs) {
             entry.button.setAttribute('aria-selected', String(entry === active));
             entry.button.tabIndex = entry === active ? 0 : -1;
@@ -32,19 +39,12 @@ export const createHistoryOpenTabs = (els, onSelect) => {
             'aria-labelledby',
             active.kind === 'account' ? active.button.id : 'historyAccountTitle'
         );
-        if (root.hidden) {
-            els.historyView.removeAttribute('role');
-            els.historyView.removeAttribute('aria-labelledby');
-        } else {
-            els.historyView.setAttribute('role', 'tabpanel');
-            els.historyView.setAttribute('aria-labelledby', home.button.id);
-        }
         reveal(active);
     };
     new ResizeObserver(() => reveal(active)).observe(strip);
     const select = (tab, keyboard = false) => {
-        if (tab !== active) onSelect(tab, keyboard && tabs.length > 1);
-        if (!root.hidden && (keyboard || tab !== home)) active.button.focus({ preventScroll: true });
+        if (tab !== active) onSelect(tab, keyboard);
+        if (!root.hidden && (keyboard || tab.kind)) active.button.focus({ preventScroll: true });
         reveal(active);
     };
     const remove = (matches, focus = false) => {
@@ -55,11 +55,10 @@ export const createHistoryOpenTabs = (els, onSelect) => {
             tabs.splice(i, 1);
             if (i < index) index--;
         }
-        // The next tab slides into the gap. At the end, fall back to its left neighbour.
         const next = tabs[index] || tabs.at(-1);
-        if (visible && next !== active) return select(next, true);
+        if (!root.hidden && next !== active) return select(next, true);
         mark(next);
-        if (focus) (root.hidden ? els.historySearchInput : active.button).focus({ preventScroll: true });
+        if (focus) active.button.focus({ preventScroll: true });
     };
     const close = tab => remove(entry => entry === tab, true);
     const label = tab => {
@@ -131,25 +130,32 @@ export const createHistoryOpenTabs = (els, onSelect) => {
             select(tabs[keys[event.key]], true);
         } else if (event.key === 'Delete' || event.key === 'Backspace') {
             event.preventDefault();
-            close(tabs[index]);
+            if (tabs[index].kind) close(tabs[index]);
         }
     });
 
     return {
-        get current() {
-            return active;
+        currentFor(section) {
+            return home.section === section ? active : null;
         },
         open(kind, id, title, medium) {
             const tab = tabs.find(entry => entry.kind === kind && entry.id === id) || create(kind, id);
             if (title) tab.describe(title, medium);
-            mark(tab);
+            active = tab;
             return tab;
         },
-        show(show, list) {
-            visible = show;
+        show(section, list) {
+            root.hidden = !section;
+            if (section && section !== home.section) {
+                home.section = section;
+                updateHome();
+            }
             mark(list ? home : active);
         },
         remove: id => remove(tab => id === undefined || tab.id === id),
-        updateLanguage: () => tabs.slice(1).forEach(label),
+        updateLanguage() {
+            updateHome();
+            tabs.slice(1).forEach(label);
+        },
     };
 };

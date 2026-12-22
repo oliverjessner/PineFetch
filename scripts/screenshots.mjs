@@ -191,7 +191,9 @@ export async function captureScreenshots(directory = outputDirectory) {
                 links.length
             );
             const openTabs = page.locator('#historyOpenTabs');
-            assert(await openTabs.isHidden());
+            assert.equal(await openTabs.getByRole('tab').count(), 1);
+            assert.equal(await page.locator('#historyHomeTab').getAttribute('title'), 'History');
+            assert.equal(await page.locator('#historyHomeTab').getAttribute('aria-selected'), 'true');
 
             await page.locator('.pinefetch-history-open-btn').first().click({ button: 'right' });
             await page.locator('#historyShowMoreDataBtn').click();
@@ -268,6 +270,9 @@ export async function captureScreenshots(directory = outputDirectory) {
             await capture('history.webp');
 
             await page.locator('#viewTagsBtn').click();
+            assert.equal(await page.locator('#historyHomeTab').getAttribute('title'), 'Tags');
+            assert.equal(await page.locator('#historyHomeTab').getAttribute('aria-selected'), 'true');
+            assert.equal(await page.locator('#viewTagsBtn').getAttribute('aria-current'), 'page');
             const tagsView = page.locator('#tagsView');
             await tagsView.waitFor({ state: 'visible' });
             await page.waitForFunction(

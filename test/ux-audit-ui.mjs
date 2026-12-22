@@ -171,6 +171,7 @@ const cases = {
         await page.locator('#viewHistoryBtn').click();
         const tabs = page.getByRole('tablist', { name: 'Offene Tabs' });
         const home = tabs.getByRole('tab', { name: 'Verlauf' });
+        assert.equal(await home.getAttribute('title'), 'Verlauf');
         const selected = tabs.locator('[aria-selected="true"]');
         const open = async index => {
             await page.locator('[data-history-id="clip-' + index + '"] .pinefetch-history-open-btn').click();
@@ -196,17 +197,19 @@ const cases = {
                 await tabs.evaluate(root => {
                     const strip = root.querySelector('.pinefetch-open-strip');
                     const active = root.querySelector('[aria-selected="true"]').parentElement.getBoundingClientRect();
-                    const home = root.firstElementChild.getBoundingClientRect();
+                    const home = root.querySelector('#historyHomeTab').getBoundingClientRect();
                     const view = strip.getBoundingClientRect();
                     return (
                         strip.scrollWidth > strip.clientWidth &&
+                        home.left >= 0 &&
                         home.right <= view.left &&
+                        view.width > 0 &&
                         active.left >= view.left - 1 &&
                         active.right <= view.right + 1 &&
                         globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth
                     );
                 }),
-                'Pinned History and selected item must both remain visible at ' + width
+                'The pinned tab and the selected item must remain visible at ' + width
             );
         }
         await home.click();
@@ -219,8 +222,21 @@ const cases = {
         await home.click();
         await settle(page);
         assert.equal(await page.evaluate(() => globalThis.scrollY), scroll);
-        await home.press('ArrowRight');
+        await page.locator('#viewTagsBtn').click();
+        const tags = tabs.getByRole('tab', { name: 'Tags', exact: true });
+        assert.equal(await home.count(), 0);
+        await tags.press('Backspace');
+        assert.equal(await tabs.getByRole('tab').count(), 10);
+        await tags.press('ArrowRight');
         await page.locator('#historyDetailsContent').waitFor();
+        assert.equal(await page.locator('#viewTagsBtn').getAttribute('aria-current'), 'page');
+        await selected.press('Home');
+        assert(await tags.evaluate(node => node === globalThis.document.activeElement));
+        assert(await page.locator('#tagsView').isVisible());
+        await page.locator('#viewHistoryBtn').click();
+        assert.equal(await home.getAttribute('title'), 'Verlauf');
+        assert.equal(await tags.count(), 0);
+        assert.equal(await page.evaluate(() => globalThis.scrollY), scroll);
     },
     'history-tab-recovery': async page => {
         const media = await readFile(new URL('./fixtures/history-preview.mp4', import.meta.url));
@@ -243,10 +259,13 @@ const cases = {
         const home = page.locator('#historyHomeTab');
         const reader = page.locator('#historyTranscriptListViewport');
         const search = page.locator('#historyTranscriptSearchInput');
-        const first = tabs.getByRole('tab').nth(1);
-        const second = tabs.getByRole('tab').nth(2);
+        const documents = tabs.locator('.pinefetch-open-strip').getByRole('tab');
+        const first = documents.first();
+        const second = documents.nth(1);
         await page.locator('#viewHistoryBtn').click();
-        assert(await tabs.isHidden());
+        assert(await tabs.isVisible());
+        assert.equal(await tabs.getByRole('tab').count(), 1);
+        assert.equal(await home.getAttribute('aria-selected'), 'true');
         await page.locator('[data-history-id="history-1"] .pinefetch-history-open-btn').click();
         await page.locator('#historyTranscriptTab').click();
         await search.fill('passage');
@@ -286,14 +305,26 @@ const cases = {
         assert.match(await reader.innerText(), /history-2/);
         await first.click();
         await assertRestored();
-        for (const section of ['Download', 'Tags', 'Settings']) {
+        await page.locator('#viewTagsBtn').click();
+        assert.equal(await home.getAttribute('aria-selected'), 'true');
+        assert.equal(await home.getAttribute('title'), 'Tags');
+        assert.equal(await page.locator('#historyDetailsView video[src]').count(), 0);
+        await first.click();
+        await assertRestored();
+        assert.equal(await home.getAttribute('title'), 'Tags');
+        await page.locator('#viewHistoryBtn').click();
+        assert.equal(await home.getAttribute('title'), 'History');
+        assert.equal(await home.getAttribute('aria-selected'), 'true');
+        await first.click();
+        await assertRestored();
+        for (const section of ['Download', 'Settings']) {
             await page.locator('#view' + section + 'Btn').click();
             assert(await tabs.isHidden());
             assert.equal(await reader.locator('[data-text-id]').count(), 0);
             assert.equal(await page.locator('#historyDetailsView video[src]').count(), 0);
             await page.locator('#viewHistoryBtn').click();
             await assertRestored();
-            assert.equal(await tabs.getByRole('tab').count(), 3);
+            assert.equal(await documents.count(), 2);
         }
         await page.locator('#historyDetailsCreatorBtn').click();
         await page.locator('#historyAccountSavedList button').first().waitFor();
@@ -301,7 +332,7 @@ const cases = {
         await assertRestored();
         assert.equal(await page.locator('#historyAccountSavedList li').count(), 0);
         await page.locator('#historyDetailsCreatorBtn').click();
-        assert.equal(await tabs.getByRole('tab').count(), 4);
+        assert.equal(await documents.count(), 3);
         await selected.press('Delete');
         assert.equal(await selected.textContent(), videos[1].title);
         await selected.press('Home');
@@ -343,7 +374,7 @@ const cases = {
         await open('history-2');
         await page.locator('#historyDetailsContent').waitFor();
         assert.equal(await title.textContent(), videos[1].title);
-        await tabs.getByRole('tab').nth(1).click();
+        await tabs.locator('.pinefetch-open-strip').getByRole('tab').first().click();
         await page.locator('#historyTranscriptTab').click();
         await page.waitForFunction(() => Boolean(globalThis.__ux.finishOldTranscript));
         // Even a matching history ID cannot authorize a reply from an older visit.
@@ -363,9 +394,9 @@ const cases = {
             globalThis.__ux.responses.get_history_details = null;
         });
         await open('history-2');
-        await tabs.waitFor({ state: 'hidden' });
         await page.locator('#historyView').waitFor();
-        assert.equal(await tabs.locator('[role="tab"]').count(), 1);
+        assert.equal(await tabs.getByRole('tab').count(), 1);
+        assert.equal(await home.getAttribute('aria-selected'), 'true');
     },
     'ocr-stable-text': async page => {
         await page.setViewportSize({ width: 1000, height: 960 });

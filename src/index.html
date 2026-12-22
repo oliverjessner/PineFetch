@@ -47,8 +47,9 @@
                 <div id="historyOpenTabs" class="pinefetch-open-tabs" role="tablist" aria-label="Open tabs" hidden>
                     <button
                         id="historyHomeTab"
-                        class="pinefetch-open-tab"
+                        class="pinefetch-open-tab pinefetch-open-pinned"
                         type="button"
+                        title="History"
                         role="tab"
                         aria-controls="historyView historySummaryView"
                         aria-selected="true"
@@ -281,7 +282,13 @@
                         </div>
                     </div>
 
-                    <div id="historyView" class="pinefetch-panel-view oj-stack" hidden>
+                    <div
+                        id="historyView"
+                        class="pinefetch-panel-view oj-stack"
+                        role="tabpanel"
+                        aria-labelledby="historyHomeTab"
+                        hidden
+                    >
                         <div class="pinefetch-history-search-controls">
                             <label class="oj-field pinefetch-history-search-query" for="historySearchInput">
                                 <input
@@ -1436,7 +1443,8 @@
                 <section
                     id="tagsView"
                     class="oj-panel pinefetch-panel pinefetch-tags-view"
-                    aria-labelledby="tagsTitle"
+                    role="tabpanel"
+                    aria-labelledby="historyHomeTab"
                     hidden
                 ></section>
                 <section

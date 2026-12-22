@@ -861,7 +861,7 @@ body {
     overflow: hidden;
 }
 
-/* Open entries sit above both the two-column history and the full-width reader. */
+/* The current section stays fixed while open entries scroll horizontally. */
 .pinefetch-split:has(> .pinefetch-open-tabs:not([hidden])) {
     grid-template-rows: auto minmax(0, 1fr);
     row-gap: var(--oj-space-3);
@@ -900,7 +900,7 @@ body {
 }
 
 .pinefetch-open-item,
-#historyHomeTab {
+.pinefetch-open-pinned {
     gap: var(--oj-space-1);
     color: var(--oj-text-muted);
     background: var(--oj-surface);
@@ -921,7 +921,7 @@ body {
     text-align: start;
 }
 
-#historyHomeTab {
+.pinefetch-open-pinned {
     flex: none;
     padding-inline: var(--oj-space-3);
     gap: var(--oj-space-2);
@@ -937,13 +937,13 @@ body {
 }
 
 .pinefetch-open-item:hover,
-#historyHomeTab:hover {
+.pinefetch-open-pinned:hover {
     color: var(--oj-text);
     background: var(--oj-surface-hover);
 }
 
 .pinefetch-open-item:has([aria-selected='true']),
-#historyHomeTab[aria-selected='true'] {
+.pinefetch-open-pinned[aria-selected='true'] {
     color: var(--oj-accent-text);
     background: var(--oj-accent-subtle);
     border-color: var(--oj-accent-border);
@@ -955,7 +955,7 @@ body {
 }
 
 .pinefetch-open-item:has(:focus-visible),
-#historyHomeTab:focus-visible {
+.pinefetch-open-pinned:focus-visible {
     outline: var(--oj-focus-width) solid var(--oj-focus-color);
     outline-offset: -2px;
 }
@@ -2644,9 +2644,6 @@ button.pinefetch-tag-name,
     #historyDetailsHeader {
         grid-template-columns: minmax(0, 1fr) calc(var(--oj-space-8) * 2);
     }
-}
-.pinefetch-tag-return {
-    align-self: flex-start;
 }
 
 #tagsTitle .pinefetch-tag-chip {

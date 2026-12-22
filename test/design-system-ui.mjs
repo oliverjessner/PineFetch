@@ -1773,7 +1773,8 @@ try {
             await page.locator('#historyAccountView').waitFor();
             await selectedTab.press('Delete');
             await page.locator('#historyView').waitFor();
-            assert(await openTabs.isHidden());
+            assert.equal(await openTabs.getByRole('tab').count(), 1);
+            assert.equal(await homeTab.getAttribute('aria-selected'), 'true');
             assert.equal(await page.locator('.pinefetch-history-item').count(), 25);
             assert.equal(await historyReadCount(), retainedRequests);
 
@@ -4094,8 +4095,8 @@ try {
                 .click();
             await page.waitForFunction(() => !globalThis.document.querySelector('dialog[open]'));
             await waitForHistoryRequest(beforeHistoryRequest, 'title');
-            assert(await openTabs.isHidden());
-            assert.equal(await openTabs.locator('[role="tab"]').count(), 1);
+            assert.equal(await openTabs.getByRole('tab').count(), 1);
+            assert.equal(await homeTab.getAttribute('aria-selected'), 'true');
             assert.equal(await searchInput.inputValue(), '');
             assert.equal(await searchInput.getAttribute('placeholder'), 'Search titles');
             assert.equal(await page.locator('#historySearchFieldValue').textContent(), 'Title');

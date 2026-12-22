@@ -843,7 +843,6 @@ export default {
     User: 'Nutzer',
     'Tag labels could not be refreshed. Reopen History to retry.':
         'Tags konnten nicht aktualisiert werden. Öffne den Verlauf erneut.',
-    'Back to {{value}}': 'Zurück zu {{value}}',
     Yesterday: 'Gestern',
     'Loading...': 'Wird geladen…',
     'Open video details: {{value}}': 'Videodetails öffnen – {{value}}',

@@ -19,7 +19,7 @@ expanded and collapsed Light and Dark captures in Chromium and WebKit.
 | `social_insights.webp`         | Social Insights                                               |
 | `keywords.webp`                | Saved-text keyword counts                                     |
 | `account.webp`                 | Creator profile alongside open video tabs                     |
-| `tags.webp`                    | Tags overview                                                 |
+| `tags.webp`                    | Tags overview with the pinned Tags tab                        |
 | `tag_content.webp`             | Tagged content                                                |
 | `tag_accounts.webp`            | Tagged accounts                                               |
 | `settings_downloads.webp`      | Settings → Downloads                                          |

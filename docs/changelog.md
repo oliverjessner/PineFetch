@@ -1,5 +1,7 @@
 # 3.4.3
 
+- Updated the bundled SQLite library, the Social Insights browser and the app's npm and Rust dependencies.
+
 # 3.4.2
 
 - Moved Download, History, Tags and Settings into the collapsible sidebar from `oli-designsystem` 1.1.0. PineFetch remembers the sidebar state and shows localized tooltips for compact navigation.

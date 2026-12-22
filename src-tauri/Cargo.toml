@@ -26,7 +26,7 @@ rusqlite = { version = "0.44", features = ["bundled", "backup", "functions", "fa
 sha2 = "0.11"
 uuid = { version = "1", features = ["v4", "serde"] }
 url = "2"
-dirs = "6"
+dirs = "7"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -34,7 +34,7 @@ libc = "0.2"
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-notification-sys = "0.6.12"
 # Keep the Dock menu on Tauri's muda version so menu events share one dispatcher.
-muda = { version = "=0.22.2", default-features = false }
+muda = { version = "=0.22.3", default-features = false }
 objc2 = "=0.6.5"
 
 [features]

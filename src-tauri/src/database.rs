@@ -330,7 +330,7 @@ fn open_uninitialized(path: &Path) -> Result<Connection, String> {
                 }
                 Err(rusqlite::Error::SqliteFailure(error, _))
                     if matches!(
-                        error.extended_code,
+                        error.extended_code.get(),
                         rusqlite::ffi::SQLITE_READONLY_ROLLBACK
                             | rusqlite::ffi::SQLITE_READONLY_RECOVERY
                     ) =>

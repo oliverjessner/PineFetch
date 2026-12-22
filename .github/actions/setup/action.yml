@@ -18,4 +18,7 @@ runs:
         xcrun --sdk macosx --show-sdk-path
     - name: Install npm dependencies
       shell: bash
+      # PineFetch prepares its own pinned headless shell for the Social runtime.
+      env:
+        PUPPETEER_SKIP_DOWNLOAD: 'true'
       run: npm ci

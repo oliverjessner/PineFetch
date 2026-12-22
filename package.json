@@ -108,7 +108,7 @@
     },
     "homepage": "https://oliverjessner.at/pinefetch",
     "dependencies": {
-        "@puppeteer/browsers": "3.3.1",
+        "@puppeteer/browsers": "3.3.3",
         "fetchary": "3.2.1",
         "i18next": "27.2.13",
         "oli-designsystem": "1.1.0",

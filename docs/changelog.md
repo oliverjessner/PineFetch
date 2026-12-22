@@ -1,5 +1,6 @@
 # 4.0.0
 
+- Last update of the year 2026! Trying to achieve some parity across PineFetch, NO-BULLSHIT-RSS, BulkPixel, and Pitchary.
 - tabs for history and tags
 - Updated the bundled SQLite library, the Social Insights browser and the app's npm and Rust dependencies.
 

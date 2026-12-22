@@ -1,5 +1,6 @@
 # 3.4.3
 
+- tabs for history and tags
 - Updated the bundled SQLite library, the Social Insights browser and the app's npm and Rust dependencies.
 
 # 3.4.2

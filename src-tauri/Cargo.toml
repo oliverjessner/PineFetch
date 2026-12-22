@@ -1,6 +1,6 @@
 [package]
 name = "pinefetch"
-version = "3.4.3"
+version = "4.0.0"
 description = "Local yt-dlp desktop UI"
 authors = ["Oliver Jessner"]
 license = "MIT"

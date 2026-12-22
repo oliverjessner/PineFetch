@@ -1639,7 +1639,7 @@ fn abrupt_process_kill_rolls_back_migration_and_completion_and_allows_safe_retry
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap_err();
         assert!(
-            matches!(error, rusqlite::Error::SqliteFailure(e, _) if e.extended_code == rusqlite::ffi::SQLITE_READONLY_ROLLBACK)
+            matches!(error, rusqlite::Error::SqliteFailure(e, _) if e.extended_code.get() == rusqlite::ffi::SQLITE_READONLY_ROLLBACK)
         );
         drop(probe);
         if mode == "future" {

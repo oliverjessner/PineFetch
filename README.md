@@ -159,6 +159,8 @@ Follow the [development guide](docs/DEVELOPMENT.md) to run PineFetch locally and
 
 See the [changelog](docs/changelog.md) for release notes and changes.
 
+The [release guide](docs/RELEASE.md) covers versioning, DMG builds, GitHub releases and Homebrew updates.
+
 ## License
 
 MIT

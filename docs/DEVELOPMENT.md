@@ -2,7 +2,7 @@
 
 ## Set up a macOS checkout
 
-Use a Git checkout and run commands from the repository root. CI uses macOS
+Use a Git checkout and run commands from the repository root. Native CI runs
 on Apple silicon. Install the Xcode Command Line Tools for the macOS SDK,
 Clang and Swift. The [Tauri build script](../src-tauri/build.rs) builds the
 Apple Vision helper for [OCR](OCR.md).
@@ -56,9 +56,13 @@ new files with `git add` so Git knows about them. Paths must match the exact
 capitalization in Git, even on macOS. A link such as `guide.md#usage` checks
 the file only. The check skips external URLs, heading anchors and code examples.
 
-The [quality workflow](../.github/workflows/quality.yml) runs `check:fast` and
-splits out Rust integration tests, the release build check, Social Insights
-browser and native OCR tests, UI tests and screenshots. For changes to storage,
+The [quality workflow](../.github/workflows/quality.yml) runs `npm run check:js`
+on Ubuntu independently of the macOS jobs. The Ubuntu job uses
+`npm ci --ignore-scripts` because static checks need no generated vendor assets
+or browser downloads.
+
+The macOS jobs run `check:fast`, Rust integration tests, the release build check,
+Social Insights browser and native OCR tests, UI tests and screenshots. For changes to storage,
 also review [data integrity](DATA-INTEGRITY.md) and [History performance](HISTORY_PERFORMANCE.md).
 
 ## Build and version the app

@@ -57,12 +57,14 @@ new files with `git add` so Git knows about them. Paths must match the exact
 capitalization in Git, even on macOS. A link such as `guide.md#usage` checks
 the file only. The check skips external URLs, heading anchors and code examples.
 
-The [quality workflow](../.github/workflows/quality.yml) runs the JavaScript
-checks and unit tests on Ubuntu independently of the macOS jobs. To reproduce
-the Ubuntu job in a clean checkout, run
+The [quality workflow](../.github/workflows/quality.yml) checks documentation
+links and images on Ubuntu before running the JavaScript checks and unit tests.
+The Ubuntu job runs independently of the macOS jobs. To reproduce it in a clean
+checkout, run
 
 ```sh
 npm ci --ignore-scripts
+npm run check:docs
 npm run check:js
 npm run sync:design-system
 npm run test:unit

@@ -33,6 +33,13 @@ test('the template commands are present and local entry points resolve', () => {
     assert.equal(pkg.scripts.check, 'npm run check:static && npm test && npm run test:ui');
 });
 
+test('update:designsystem installs the exact version declared in dependencies', () => {
+    const version = pkg.dependencies['oli-designsystem'];
+    assert.match(version, /^\d+\.\d+\.\d+$/);
+    const [install] = pkg.scripts['update:designsystem'].split(' && ');
+    assert.equal(install, `npm install oli-designsystem@${version} --save-exact`);
+});
+
 test('screenshot listing and local release preview need no browser, network or publisher', () => {
     const options = { cwd: root, encoding: 'utf8', timeout: 15000, env: { ...process.env, PATH: '' } };
     const list = execFileSync(process.execPath, pkg.scripts['screenshots:list'].split(' ').slice(1), options)

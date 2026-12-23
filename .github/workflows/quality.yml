@@ -29,10 +29,14 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - name: Install dependencies for static checks
+      - name: Install JavaScript dependencies
         run: npm ci --ignore-scripts
       - name: Check versions, syntax, linting and formatting
         run: npm run check:js
+      - name: Prepare frontend assets for tests
+        run: npm run sync:design-system
+      - name: Run JavaScript unit tests
+        run: npm run test:unit
 
   checks-macos:
     name: Quality checks (macOS)

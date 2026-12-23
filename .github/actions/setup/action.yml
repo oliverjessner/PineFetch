@@ -12,7 +12,7 @@ runs:
       shell: bash
       run: |
         # rustup reads rust-toolchain.toml, including clippy and rustfmt.
-        rustup show
+        rustup toolchain install --no-self-update
         cargo --version
         xcrun --find clang
         xcrun --sdk macosx --show-sdk-path

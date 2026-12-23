@@ -42,6 +42,7 @@ for the boundary between the frontend and Rust commands.
 | ---------------------- | ------------------------------------------------------------------------ |
 | `npm run check:docs`   | Local links and images in tracked Markdown files                         |
 | `npm run check:js`     | Version consistency, JavaScript syntax, ESLint and Prettier without Rust |
+| `npm run test:unit`    | All JavaScript unit tests in `test/*.test.mjs`                           |
 | `npm run check:static` | Version consistency, documentation links, syntax, linting and formatting |
 | `npm run check:fast`   | Static checks, JavaScript tests and the fast Rust suite                  |
 | `npm test`             | JavaScript tests and the full Rust suite                                 |
@@ -56,10 +57,19 @@ new files with `git add` so Git knows about them. Paths must match the exact
 capitalization in Git, even on macOS. A link such as `guide.md#usage` checks
 the file only. The check skips external URLs, heading anchors and code examples.
 
-The [quality workflow](../.github/workflows/quality.yml) runs `npm run check:js`
-on Ubuntu independently of the macOS jobs. The Ubuntu job uses
-`npm ci --ignore-scripts` because static checks need no generated vendor assets
-or browser downloads.
+The [quality workflow](../.github/workflows/quality.yml) runs the JavaScript
+checks and unit tests on Ubuntu independently of the macOS jobs. To reproduce
+the Ubuntu job in a clean checkout, run
+
+```sh
+npm ci --ignore-scripts
+npm run check:js
+npm run sync:design-system
+npm run test:unit
+```
+
+The explicit sync prepares the frontend assets, including i18next for the
+translation tests, because the install skips the postinstall hook.
 
 The macOS jobs run `check:fast`, Rust integration tests, the release build check,
 Social Insights browser and native OCR tests, UI tests and screenshots. For changes to storage,

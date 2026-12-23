@@ -41,6 +41,7 @@ for the boundary between the frontend and Rust commands.
 | Command                | Coverage                                                                 |
 | ---------------------- | ------------------------------------------------------------------------ |
 | `npm run check:docs`   | Local links and images in tracked Markdown files                         |
+| `npm run check:js`     | Version consistency, JavaScript syntax, ESLint and Prettier without Rust |
 | `npm run check:static` | Version consistency, documentation links, syntax, linting and formatting |
 | `npm run check:fast`   | Static checks, JavaScript tests and the fast Rust suite                  |
 | `npm test`             | JavaScript tests and the full Rust suite                                 |

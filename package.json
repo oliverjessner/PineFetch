@@ -27,6 +27,7 @@
         "check:versions": "node scripts/check-versions.mjs",
         "check:docs": "node scripts/check-docs.mjs",
         "check:syntax": "node scripts/dev-checks.mjs syntax",
+        "check:js": "npm run check:versions && npm run check:syntax && npm run lint:js && npm run format:check:js",
         "check:static": "npm run check:versions && npm run check:docs && npm run check:syntax && npm run lint && npm run format:check",
         "check:fast": "npm run check:static && npm run test:fast",
         "check": "npm run check:static && npm test && npm run test:ui",

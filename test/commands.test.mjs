@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const required =
-    'postinstall dev dev:web start tauri build build:check cli mcp sync:version sync:design-system update:designsystem sync:icons lint lint:js lint:rust format format:js format:rust format:check format:check:js format:check:rust check:versions check:docs check:syntax check:static check:fast check test test:unit test:rust test:ui test:ui:install test:publish screenshots screenshots:list screenshots:install cleanup cleanup:dry-run clean publish publish:dry-run publish:resume publish:brew'.split(
+    'postinstall dev dev:web start tauri build build:check cli mcp sync:version sync:design-system update:designsystem sync:icons lint lint:js lint:rust format format:js format:rust format:check format:check:js format:check:rust check:versions check:docs check:syntax check:js check:static check:fast check test test:unit test:rust test:ui test:ui:install test:publish screenshots screenshots:list screenshots:install cleanup cleanup:dry-run clean publish publish:dry-run publish:resume publish:brew'.split(
         ' '
     );
 
@@ -25,6 +25,10 @@ test('the template commands are present and local entry points resolve', () => {
     assert.equal(pkg.scripts['cleanup:dry-run'], pkg.scripts.cleanup + ' --dry-run');
     assert.equal(pkg.scripts.clean, pkg.scripts.cleanup);
     assert.equal(pkg.scripts.test, 'npm run test:unit && npm run test:rust');
+    assert.equal(
+        pkg.scripts['check:js'],
+        'npm run check:versions && npm run check:syntax && npm run lint:js && npm run format:check:js'
+    );
     assert.ok(pkg.scripts['check:static'].split(' && ').includes('npm run check:docs'));
     assert.equal(pkg.scripts.check, 'npm run check:static && npm test && npm run test:ui');
 });

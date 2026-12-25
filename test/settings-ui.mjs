@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Real Settings markup/modules; isolated native responses and saved fixture data.
 // Reload proves UI restoration, not a native restart or real cookie permissions.
@@ -635,6 +636,9 @@ try {
                 engine.name() +
                     ': category navigation, persisted values, queued saves/rollback/feedback, browser states, reload and responsive layouts passed'
             );
+        } catch (error) {
+            await captureBrowserFailure(browser, origin);
+            throw error;
         } finally {
             await browser.close();
         }

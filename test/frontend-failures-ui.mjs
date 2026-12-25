@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Desired product invariants, kept separate so a confirmed product failure does
 // not prevent the existing UI suites from completing. No native work is started.
@@ -400,6 +401,7 @@ try {
                     console.log(`[test:frontend-failures] ${engine.name()}: ${name} passed`);
                 } catch (error) {
                     process.exitCode = 1;
+                    await captureBrowserFailure(browser, origin, name);
                     const page = context.pages()[0];
                     const diagnostic = await page
                         ?.evaluate(() => ({

@@ -4,6 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Native replies are isolated fixtures. No actual user files, jobs or database are touched.
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url)));
@@ -648,10 +649,16 @@ try {
                         path: `${output}/${engine.name()}-${colorScheme}-dropzone-disabled.png`,
                     });
                     assert.deepEqual(fallbackErrors, []);
+                } catch (error) {
+                    await captureBrowserFailure(browser, origin, 'unavailable');
+                    throw error;
                 } finally {
                     await unavailable.close();
                 }
             }
+        } catch (error) {
+            await captureBrowserFailure(browser, origin);
+            throw error;
         } finally {
             await browser.close();
         }

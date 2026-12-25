@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
+import { captureBrowserFailure } from './browser-failure.mjs';
 import { createDevServer } from './dev-server.mjs';
 import { installScreenshotBridge } from './screenshot-fixtures.mjs';
 import { withScreenshotOutput } from './screenshot-output.mjs';
@@ -79,10 +80,11 @@ export async function captureScreenshots(directory = outputDirectory) {
     await withScreenshotOutput(directory, async captureDirectory => {
         const server = createDevServer();
         let browser;
+        let origin;
         try {
             server.listen(0, '127.0.0.1');
             await once(server, 'listening');
-            const origin = `http://127.0.0.1:${server.address().port}`;
+            origin = `http://127.0.0.1:${server.address().port}`;
             browser = await chromium.launch();
             const context = await browser.newContext({
                 viewport: { width: 1400, height: 1080 },
@@ -413,6 +415,9 @@ export async function captureScreenshots(directory = outputDirectory) {
                 }
             }
             await context.close();
+        } catch (error) {
+            await captureBrowserFailure(browser, origin);
+            throw error;
         } finally {
             try {
                 await browser?.close();

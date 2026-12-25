@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Production UI with isolated native responses; no real settings or files change.
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -2576,6 +2577,7 @@ try {
                     console.log(`[test:ux] ${engine.name()}: ${name} passed`);
                 } catch (error) {
                     process.exitCode = 1;
+                    await captureBrowserFailure(browser, origin, name);
                     console.error(`[test:ux] ${engine.name()}: ${name}: ${error.stack}`);
                 } finally {
                     await context.close();

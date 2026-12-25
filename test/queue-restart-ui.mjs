@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Native responses and persistence are controlled fixtures. Real SQLite/process
 // restart behavior is covered separately by queue_persistence_tests in Rust.
@@ -175,6 +176,9 @@ try {
             console.log(
                 engine.name() + ': restored queue, interrupted retry/failure, exact options, clear and reload passed'
             );
+        } catch (error) {
+            await captureBrowserFailure(browser, origin);
+            throw error;
         } finally {
             await browser.close();
         }

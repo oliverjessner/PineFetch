@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Real app, shared modal and host bridge; native responses are controlled in this browser only.
 // Emitted native requests do not replace the separate real macOS menu acceptance check.
@@ -150,6 +151,9 @@ async function withPage(browser, options, check) {
         await page.goto(origin);
         await check(page, context);
         assert.deepEqual(errors, []);
+    } catch (error) {
+        await captureBrowserFailure(browser, origin);
+        throw error;
     } finally {
         await context.close();
     }
@@ -445,6 +449,9 @@ async function webPreview(browser) {
         assert.equal(await dialog.locator('.oj-about-panel-version').textContent(), version);
         await dialog.getByRole('button', { name: 'Schließen' }).click();
         assert.equal(await page.locator('.oj-about-modal').count(), 1);
+    } catch (error) {
+        await captureBrowserFailure(browser, origin, 'web-preview');
+        throw error;
     } finally {
         await page.close();
     }

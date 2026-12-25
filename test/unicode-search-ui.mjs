@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 const cases = JSON.parse(await readFile(new URL('./fixtures/unicode-search.json', import.meta.url)));
 
@@ -119,6 +120,9 @@ export const checkUnicodeSearch = async (browser, origin) => {
             `[test:ui] 25,000 text rows: ${measurement.rendered} rendered, ${measurement.milliseconds.toFixed(1)} ms initial view.\n`
         );
         assert.deepEqual(errors, []);
+    } catch (error) {
+        await captureBrowserFailure(browser, origin, 'unicode-search');
+        throw error;
     } finally {
         await context.close();
     }

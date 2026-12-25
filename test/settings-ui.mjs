@@ -32,6 +32,13 @@ const installSettingsFixture = () => {
         },
         configurable: true,
     });
+    // Chromium prefers the platform client hint over navigator.platform for permission help.
+    if (globalThis.navigator.userAgentData) {
+        Object.defineProperty(globalThis.navigator, 'userAgentData', {
+            value: { platform: 'macOS' },
+            configurable: true,
+        });
+    }
     Object.defineProperty(globalThis.navigator, 'platform', { value: 'MacIntel', configurable: true });
     let saved = JSON.parse(sessionStorage.getItem('settings-fixture') || 'null') || {
         selected_preset_key: 'best',

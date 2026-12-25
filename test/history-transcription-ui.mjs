@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Synthetic native replies only: never starts Whisper, downloads a model or
 // reads the user's saved videos, transcripts or database.
@@ -281,6 +282,9 @@ try {
                 `${engine.name()}: local transcription, missing media, retry/cancel, background navigation, AI refresh and persistence passed`
             );
             await context.close();
+        } catch (error) {
+            await captureBrowserFailure(browser, origin);
+            throw error;
         } finally {
             await browser.close();
         }

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Exercise the real Subtitles/Transcript views using only synthetic local data.
 // Clipboard writes are intercepted; no user history, network or AI is consulted.
@@ -496,6 +497,9 @@ try {
                 );
                 await context.close();
             }
+        } catch (error) {
+            await captureBrowserFailure(browser, origin);
+            throw error;
         } finally {
             await browser.close();
         }

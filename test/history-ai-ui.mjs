@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Production markup/modules with an isolated native bridge. No live Codex,
 // private transcripts, account credentials, network calls or user databases.
@@ -494,6 +495,9 @@ try {
             console.log(
                 `${engine.name()}: transcript-first chat, persistence without summaries, independent concurrency/errors, regeneration, cancellation, video isolation, diagnostics and responsive UI passed`
             );
+        } catch (error) {
+            await captureBrowserFailure(browser, origin);
+            throw error;
         } finally {
             await browser.close();
         }

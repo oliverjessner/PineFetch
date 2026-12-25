@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Real app markup and shared theme controllers; only native responses are isolated.
 // A browser context reload/reopen is distinct from the separate native app restart check.
@@ -201,6 +202,9 @@ async function checkBeforeStyles(browser, engine, theme) {
         await appearance(page);
         await assertTheme(page, theme, theme);
         assert.deepEqual(errors, []);
+    } catch (error) {
+        await captureBrowserFailure(browser, origin, theme);
+        throw error;
     } finally {
         stylesGate.resolve();
         mainGate.resolve();
@@ -357,6 +361,9 @@ try {
                 await checkLanguages(page);
                 savedState = await context.storageState();
                 assert.deepEqual(errors, []);
+            } catch (error) {
+                await captureBrowserFailure(browser, origin);
+                throw error;
             } finally {
                 await context.close();
             }
@@ -375,6 +382,9 @@ try {
                 await assertTheme(page, 'light', 'light');
                 assert.equal(await page.evaluate(() => globalThis.__themeEvidence.firstStyledFrame.theme), 'light');
                 assert.deepEqual(errors, []);
+            } catch (error) {
+                await captureBrowserFailure(browser, origin, 'reopened');
+                throw error;
             } finally {
                 await reopened.close();
             }

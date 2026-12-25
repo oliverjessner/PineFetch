@@ -5,6 +5,7 @@ import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
 import { checkUnicodeSearch } from './unicode-search-ui.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Exercise the production markup and modules with isolated native API responses.
 // No real downloads, history deletion, settings changes or external requests.
@@ -4837,6 +4838,9 @@ try {
             console.log(
                 `[test:ui] ${engine.name()}: Unicode search/highlighting/copy, offline assets, preset restoration/keyboard/persistence, queue requests/progress, playlist auto-import/retry/deduplication/clipboard, history filters/creator/reset, History tabs/keyboard/missing creator/retained list state, account navigation/pagination/insights/profile video selection, transcription model/save rollback, menus, tabs, full-container details, local keyword counts/filtering/pagination/late replies, OCR frame grouping/native pagination/search/full export/confirmed deletion/late replies, background navigation, confirmations and switches passed.`
             );
+        } catch (error) {
+            await captureBrowserFailure(browser, origin);
+            throw error;
         } finally {
             await browser.close();
         }

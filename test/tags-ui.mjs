@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Isolated browser transport. SQLite behavior is independently covered by tags_tests.
 const installTagsBridge = () => {
@@ -1525,6 +1526,9 @@ try {
             console.log(
                 `[tags:ui] ${engine.name()}: token-based card layout/truncation, thumbnail actions, Overview-only tags/overflow, Tags CRUD/context, filters, failure recovery/races, accounts, keyboard and responsive layouts passed.`
             );
+        } catch (error) {
+            await captureBrowserFailure(browser, origin);
+            throw error;
         } finally {
             await browser.close();
         }

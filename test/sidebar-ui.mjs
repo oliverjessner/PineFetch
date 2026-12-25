@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { createDevServer } from '../scripts/dev-server.mjs';
 import { installScreenshotBridge } from '../scripts/screenshot-fixtures.mjs';
+import { captureBrowserFailure } from '../scripts/browser-failure.mjs';
 
 // Exercise the real app routes and the public sidebar with isolated native responses.
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -217,6 +218,9 @@ try {
                     engine.name() +
                     ': routes, keyboard, layout, persistence and translated tooltips passed.'
             );
+        } catch (error) {
+            await captureBrowserFailure(browser, origin);
+            throw error;
         } finally {
             await browser.close();
         }

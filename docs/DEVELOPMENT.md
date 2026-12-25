@@ -78,6 +78,11 @@ checkout, installs Chromium and WebKit with `npm run test:ui:install`, then runs
 `npm run test:ui` and the [offline screenshot capture](SCREENSHOTS.md) with
 `npm run screenshots`.
 
+If either command fails, download `browser-evidence-<attempt>` from the GitHub
+Actions run within seven days. It contains `diagnostics.txt` and PNGs of any
+available local test pages. A browser startup failure can leave only diagnostics.
+Set `BROWSER_EVIDENCE_DIR` to a directory to capture failure screenshots locally.
+
 The macOS jobs run `check:fast`, Rust integration tests, the release build check,
 the bundled Social Insights browser test and native OCR tests. For changes to
 storage, also review [data integrity](DATA-INTEGRITY.md) and

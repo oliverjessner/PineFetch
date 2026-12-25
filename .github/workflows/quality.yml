@@ -154,15 +154,6 @@ jobs:
             # Keep source locations and error types, never raw browser output.
             grep -Eo '(scripts|tests?)/[A-Za-z0-9_./-]+\.m?js:[0-9]+(:[0-9]+)?|[A-Za-z]+Error|ERR_[A-Z_]+' "$RUNNER_TEMP/browser-tests.log" | sort -u || true
           } > "$RUNNER_TEMP/browser-evidence/diagnostics.txt"
-      - name: Verify the controlled failure before restoring the passing test
-        if: failure()
-        run: |
-          grep -q "Controlled browser evidence failure" "$RUNNER_TEMP/browser-tests.log"
-          cd "$RUNNER_TEMP/browser-evidence"
-          cat diagnostics.txt
-          grep -q "test:ui failure" diagnostics.txt
-          grep -Eq "AssertionError|ERR_ASSERTION|test/unicode-search-ui.mjs:" diagnostics.txt
-          file -- *.png | grep "PNG image data"
       - name: Upload browser failure evidence
         if: failure() && (steps.browser_tests.outcome == 'failure' || steps.screenshots.outcome == 'failure')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

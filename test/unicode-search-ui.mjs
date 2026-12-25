@@ -22,7 +22,6 @@ export const checkUnicodeSearch = async (browser, origin) => {
             return url.startsWith(origin + '/') ? route.continue() : route.abort();
         });
         await page.goto(origin + '/unicode-search-fixture');
-        assert.fail('Controlled browser evidence failure');
         const mismatches = await page.evaluate(async corpus => {
             const { searchContains, searchMatches, trimSearchQuery } = await import('/unicode-search.js');
             const { highlightText, createTextReader } = await import('/history-text-view.js');

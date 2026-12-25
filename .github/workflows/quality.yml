@@ -112,3 +112,18 @@ jobs:
         run: npm run test:ui
       - name: Check offline screenshot capture
         run: npm run screenshots
+
+  quality-gate:
+    name: Quality Gate
+    if: ${{ always() }}
+    needs: [checks-ubuntu, checks-macos, integration-macos, build-macos, browser-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job to succeed
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$JOBS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$JOBS" > /dev/null

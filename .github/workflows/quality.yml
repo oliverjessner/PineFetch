@@ -19,11 +19,24 @@ jobs:
     name: JavaScript checks (Ubuntu)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      gate_coverage: ${{ steps.gate_coverage.outcome }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check Quality Gate job coverage
+        id: gate_coverage
+        shell: ruby {0}
+        run: |
+          require 'yaml'
+          jobs = YAML.safe_load(File.read('.github/workflows/quality.yml'), aliases: true).fetch('jobs')
+          expected = (jobs.keys - ['quality-gate']).sort
+          actual = Array(jobs.fetch('quality-gate').fetch('needs')).sort
+          unless actual == expected
+            abort "::error::quality-gate.needs must list every other job exactly once. Expected #{expected.inspect}, got #{actual.inspect}"
+          end
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -126,4 +139,8 @@ jobs:
           JOBS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$JOBS"
+          jq -e '
+            any(.[]; .outputs.gate_coverage == "success")
+            or error("Quality Gate coverage check missing or unsuccessful")
+          ' <<< "$JOBS" > /dev/null
           jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$JOBS" > /dev/null

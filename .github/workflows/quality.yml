@@ -108,17 +108,23 @@ jobs:
         timeout-minutes: 3
         run: PINEFETCH_FFMPEG_BIN="$(command -v ffmpeg)" PINEFETCH_FFPROBE_BIN="$(command -v ffprobe)" npm run test:ocr-native
 
-  browser-macos:
-    name: Browser behavior and layout (macOS)
-    needs: checks-macos
-    runs-on: macos-15
+  browser-ubuntu:
+    name: Browser behavior and layout (Ubuntu)
+    needs: checks-ubuntu
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install JavaScript dependencies and prepare frontend assets
+        run: npm ci
       - name: Install Chromium and WebKit
         run: npm run test:ui:install
       - name: Check all deterministic browser behavior and layout
@@ -129,7 +135,7 @@ jobs:
   quality-gate:
     name: Quality Gate
     if: ${{ always() }}
-    needs: [checks-ubuntu, checks-macos, integration-macos, build-macos, browser-macos]
+    needs: [checks-ubuntu, checks-macos, integration-macos, build-macos, browser-ubuntu]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

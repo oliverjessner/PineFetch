@@ -59,7 +59,7 @@ the file only. The check skips external URLs, heading anchors and code examples.
 
 The [quality workflow](../.github/workflows/quality.yml) checks documentation
 links and images on Ubuntu before running the JavaScript checks and unit tests.
-The Ubuntu job runs independently of the macOS jobs. To reproduce it in a clean
+The Ubuntu jobs run independently of the macOS jobs. To reproduce the first job in a clean
 checkout, run
 
 ```sh
@@ -73,9 +73,15 @@ npm run test:unit
 The explicit sync prepares the frontend assets, including i18next for the
 translation tests, because the install skips the postinstall hook.
 
+A second Ubuntu job runs after the JavaScript checks. It runs `npm ci` in a fresh
+checkout, installs Chromium and WebKit with `npm run test:ui:install`, then runs
+`npm run test:ui` and the [offline screenshot capture](SCREENSHOTS.md) with
+`npm run screenshots`.
+
 The macOS jobs run `check:fast`, Rust integration tests, the release build check,
-Social Insights browser and native OCR tests, UI tests and screenshots. For changes to storage,
-also review [data integrity](DATA-INTEGRITY.md) and [History performance](HISTORY_PERFORMANCE.md).
+the bundled Social Insights browser test and native OCR tests. For changes to
+storage, also review [data integrity](DATA-INTEGRITY.md) and
+[History performance](HISTORY_PERFORMANCE.md).
 
 ## Build and version the app
 

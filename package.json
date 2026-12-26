@@ -47,7 +47,7 @@
         "publish:dry-run": "node scripts/release-tools.mjs --dry-run",
         "publish:resume": "node scripts/release-tools.mjs --resume",
         "publish:brew": "node scripts/release-tools.mjs --homebrew-only",
-        "test:js": "node --test --test-timeout=30000 \"test/*.test.mjs\"",
+        "test:js": "node --test --test-timeout=30000 \"test/**/*.test.mjs\"",
         "test:sidebar-ui": "node test/sidebar-ui.mjs",
         "test:about-ui": "node test/about-ui.mjs",
         "test:ai-ui": "node test/history-ai-ui.mjs",

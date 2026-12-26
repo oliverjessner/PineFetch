@@ -155,6 +155,8 @@ Connect [PineFetch Link Dump](https://github.com/oliverjessner/PineFetch-Link-Du
 
 Follow the [development guide](docs/DEVELOPMENT.md) to run PineFetch locally and choose the right tests. The [architecture overview](docs/ARCHITECTURE.md) explains how the frontend and Rust backend work together. For documentation changes, run `npm run check:docs` to check local links.
 
+For changes limited to `README.md`, `AGENTS.md` or Markdown files directly under `docs/`, CI checks all local documentation links and runs Prettier on the changed files. The Quality Gate requires both checks to pass. Changes to `docs/changelog.md` (release notes) or `docs/CLI.md` (CLI help), mixed changes, manual runs and unknown change sets trigger the full suite.
+
 ## Changelog
 
 See the [changelog](docs/changelog.md) for release notes and changes.

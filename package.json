@@ -36,7 +36,7 @@
         "test:rust": "node scripts/run-rust-tests.mjs all",
         "test:ui": "npm run test:ui:components && npm run test:sidebar-ui && npm run test:about-ui && npm run test:settings-ui && npm run test:theme-ui && npm run test:tags-ui && npm run test:local-import-ui && npm run test:ai-ui && npm run test:transcription-ui && npm run test:citations-ui && npm run test:queue-ui && npm run test:ux-ui && npm run test:frontend-failures",
         "test:ui:install": "playwright install --with-deps chromium webkit",
-        "test:publish": "node --test test/publish-gate.test.mjs test/cleanup.test.mjs test/commands.test.mjs",
+        "test:publish": "node --test --test-timeout=45000 test/publish-gate.test.mjs test/cleanup.test.mjs test/commands.test.mjs",
         "screenshots": "node scripts/screenshots.mjs",
         "screenshots:list": "node scripts/screenshots.mjs --list",
         "screenshots:install": "playwright install chromium",

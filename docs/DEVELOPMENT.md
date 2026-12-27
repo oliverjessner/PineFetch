@@ -83,9 +83,13 @@ Actions run within seven days. It contains `diagnostics.txt` and PNGs of any
 available local test pages. A browser startup failure can leave only diagnostics.
 Set `BROWSER_EVIDENCE_DIR` to a directory to capture failure screenshots locally.
 
-The macOS jobs run `check:fast`, Rust integration tests, the release build check,
-the bundled Social Insights browser test and native OCR tests. For changes to
-storage, also review [data integrity](DATA-INTEGRITY.md) and
+Only Ubuntu runs `check:docs` and `check:js`. The macOS quality job runs
+`format:check:rust` and `lint:rust`, then `test:fast` for the same JavaScript
+unit tests as Ubuntu and the fast Rust suite. It finishes with `test:integration`.
+
+The parallel macOS build job checks the release build, the bundled Social
+Insights browser and native OCR. For changes to storage, also review
+[data integrity](DATA-INTEGRITY.md) and
 [History performance](HISTORY_PERFORMANCE.md).
 
 ## Build and version the app

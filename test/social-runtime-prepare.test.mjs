@@ -17,6 +17,8 @@ async function fixture(t) {
     };
     await write('package.json', '{}');
     await write('package-lock.json', '{}');
+    const nodeVersion = (await readFile(new URL('../.node-version', import.meta.url), 'utf8')).trim();
+    await write('.node-version', `${nodeVersion}\n`);
     for (const name of ['prepare-social-runtime.mjs', 'mutation-lock.mjs']) {
         await mkdir(join(root, 'scripts'), { recursive: true });
         await copyFile(new URL(`../scripts/${name}`, import.meta.url), join(root, 'scripts', name));
@@ -25,7 +27,7 @@ async function fixture(t) {
     await write('native/social-browser.cjs', 'exports.verifyBrowserRuntime = async () => "fixture Chromium";');
     await write(
         'no-network.mjs',
-        'import {writeFileSync} from "node:fs"; globalThis.fetch = async () => { writeFileSync(new URL("./network-attempt", import.meta.url), "attempted"); throw new Error("offline fixture"); };'
+        'import {appendFileSync} from "node:fs"; globalThis.fetch = async url => { appendFileSync(new URL("./network-attempt", import.meta.url), url + "\\n"); throw new Error("offline fixture"); };'
     );
     const files = [
         'package.json',
@@ -35,7 +37,7 @@ async function fixture(t) {
         'scripts/prepare-social-runtime.mjs',
     ];
     const key = createHash('sha256')
-        .update(`26.10.0/${process.platform}/${process.arch}`)
+        .update(`${nodeVersion}/${process.platform}/${process.arch}`)
         .update(Buffer.concat(await Promise.all(files.map(file => readFile(join(root, file))))))
         .digest('hex');
     const runtime = join(root, 'src-tauri', 'resources', 'social-runtime');
@@ -53,7 +55,7 @@ async function fixture(t) {
         const shellQuote = value => `'${value.replaceAll("'", "'\\''")}'`;
         await writeFile(
             executable,
-            `#!/bin/sh\nif [ "$1" = --version ]; then echo v26.10.0; else exec ${shellQuote(process.execPath)} "$@"; fi\n`
+            `#!/bin/sh\nif [ "$1" = --version ]; then echo ${shellQuote('v' + nodeVersion)}; else exec ${shellQuote(process.execPath)} "$@"; fi\n`
         );
         await chmod(executable, 0o755);
     };
@@ -69,6 +71,30 @@ async function fixture(t) {
         });
     return { root, runtime, previous, seed, run };
 }
+
+test('changing .node-version invalidates the cache and selects the pinned archive', { skip: !unix }, async t => {
+    const f = await fixture(t);
+    await f.seed(f.runtime);
+    await writeFile(join(f.root, '.node-version'), '99.0.1\n');
+    const result = f.run();
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /offline fixture/);
+    assert.doesNotMatch(result.stdout, /Reusing bundled/);
+    const urls = (await readFile(join(f.root, 'network-attempt'), 'utf8')).trim().split('\n');
+    assert.deepEqual(urls, [
+        'https://nodejs.org/dist/v99.0.1/SHASUMS256.txt',
+        `https://nodejs.org/dist/v99.0.1/node-v99.0.1-${process.platform}-${process.arch}.tar.gz`,
+    ]);
+});
+
+test('a Node version range is rejected before downloading the runtime', { skip: !unix }, async t => {
+    const f = await fixture(t);
+    await writeFile(join(f.root, '.node-version'), '^26.0.0\n');
+    const result = f.run();
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /exact Node.js version in \.node-version/);
+    assert(!(await readdir(f.root)).includes('network-attempt'));
+});
 
 test(
     'restart after the first publication rename restores and reuses the runtime without network',

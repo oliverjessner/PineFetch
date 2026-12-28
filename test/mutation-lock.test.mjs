@@ -408,6 +408,7 @@ test('every shell/Node preparer refuses the shared lock before runtime mutation'
 
 test('social cache reuse releases its Node-owned shared lock without downloads', { skip: !unix }, t => {
     const root = fixture(t);
+    const nodeVersion = readFileSync(copy(root, '.node-version'), 'utf8').trim();
     for (const name of [
         'scripts/prepare-social-runtime.mjs',
         'native/social-insights.cjs',
@@ -423,14 +424,18 @@ test('social cache reuse releases its Node-owned shared lock without downloads',
         'scripts/prepare-social-runtime.mjs',
     ];
     const key = createHash('sha256')
-        .update(`26.10.0/${process.platform}/${process.arch}`)
+        .update(`${nodeVersion}/${process.platform}/${process.arch}`)
         .update(Buffer.concat(names.map(name => readFileSync(join(root, name)))))
         .digest('hex');
     const runtime = 'src-tauri/resources/social-runtime';
     write(root, `${runtime}/.inputs`, key);
     for (const name of ['social-insights.cjs', 'social-browser.cjs'])
         write(root, `${runtime}/${name}`, readFileSync(join(root, 'native', name)));
-    tool(root, `${runtime}/node`, "if (process.argv.includes('--version')) console.log('v26.10.0');");
+    tool(
+        root,
+        `${runtime}/node`,
+        `if (process.argv.includes('--version')) console.log(${JSON.stringify('v' + nodeVersion)});`
+    );
     const result = spawnSync(process.execPath, [join(root, 'scripts/prepare-social-runtime.mjs')], {
         env: env(),
         encoding: 'utf8',

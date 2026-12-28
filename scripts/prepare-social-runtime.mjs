@@ -12,7 +12,8 @@ await withMutationLock(
     async () => {
         const runtime = join(root, 'src-tauri/resources/social-runtime');
         const previous = `${runtime}.previous`;
-        const nodeVersion = '26.10.0';
+        const nodeVersion = (await readFile(join(root, '.node-version'), 'utf8')).trim();
+        if (!/^\d+\.\d+\.\d+$/.test(nodeVersion)) throw new Error('Expected an exact Node.js version in .node-version');
         const platform = process.platform;
         const arch = process.arch;
         if (!['darwin', 'linux', 'win32'].includes(platform) || !['arm64', 'x64'].includes(arch))

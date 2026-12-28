@@ -85,7 +85,7 @@
         "@tauri-apps/cli": "2.13.1",
         "eslint": "10.17.0",
         "globals": "17.15.1",
-        "htmlparser2": "10.1.0",
+        "htmlparser2": "12.0.0",
         "marked": "18.4.4",
         "playwright": "1.66.1",
         "prettier": "3.10.3",

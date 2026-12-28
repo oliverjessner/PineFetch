@@ -3528,17 +3528,40 @@ try {
             await page.locator('#historyAccountVideosBtn').click();
             await page.locator('#historyAccountRemoteList button').waitFor();
             assert.equal(await page.locator('#historyAccountRemoteList img').count(), 0);
-            await page.locator('#historyAccountMoreVideosBtn').click();
+            // Both pages contain the same URL. Keep the second request pending until
+            // the click completes, then wait for pagination to finish and the list to settle.
+            const moreVideos = page.locator('#historyAccountMoreVideosBtn');
+            const refreshVideos = page.locator('#historyAccountVideosBtn[aria-busy="false"]:enabled');
+            await page.evaluate(() => {
+                globalThis.__pinefetchUi.releaseProfileVideos = null;
+                globalThis.__pinefetchUi.holdProfileVideos = true;
+            });
+            await moreVideos.click();
+            assert.equal(await moreVideos.getAttribute('aria-busy'), 'true');
+            assert(await page.locator('#historyAccountVideosBtn').isDisabled());
+            await page.evaluate(() => globalThis.__pinefetchUi.releaseProfileVideos());
+            await moreVideos.waitFor({ state: 'hidden' });
+            await refreshVideos.waitFor();
+            assert.equal(await refreshVideos.textContent(), 'Refresh videos');
             assert.equal(await page.locator('#historyAccountRemoteList button').count(), 1);
-            assert(await page.locator('#historyAccountMoreVideosBtn').isHidden());
+            await refreshVideos.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
             await page.evaluate(() => {
                 globalThis.__pinefetchUi.failProfileVideos = true;
             });
-            await page.locator('#historyAccountVideosBtn').click();
+            await refreshVideos.click();
             await page.waitForFunction(() =>
                 globalThis.document
                     .querySelector('#historyAccountVideosStatus')
                     .textContent.includes('Previously loaded videos')
+            );
+            assert.deepEqual(
+                await page.evaluate(() =>
+                    globalThis.__pinefetchUi.commands
+                        .filter(call => call.command === 'load_history_account_videos')
+                        .slice(-2)
+                        .map(call => call.args.offset)
+                ),
+                [50, 0]
             );
             assert.equal(await page.locator('#historyAccountRemoteList button').count(), 1);
             await page.evaluate(() => {

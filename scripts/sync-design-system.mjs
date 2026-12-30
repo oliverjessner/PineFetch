@@ -70,7 +70,7 @@ async function syncAppAssets(directory) {
         await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
     );
     const files = {
-        'app-info.js': 'export default ' + JSON.stringify({ appName, version, logo: 'images/logo.png' }) + ';\n',
+        'app-info.js': 'export default ' + JSON.stringify({ appName, version, logo: '/assets/logo.svg' }) + ';\n',
         'i18next/index.js': await readFile(fileURLToPath(import.meta.resolve('i18next')), 'utf8'),
         'i18next/LICENSE': await readFile(join(dirname(require.resolve('i18next/package.json')), 'LICENSE'), 'utf8'),
     };

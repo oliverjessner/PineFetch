@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">PineFetch</title>
+  <rect width="1024" height="1024" rx="224" fill="#5AF4D4"/>
+  <g fill="#111111">
+    <g transform="translate(192 425) rotate(-10)">
+      <path d="M0 0v-72a56 56 0 0 1 56-56h178L140 0Z"/>
+      <path d="M188 0l94-128h222L410 0Z"/>
+      <path d="M458 0l94-128h48a56 56 0 0 1 56 56v40a32 32 0 0 1-32 32Z"/>
+    </g>
+    <path fill-rule="evenodd" d="M192 449h640v311a64 64 0 0 1-64 64H256a64 64 0 0 1-64-64Z
+      M414 545v183c0 26 28 42 51 29l154-91c23-14 23-45 0-59l-154-91c-23-13-51 3-51 29Z"/>
+  </g>
+</svg>

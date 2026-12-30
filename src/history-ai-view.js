@@ -1,3 +1,4 @@
+import appInfo from './vendor/app-info.js';
 import { t, setLabel } from './i18n.js';
 import { codexStatus } from './codex-diagnostics.js';
 import { renderAiMarkdown } from './ai-markdown.js';
@@ -227,7 +228,7 @@ export const createHistoryAiView = ({ root, api, appendLog = () => {}, onTranscr
         if (assistant) {
             const logo = document.createElement('img');
             logo.className = 'pinefetch-ai-message-logo';
-            logo.setAttribute('src', 'images/logo.png');
+            logo.setAttribute('src', appInfo.logo);
             logo.setAttribute('alt', '');
             logo.setAttribute('aria-hidden', 'true');
             author.append(logo, document.createTextNode('PineFetch'));

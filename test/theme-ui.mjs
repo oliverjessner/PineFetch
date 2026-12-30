@@ -216,7 +216,11 @@ async function checkLanguages(page) {
     const panel = page.locator('#settingsAppearancePanel');
     const choose = lang => panel.locator('label:has(input[value="' + lang + '"])').click();
     assert.equal(await panel.locator('.oj-app-settings').count(), 1);
-    assert.equal(await panel.locator('img').getAttribute('src'), 'images/logo.png');
+    assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), '/assets/logo.svg');
+    for (const logo of [page.locator('.oj-sidebar-brand > img'), panel.locator('img')]) {
+        assert.equal(await logo.getAttribute('src'), '/assets/logo.svg');
+        await logo.evaluate(image => image.decode());
+    }
     assert.equal(await panel.locator('.oj-app-settings-identity h2').textContent(), 'PineFetch');
     assert.equal(await panel.locator('.oj-app-settings-identity .oj-caption').textContent(), version);
     const preferences = () =>

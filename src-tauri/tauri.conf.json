@@ -1,7 +1,7 @@
 {
     "productName": "PineFetch",
     "mainBinaryName": "PineFetch",
-    "version": "4.0.0",
+    "version": "4.0.1",
     "identifier": "com.pinefetch.app",
     "build": {
         "beforeBuildCommand": "npm run sync:design-system && npm run prepare:whisper-runtime && npm run prepare:social-runtime",

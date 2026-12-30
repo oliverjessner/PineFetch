@@ -1,3 +1,7 @@
+# 4.0.1
+
+- PineFetch now uses a mint clapperboard icon in the app and Dock.
+
 # 4.0.0
 
 - Last update of the year 2026! Trying to achieve some parity across PineFetch, NO-BULLSHIT-RSS, BulkPixel, and Pitchary.
